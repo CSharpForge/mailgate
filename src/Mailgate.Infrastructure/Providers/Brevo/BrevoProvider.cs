@@ -20,8 +20,8 @@ public sealed class BrevoProvider : IEmailProvider
 {
     public const string ProviderName = "brevo";
 
+    private const string Label = "Brevo";
     private const int MaxNameLength = 70;
-    private const int MaxDetailLength = 200;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -67,19 +67,11 @@ public sealed class BrevoProvider : IEmailProvider
         };
         request.Headers.Add("api-key", _options.ApiKey);
 
-        try
+        return await ProviderSupport.GuardAsync(Label, ct, async () =>
         {
             using var response = await _http.SendAsync(request, ct);
             return await ClassifyAsync(response, email, ct);
-        }
-        catch (HttpRequestException)
-        {
-            return SendResult.TransientFailure("Could not reach Brevo (network error).");
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return SendResult.TransientFailure("Brevo did not answer in time.");
-        }
+        });
     }
 
     private BrevoRequest ToRequest(OutgoingEmail email)
@@ -118,20 +110,18 @@ public sealed class BrevoProvider : IEmailProvider
 
         if (status is 401 or 403 || (code is not null && KeyOrAccountCodes.Contains(code)))
         {
-            return SendResult.TransientFailure(
-                $"Brevo rejected the API key or account ({code ?? "HTTP " + status}). Check the key and account in Brevo.");
+            return ProviderSupport.KeyOrAccountProblem(Label, code ?? "HTTP " + status);
         }
 
-        if (status == 408 || status >= 500)
+        if (ProviderSupport.IsServerSide(status))
         {
-            return SendResult.TransientFailure($"Brevo answered HTTP {status}.");
+            return ProviderSupport.ServerProblem(Label, status);
         }
 
         if (status is >= 400 and < 500)
         {
-            var reason = Sanitise(message, email);
-            return SendResult.PermanentFailure(
-                $"Brevo rejected the message ({code ?? "HTTP " + status})" + (reason.Length > 0 ? ": " + reason : "."));
+            return ProviderSupport.MessageRejected(
+                Label, code ?? "HTTP " + status, ProviderSupport.Sanitise(message, email, _options.ApiKey));
         }
 
         return SendResult.TransientFailure($"Unexpected answer from Brevo (HTTP {status}).");
@@ -139,36 +129,8 @@ public sealed class BrevoProvider : IEmailProvider
 
     private static async Task<(string? Code, string? Message)> ReadErrorAsync(HttpResponseMessage response, CancellationToken ct)
     {
-        try
-        {
-            var error = await response.Content.ReadFromJsonAsync<BrevoError>(Json, ct);
-            return (error?.Code, error?.Message);
-        }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException)
-        {
-            return (null, null);
-        }
-    }
-
-    /// <summary>Removes anything that could identify the message, then shortens. Brevo may echo addresses back.</summary>
-    private string Sanitise(string? message, OutgoingEmail email)
-    {
-        if (string.IsNullOrWhiteSpace(message))
-        {
-            return string.Empty;
-        }
-
-        var text = message;
-        var secrets = new[] { email.HtmlBody, email.TextBody, email.Subject, email.To, email.ReplyTo, _options.ApiKey }
-            .Where(s => !string.IsNullOrEmpty(s))
-            .OrderByDescending(s => s!.Length);
-        foreach (var secret in secrets)
-        {
-            text = text.Replace(secret!, "[removed]", StringComparison.OrdinalIgnoreCase);
-        }
-
-        text = new string(text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
-        return text.Length > MaxDetailLength ? text[..MaxDetailLength] : text;
+        var error = await ProviderSupport.TryReadJsonAsync<BrevoError>(response, Json, ct);
+        return (error?.Code, error?.Message);
     }
 
     private sealed record BrevoAddress(string Email, string? Name);

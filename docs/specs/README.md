@@ -27,6 +27,9 @@ or the code is out of date.
 | [sites.md](sites.md) | SIT | Sites, API keys, per-site rate limits |
 | [send-api.md](send-api.md) | API | `POST /v1/emails`, `GET /v1/emails/{id}`, validation |
 | [brevo.md](brevo.md) | BRV | Brevo provider adapter and its error mapping |
+| [mailjet.md](mailjet.md) | MLJ | Mailjet provider adapter and its error mapping |
+| [mailtrap.md](mailtrap.md) | MTR | Mailtrap provider adapter and its error mapping |
+| [resend.md](resend.md) | RSD | Resend provider adapter and its error mapping |
 
 ## Planned specs (written before their code)
 
@@ -34,7 +37,6 @@ or the code is out of date.
 |---|---|
 | ADM | Admin UI for sites and message log (UI technology to be agreed) |
 | TPL | Templates and variables |
-| MLJ, MTR, RSD | Provider adapters: Mailjet, Mailtrap, Resend |
 | HOK | Provider webhooks and delivery status |
 | SUP | Shared suppression list |
 | OPS | Configuration, Docker, deployment |

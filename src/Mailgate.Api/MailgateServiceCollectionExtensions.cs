@@ -4,6 +4,9 @@ using Mailgate.Core.Sites;
 using Mailgate.Core.Submission;
 using Mailgate.Infrastructure.Data;
 using Mailgate.Infrastructure.Providers.Brevo;
+using Mailgate.Infrastructure.Providers.Mailjet;
+using Mailgate.Infrastructure.Providers.Mailtrap;
+using Mailgate.Infrastructure.Providers.Resend;
 using Mailgate.Infrastructure.Queue;
 using Mailgate.Infrastructure.Rotation;
 using Microsoft.EntityFrameworkCore;
@@ -65,26 +68,63 @@ public static class MailgateServiceCollectionExtensions
         return services;
     }
 
-    /// <summary>Registers the adapter for each real provider named in the rotation list.</summary>
+    /// <summary>Registers the adapter for each real provider named in the rotation list. Providers not listed need no credentials.</summary>
     private static void AddProviderAdapters(IServiceCollection services, IConfiguration configuration)
     {
         var rotation = configuration.GetSection("Mailgate:Rotation:Providers").Get<List<ProviderOptions>>() ?? [];
 
-        if (rotation.Any(p => string.Equals(p.Name, BrevoProvider.ProviderName, StringComparison.OrdinalIgnoreCase)))
+        bool Listed(string name) => rotation.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        if (Listed(BrevoProvider.ProviderName))
         {
-            services.AddSingleton(sp =>
+            AddAdapter<BrevoProvider, BrevoOptions>(services, "https://api.brevo.com/v3/", sp =>
             {
-                var options = Options(sp);
-                return new BrevoOptions { ApiKey = options.Brevo.ApiKey, SenderAddress = options.Sender.Address };
+                var o = Options(sp);
+                return new BrevoOptions { ApiKey = o.Brevo.ApiKey, SenderAddress = o.Sender.Address };
             });
-            services.AddHttpClient<BrevoProvider>(client =>
-                {
-                    client.BaseAddress = new Uri("https://api.brevo.com/v3/");
-                    client.Timeout = TimeSpan.FromSeconds(30);
-                })
-                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
-            services.AddSingleton<IEmailProvider>(sp => sp.GetRequiredService<BrevoProvider>());
         }
+
+        if (Listed(MailjetProvider.ProviderName))
+        {
+            AddAdapter<MailjetProvider, MailjetOptions>(services, "https://api.mailjet.com/v3.1/", sp =>
+            {
+                var o = Options(sp);
+                return new MailjetOptions { ApiKey = o.Mailjet.ApiKey, SecretKey = o.Mailjet.SecretKey, SenderAddress = o.Sender.Address };
+            });
+        }
+
+        if (Listed(MailtrapProvider.ProviderName))
+        {
+            AddAdapter<MailtrapProvider, MailtrapOptions>(services, "https://send.api.mailtrap.io/api/", sp =>
+            {
+                var o = Options(sp);
+                return new MailtrapOptions { ApiToken = o.Mailtrap.ApiToken, SenderAddress = o.Sender.Address };
+            });
+        }
+
+        if (Listed(ResendProvider.ProviderName))
+        {
+            AddAdapter<ResendProvider, ResendOptions>(services, "https://api.resend.com/", sp =>
+            {
+                var o = Options(sp);
+                return new ResendOptions { ApiKey = o.Resend.ApiKey, SenderAddress = o.Sender.Address };
+            });
+        }
+    }
+
+    /// <summary>One HTTP adapter: its own HttpClient (fixed HTTPS base address, 30 s timeout, rotating connections) and options.</summary>
+    private static void AddAdapter<TProvider, TOptions>(IServiceCollection services, string baseAddress, Func<IServiceProvider, TOptions> options)
+        where TProvider : class, IEmailProvider
+        where TOptions : class
+    {
+        services.AddSingleton(options);
+        services.AddHttpClient<TProvider>(client =>
+            {
+                client.BaseAddress = new Uri(baseAddress);
+                client.Timeout = TimeSpan.FromSeconds(30);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+        services.AddSingleton<IEmailProvider>(sp => sp.GetRequiredService<TProvider>());
     }
 
     private static MailgateOptions Options(IServiceProvider sp) => sp.GetRequiredService<IOptions<MailgateOptions>>().Value;

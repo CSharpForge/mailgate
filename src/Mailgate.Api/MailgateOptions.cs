@@ -12,6 +12,12 @@ public sealed class MailgateOptions
 
     public BrevoSettings Brevo { get; set; } = new();
 
+    public MailjetSettings Mailjet { get; set; } = new();
+
+    public MailtrapSettings Mailtrap { get; set; } = new();
+
+    public ResendSettings Resend { get; set; } = new();
+
     public RotationOptions Rotation { get; set; } = new();
 
     public RetryOptions Retry { get; set; } = new();
@@ -77,5 +83,26 @@ public sealed class SenderOptions
 public sealed class BrevoSettings
 {
     /// <summary>Secret. Set it with the environment variable Mailgate__Brevo__ApiKey or user-secrets, never in a file in the repository.</summary>
+    public string ApiKey { get; set; } = string.Empty;
+}
+
+public sealed class MailjetSettings
+{
+    /// <summary>Secret. Environment variable Mailgate__Mailjet__ApiKey or user-secrets.</summary>
+    public string ApiKey { get; set; } = string.Empty;
+
+    /// <summary>Secret. Environment variable Mailgate__Mailjet__SecretKey or user-secrets.</summary>
+    public string SecretKey { get; set; } = string.Empty;
+}
+
+public sealed class MailtrapSettings
+{
+    /// <summary>Secret. Environment variable Mailgate__Mailtrap__ApiToken or user-secrets.</summary>
+    public string ApiToken { get; set; } = string.Empty;
+}
+
+public sealed class ResendSettings
+{
+    /// <summary>Secret. Environment variable Mailgate__Resend__ApiKey or user-secrets.</summary>
     public string ApiKey { get; set; } = string.Empty;
 }

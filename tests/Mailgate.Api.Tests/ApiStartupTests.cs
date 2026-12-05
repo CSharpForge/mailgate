@@ -116,4 +116,80 @@ public class ApiStartupTests
 
         Assert.NotNull(client);
     }
+
+    public static TheoryData<string, string, string> ProviderSettings() => new()
+    {
+        { "resend", "Mailgate:Resend:ApiKey", "Mailgate:Sender:Address" },
+        { "mailjet", "Mailgate:Mailjet:ApiKey", "Mailgate:Mailjet:SecretKey" },
+        { "mailjet", "Mailgate:Mailjet:SecretKey", "Mailgate:Sender:Address" },
+        { "mailtrap", "Mailgate:Mailtrap:ApiToken", "Mailgate:Sender:Address" },
+    };
+
+    private static readonly Dictionary<string, string> AllCredentials = new()
+    {
+        ["Mailgate:Sender:Address"] = "no-reply@mail.example.test",
+        ["Mailgate:Resend:ApiKey"] = "not-a-real-key-for-tests",
+        ["Mailgate:Mailjet:ApiKey"] = "not-a-real-key-for-tests",
+        ["Mailgate:Mailjet:SecretKey"] = "not-a-real-secret-for-tests",
+        ["Mailgate:Mailtrap:ApiToken"] = "not-a-real-token-for-tests",
+    };
+
+    private static MailgateFactory ProviderFactory(string provider, string? omit)
+    {
+        var factory = new MailgateFactory { ConfigureProviders = false, RegisterProvider = false };
+        factory.ExtraSettings["Mailgate:Rotation:Providers:0:Name"] = provider;
+        factory.ExtraSettings["Mailgate:Rotation:Providers:0:Limit"] = "100";
+        factory.ExtraSettings["Mailgate:Rotation:Providers:0:Window"] = "Daily";
+        foreach (var (key, value) in AllCredentials.Where(c => c.Key != omit))
+        {
+            factory.ExtraSettings[key] = value;
+        }
+
+        return factory;
+    }
+
+    [Theory]
+    [MemberData(nameof(ProviderSettings))]
+    public void A_provider_in_the_rotation_without_one_of_its_settings_refuses_to_start_and_names_it(string provider, string omitted, string _)
+    {
+        var error = StartFails(ProviderFactory(provider, omitted));
+
+        Assert.Contains(omitted, AllMessages(error));
+    }
+
+    [Theory]
+    [InlineData("resend")]
+    [InlineData("mailjet")]
+    [InlineData("mailtrap")]
+    public void A_provider_in_the_rotation_with_all_its_settings_starts(string provider)
+    {
+        using var factory = ProviderFactory(provider, omit: null);
+
+        using var client = factory.CreateClient();
+
+        Assert.NotNull(client);
+    }
+
+    [Fact]
+    public void All_four_providers_can_be_in_the_rotation_together()
+    {
+        using var factory = new MailgateFactory { ConfigureProviders = false, RegisterProvider = false };
+        var names = new[] { "brevo", "mailjet", "mailtrap", "resend" };
+        for (var i = 0; i < names.Length; i++)
+        {
+            factory.ExtraSettings[$"Mailgate:Rotation:Providers:{i}:Name"] = names[i];
+            factory.ExtraSettings[$"Mailgate:Rotation:Providers:{i}:Limit"] = "100";
+            factory.ExtraSettings[$"Mailgate:Rotation:Providers:{i}:Window"] = "Daily";
+        }
+
+        factory.ExtraSettings["Mailgate:Brevo:ApiKey"] = "not-a-real-key-for-tests";
+        foreach (var (key, value) in AllCredentials)
+        {
+            factory.ExtraSettings[key] = value;
+        }
+
+        using var client = factory.CreateClient();
+
+        Assert.NotNull(client);
+    }
 }

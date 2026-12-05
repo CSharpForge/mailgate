@@ -1,0 +1,57 @@
+# Spec: Mailjet provider adapter
+
+Status: Implemented
+ID prefix: MLJ
+Owner area: src/Mailgate.Infrastructure/Providers/Mailjet; src/Mailgate.Api (registration)
+
+## Purpose
+
+Sends one queued message through Mailjet's Send API v3.1 and translates its answer into the outcomes the dispatcher understands (see queue.md).
+
+## Requirements
+
+- **MLJ-001** The adapter MUST POST to `https://api.mailjet.com/v3.1/send` with HTTP Basic authentication (API key as user name, secret key as password) and a body `{"Messages":[…]}` holding one message with `From` (the configured sender address and the site's display name), `To`, `Subject`, `TextPart` and `HTMLPart` (each only when present) and `ReplyTo` only when set. — tests: MailjetProviderTests
+- **MLJ-002** A 2xx answer MUST be reported as sent unless the first message's `Status` is `error`, in which case it MUST be classified by that message's error status and code. — tests: MailjetProviderTests
+- **MLJ-003** HTTP 429 MUST be reported as quota exhausted. — tests: MailjetProviderTests
+- **MLJ-004** HTTP 401 and 403, and the error codes `mj-0001`, `mj-0015`, `send-0006`, `send-0007` and `send-0008`, MUST be reported as a temporary failure saying the key, account or sender needs attention. — tests: MailjetProviderTests
+- **MLJ-005** Other 4xx answers (except 408 and 429) MUST be reported as a permanent failure naming Mailjet's error code. — tests: MailjetProviderTests
+- **MLJ-006** HTTP 408, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: MailjetProviderTests
+- **MLJ-007** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body, the API key or the secret key. — tests: MailjetProviderTests
+- **MLJ-008** The adapter MUST refuse to be built without an API key, a secret key or a valid sender address, naming the missing setting. — tests: MailjetProviderTests
+- **MLJ-009** When `mailjet` is in the rotation list the application MUST refuse to start if the API key, secret key or sender address is missing, naming the setting, and MUST start when all are present. — tests: ApiStartupTests
+
+## Behaviour and edge cases
+
+- The adapter name is `mailjet`. Use it in `Mailgate:Rotation:Providers`.
+- Mailjet's free plan allows 200 emails per day and 6,000 per month (https://www.mailjet.com/pricing/).
+- Mailjet reports each message's result inside the response (`Messages[].Status`, `Errors[]`), so a 2xx status alone is not success.
+- The From address must be a validated sender in Mailjet (error codes `send-0007` and `send-0008`); until then messages wait and retry.
+- A 401/403 is temporary on purpose: the owner can fix the key or validate the sender.
+
+## Security and privacy notes
+
+Credentials are sent only in the request headers to the provider's HTTPS endpoint. They come from configuration
+(environment variable or user-secrets), never from the repository, and are never logged or stored in a message error.
+
+## Configuration
+
+- `Mailgate:Mailjet:ApiKey` and `Mailgate:Mailjet:SecretKey`: secrets (`Mailgate__Mailjet__ApiKey`, `Mailgate__Mailjet__SecretKey` or user-secrets).
+- `Mailgate:Sender:Address`: a validated sender address in Mailjet.
+- `Mailgate:Rotation:Providers`: entry `mailjet` with `Limit` 200 and `Window` `Daily` (or `Limit` 6000 and `Monthly`), as documented.
+
+## Verification
+
+Unit tests drive the adapter through a fake HTTP handler. No test calls the provider. A real send is a manual check once
+the owner has an account, a verified sender and credentials. Startup behaviour is tested through the real host.
+
+## Known limitations
+
+- Not found in Mailjet's documentation: what is returned when the daily or monthly limit is reached. Only HTTP 429 is
+  treated as a used-up quota. If Mailjet answers a used-up quota another way, the owner should tell us the status and
+  error code seen, and the mapping will be extended.
+- The documented success status is unclear (the guide shows a body, the OpenAPI page lists 201); any 2xx is accepted.
+- Whether domain authentication is required on the free plan is not stated in the pages read.
+
+## Change log
+
+- 2026-12-04: Initial spec and implementation (MLJ-001 to MLJ-009).
