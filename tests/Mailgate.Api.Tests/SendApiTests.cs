@@ -122,6 +122,8 @@ public class SendApiTests : IDisposable
         Assert.Equal(id, json.GetProperty("id").GetGuid());
         Assert.Equal("Queued", json.GetProperty("status").GetString());
         Assert.Equal(0, json.GetProperty("attempts").GetInt32());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("delivery").ValueKind);
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("deliveryDetail").ValueKind);
         Assert.DoesNotContain("user@example.test", raw);
         Assert.DoesNotContain("Secret subject", raw);
         Assert.DoesNotContain("<p>Hi</p>", raw);
@@ -180,5 +182,19 @@ public class SendApiTests : IDisposable
         Assert.Equal("Sent", json.GetProperty("status").GetString());
         Assert.Equal("test", json.GetProperty("provider").GetString());
         Assert.Equal(MessageStatus.Sent, _factory.Queue.Messages.Single().Status);
+    }
+
+    [Fact]
+    public async Task The_status_shows_the_delivery_state_once_a_provider_has_reported_it()
+    {
+        var id = (await JsonAsync(await PostAsync(ValidBody()))).GetProperty("id").GetGuid();
+        var message = _factory.Queue.Messages.Single();
+        message.MarkSent("test", DateTimeOffset.UtcNow, "pid");
+        message.ApplyDelivery(Mailgate.Core.Delivery.DeliveryState.Delivered, "250 OK", DateTimeOffset.UtcNow);
+
+        var json = await JsonAsync(await GetAsync(id));
+
+        Assert.Equal("Delivered", json.GetProperty("delivery").GetString());
+        Assert.Equal("250 OK", json.GetProperty("deliveryDetail").GetString());
     }
 }

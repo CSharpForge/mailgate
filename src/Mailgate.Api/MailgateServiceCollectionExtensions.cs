@@ -2,7 +2,9 @@ using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Sites;
 using Mailgate.Core.Submission;
+using Mailgate.Core.Delivery;
 using Mailgate.Infrastructure.Data;
+using Mailgate.Infrastructure.Delivery;
 using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Mailtrap;
@@ -31,6 +33,7 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton<IMessageWorkQueue>(sp => sp.GetRequiredService<SqlMessageStore>());
         services.AddSingleton<IMessageReader>(sp => sp.GetRequiredService<SqlMessageStore>());
         services.AddSingleton<IUsageStore, SqlUsageStore>();
+        services.AddSingleton<IDeliveryStore, SqlDeliveryStore>();
 
         services.AddSingleton<IProviderSelector>(sp => new ProviderSelector(
             Options(sp).Rotation.Providers.Select(p => new ProviderDefinition(p.Name, new QuotaPolicy(p.Limit, p.Window))).ToList(),

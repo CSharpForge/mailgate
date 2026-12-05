@@ -23,6 +23,7 @@ understands (see queue.md): sent, quota exhausted, temporary failure, permanent 
 - **BRV-009** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: BrevoProviderTests
 - **BRV-010** When `brevo` is in the rotation list, the application MUST register the Brevo adapter and refuse to start if the API key or sender address is missing, naming the setting. — tests: ApiStartupTests
 - **BRV-011** When `brevo` is in the rotation list and both settings are present, the application MUST start. — tests: ApiStartupTests
+- **BRV-012** On success the adapter MUST return Brevo's `messageId` (or the first of `messageIds`) as the provider message id. — tests: BrevoProviderTests
 
 ## Behaviour and edge cases
 
@@ -34,8 +35,7 @@ understands (see queue.md): sent, quota exhausted, temporary failure, permanent 
   At this service's volume a real per-second rate limit is not expected.
 - The error text Brevo returns is shortened to 200 characters, and the recipient, Reply-To, subject and API key are
   removed from it before it is stored.
-- Brevo's response contains a `messageId`. It is not stored yet; correlating webhook events will need it (see the
-  webhook spec when written).
+- Brevo's response contains a `messageId`, saved as the provider message id (see delivery.md).
 
 ## Security and privacy notes
 
@@ -65,4 +65,5 @@ owner has a Brevo account, a verified sender and an API key.
 
 ## Change log
 
+- 2026-12-04: Added BRV-012 (provider message id).
 - 2026-12-04: Initial draft (BRV-001 to BRV-011).

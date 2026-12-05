@@ -213,4 +213,26 @@ public class BrevoProviderTests
 
         Assert.Contains(setting, error.Message);
     }
+
+    [Fact]
+    public async Task A_success_returns_the_brevo_message_id_without_angle_brackets()
+    {
+        var (provider, _) = Create(HttpStatusCode.Created, """{"messageId":"<201798300811.5787683@relay.domain.com>"}""");
+
+        var result = await provider.SendAsync(Email());
+
+        Assert.Equal("201798300811.5787683@relay.domain.com", result.ProviderMessageId);
+    }
+
+    [Fact]
+    public async Task A_success_with_only_a_list_of_ids_returns_the_first_and_one_with_none_still_succeeds()
+    {
+        var (list, _) = Create(HttpStatusCode.Created, """{"messageIds":["first","second"]}""");
+        var (none, _) = Create(HttpStatusCode.Created, "{}");
+
+        Assert.Equal("first", (await list.SendAsync(Email())).ProviderMessageId);
+        var empty = await none.SendAsync(Email());
+        Assert.Equal(SendOutcome.Sent, empty.Outcome);
+        Assert.Null(empty.ProviderMessageId);
+    }
 }

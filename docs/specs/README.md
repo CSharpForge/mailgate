@@ -23,6 +23,7 @@ or the code is out of date.
 |---|---|---|
 | [provider-rotation.md](provider-rotation.md) | ROT | Choosing which provider sends, free-quota windows, failover |
 | [queue.md](queue.md) | QUE | Message queue, dispatcher, retries, waiting for quota |
+| [delivery.md](delivery.md) | DLV | Provider message ids and delivery state per message |
 | [worker.md](worker.md) | WRK | Background loop that sends queued messages, startup checks |
 | [sites.md](sites.md) | SIT | Sites, API keys, per-site rate limits |
 | [send-api.md](send-api.md) | API | `POST /v1/emails`, `GET /v1/emails/{id}`, validation |

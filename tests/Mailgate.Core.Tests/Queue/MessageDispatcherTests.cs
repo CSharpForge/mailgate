@@ -65,6 +65,22 @@ public class MessageDispatcherTests
     }
 
     [Fact]
+    public async Task The_provider_message_id_is_saved_in_normalised_form_and_a_missing_id_is_fine()
+    {
+        var withId = Enqueue();
+        var withoutId = Enqueue();
+        var brevo = new ScriptedProvider("brevo", SendResult.Sent("<201798300811.5787683@relay.domain.com>"), SendResult.Sent());
+        var dispatcher = Create([Daily("brevo", 5)], brevo);
+
+        await dispatcher.ProcessNextAsync();
+        await dispatcher.ProcessNextAsync();
+
+        Assert.Equal("201798300811.5787683@relay.domain.com", withId.ProviderMessageId);
+        Assert.Equal(MessageStatus.Sent, withoutId.Status);
+        Assert.Null(withoutId.ProviderMessageId);
+    }
+
+    [Fact]
     public async Task Tries_the_next_provider_when_one_reports_a_quota_error_without_using_an_attempt()
     {
         var message = Enqueue();

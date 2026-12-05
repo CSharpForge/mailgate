@@ -1,3 +1,5 @@
+using Mailgate.Core.Delivery;
+
 namespace Mailgate.Core.Queue;
 
 /// <summary>A message waiting for, being sent by, or finished with a provider.</summary>
@@ -31,6 +33,16 @@ public sealed class QueuedMessage
 
     public string? LastError { get; private set; }
 
+    /// <summary>The id the provider gave when it accepted the message, normalised.</summary>
+    public string? ProviderMessageId { get; private set; }
+
+    /// <summary>What the provider reported afterwards (null until it reports something).</summary>
+    public DeliveryState? Delivery { get; private set; }
+
+    public string? DeliveryDetail { get; private set; }
+
+    public DateTimeOffset? DeliveryUpdatedAt { get; private set; }
+
     public static QueuedMessage Create(string siteId, OutgoingEmail email, DateTimeOffset now, DateTimeOffset? dueAt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(siteId);
@@ -49,13 +61,30 @@ public sealed class QueuedMessage
 
     public void MarkSending() => Status = MessageStatus.Sending;
 
-    public void MarkSent(string provider, DateTimeOffset at)
+    public void MarkSent(string provider, DateTimeOffset at, string? providerMessageId = null)
     {
         Status = MessageStatus.Sent;
         Provider = provider;
         SentAt = at;
         LastError = null;
+        ProviderMessageId = ProviderMessageIds.Normalize(providerMessageId);
     }
+
+    /// <summary>Records a provider's delivery report unless it would lower the current state. Returns whether it was applied.</summary>
+    public bool ApplyDelivery(DeliveryState state, string? detail, DateTimeOffset at)
+    {
+        if (!DeliveryStates.Supersedes(state, Delivery))
+        {
+            return false;
+        }
+
+        Delivery = state;
+        DeliveryDetail = detail is { Length: > MaxDeliveryDetail } ? detail[..MaxDeliveryDetail] : detail;
+        DeliveryUpdatedAt = at;
+        return true;
+    }
+
+    public const int MaxDeliveryDetail = 500;
 
     public void Reschedule(DateTimeOffset nextAttemptAt, int attempts, string? error)
     {

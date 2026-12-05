@@ -200,4 +200,12 @@ public class ResendProviderTests
 
         Assert.Contains(setting, error.Message);
     }
+
+    [Fact]
+    public async Task A_success_returns_the_email_id()
+    {
+        var (provider, _) = Create(HttpStatusCode.OK, """{"id":"49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"}""");
+
+        Assert.Equal("49a3999c-0ce1-4ea6-ab68-afcd6dc2e794", (await provider.SendAsync(Email())).ProviderMessageId);
+    }
 }

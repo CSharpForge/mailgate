@@ -1,3 +1,5 @@
+using Mailgate.Core.Delivery;
+
 namespace Mailgate.Core.Queue;
 
 public enum SendOutcome
@@ -14,10 +16,14 @@ public enum SendOutcome
     PermanentFailure,
 }
 
-/// <summary>What happened when a provider adapter tried to send. Detail is a short reason with no message content.</summary>
-public sealed record SendResult(SendOutcome Outcome, string? Detail = null)
+/// <summary>
+/// What happened when a provider adapter tried to send. Detail is a short reason with no message content.
+/// ProviderMessageId is the id the provider gave an accepted message (used to match its later delivery reports).
+/// </summary>
+public sealed record SendResult(SendOutcome Outcome, string? Detail = null, string? ProviderMessageId = null)
 {
-    public static SendResult Sent() => new(SendOutcome.Sent);
+    public static SendResult Sent(string? providerMessageId = null) =>
+        new(SendOutcome.Sent, null, ProviderMessageIds.Normalize(providerMessageId));
 
     public static SendResult QuotaExceeded(string? detail = null) => new(SendOutcome.QuotaExceeded, detail);
 

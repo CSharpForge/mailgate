@@ -98,7 +98,8 @@ public sealed class BrevoProvider : IEmailProvider
         var status = (int)response.StatusCode;
         if (status is 201 or 202)
         {
-            return SendResult.Sent();
+            var sent = await ProviderSupport.TryReadJsonAsync<BrevoSent>(response, Json, ct);
+            return SendResult.Sent(sent?.MessageId ?? sent?.MessageIds?.FirstOrDefault());
         }
 
         var (code, message) = await ReadErrorAsync(response, ct);
@@ -142,6 +143,8 @@ public sealed class BrevoProvider : IEmailProvider
         string? HtmlContent,
         string? TextContent,
         BrevoAddress? ReplyTo);
+
+    private sealed record BrevoSent(string? MessageId, string[]? MessageIds);
 
     private sealed record BrevoError(string? Code, string? Message);
 }

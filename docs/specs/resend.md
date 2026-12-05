@@ -21,6 +21,7 @@ Sends one queued message through Resend's email API (`POST https://api.resend.co
 - **RSD-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: ResendProviderTests
 - **RSD-010** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: ResendProviderTests
 - **RSD-011** When `resend` is in the rotation list the application MUST refuse to start if the API key or sender address is missing, naming the setting, and MUST start when both are present. — tests: ApiStartupTests
+- **RSD-012** On success the adapter MUST return the response `id` as the provider message id. — tests: ResendProviderTests
 
 ## Behaviour and edge cases
 
@@ -56,4 +57,5 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-04: Added RSD-012 (provider message id).
 - 2026-12-04: Initial spec and implementation (RSD-001 to RSD-011).

@@ -25,6 +25,10 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             message.Property(m => m.Status).HasConversion<string>().HasMaxLength(16).IsRequired();
             message.Property(m => m.Provider).HasMaxLength(64);
             message.Property(m => m.LastError).HasMaxLength(1000);
+            message.Property(m => m.ProviderMessageId).HasMaxLength(200);
+            message.Property(m => m.Delivery).HasConversion<string>().HasMaxLength(16);
+            message.Property(m => m.DeliveryDetail).HasMaxLength(QueuedMessage.MaxDeliveryDetail);
+            message.HasIndex(m => new { m.Provider, m.ProviderMessageId });
             message.Property<DateTimeOffset?>(ClaimedAt);
             message.HasIndex(m => new { m.Status, m.NextAttemptAt });
 

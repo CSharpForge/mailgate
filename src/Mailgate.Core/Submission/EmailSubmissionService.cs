@@ -1,3 +1,4 @@
+using Mailgate.Core.Delivery;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Sites;
 
@@ -17,7 +18,10 @@ public sealed record MessageStatusView(
     int Attempts,
     string? Provider,
     DateTimeOffset? SentAt,
-    string? LastError);
+    string? LastError,
+    DeliveryState? Delivery = null,
+    string? DeliveryDetail = null,
+    DateTimeOffset? DeliveryUpdatedAt = null);
 
 /// <summary>Validates a site's request and queues it, and reports the status of a site's own messages.</summary>
 public sealed class EmailSubmissionService(IMessageEnqueuer enqueuer, IMessageReader reader, TimeProvider time)
@@ -53,6 +57,15 @@ public sealed class EmailSubmissionService(IMessageEnqueuer enqueuer, IMessageRe
             return null;
         }
 
-        return new MessageStatusView(message.Id, message.Status, message.Attempts, message.Provider, message.SentAt, message.LastError);
+        return new MessageStatusView(
+            message.Id,
+            message.Status,
+            message.Attempts,
+            message.Provider,
+            message.SentAt,
+            message.LastError,
+            message.Delivery,
+            message.DeliveryDetail,
+            message.DeliveryUpdatedAt);
     }
 }

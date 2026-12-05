@@ -97,7 +97,8 @@ public sealed class ResendProvider : IEmailProvider
         var status = (int)response.StatusCode;
         if (status is >= 200 and < 300)
         {
-            return SendResult.Sent();
+            var sent = await ProviderSupport.TryReadJsonAsync<ResendSent>(response, Json, ct);
+            return SendResult.Sent(sent?.Id);
         }
 
         var error = await ProviderSupport.TryReadJsonAsync<ResendError>(response, Json, ct);
@@ -136,6 +137,8 @@ public sealed class ResendProvider : IEmailProvider
         string? Html,
         string? Text,
         [property: JsonPropertyName("reply_to")] string? ReplyTo);
+
+    private sealed record ResendSent(string? Id);
 
     private sealed record ResendError(string? Name, string? Message);
 }

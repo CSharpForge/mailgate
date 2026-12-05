@@ -19,6 +19,7 @@ Sends one queued message through Mailtrap's Email Sending API (the production se
 - **MTR-007** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API token. — tests: MailtrapProviderTests
 - **MTR-008** The adapter MUST refuse to be built without an API token or with an invalid sender address, naming the missing setting. — tests: MailtrapProviderTests
 - **MTR-009** When `mailtrap` is in the rotation list the application MUST refuse to start if the API token or sender address is missing, naming the setting, and MUST start when both are present. — tests: ApiStartupTests
+- **MTR-010** On success the adapter MUST return the first of `message_ids` as the provider message id. — tests: MailtrapProviderTests
 
 ## Behaviour and edge cases
 
@@ -55,4 +56,5 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-04: Added MTR-010 (provider message id).
 - 2026-12-04: Initial spec and implementation (MTR-001 to MTR-009).

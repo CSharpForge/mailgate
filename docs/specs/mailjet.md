@@ -19,6 +19,7 @@ Sends one queued message through Mailjet's Send API v3.1 and translates its answ
 - **MLJ-007** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body, the API key or the secret key. — tests: MailjetProviderTests
 - **MLJ-008** The adapter MUST refuse to be built without an API key, a secret key or a valid sender address, naming the missing setting. — tests: MailjetProviderTests
 - **MLJ-009** When `mailjet` is in the rotation list the application MUST refuse to start if the API key, secret key or sender address is missing, naming the setting, and MUST start when all are present. — tests: ApiStartupTests
+- **MLJ-010** On success the adapter MUST return the first recipient's `MessageID` from the response as the provider message id. — tests: MailjetProviderTests
 
 ## Behaviour and edge cases
 
@@ -54,4 +55,5 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-04: Added MLJ-010 (provider message id).
 - 2026-12-04: Initial spec and implementation (MLJ-001 to MLJ-009).

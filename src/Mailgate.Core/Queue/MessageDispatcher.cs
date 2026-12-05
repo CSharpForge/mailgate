@@ -74,7 +74,7 @@ public sealed class MessageDispatcher : IMessageDispatcher
             {
                 case SendOutcome.Sent:
                     await _selector.RecordSentAsync(name, ct);
-                    await _queue.MarkSentAsync(message.Id, name, _time.GetUtcNow(), ct);
+                    await _queue.MarkSentAsync(message.Id, name, _time.GetUtcNow(), result.ProviderMessageId, ct);
                     return DispatchResult.Sent;
 
                 case SendOutcome.QuotaExceeded:

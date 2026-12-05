@@ -12,7 +12,7 @@ public interface IMessageWorkQueue
     /// <summary>Takes the oldest due message and marks it Sending so no other worker takes it. Null when none is due.</summary>
     Task<QueuedMessage?> ClaimNextAsync(DateTimeOffset now, CancellationToken ct = default);
 
-    Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, CancellationToken ct = default);
+    Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, string? providerMessageId = null, CancellationToken ct = default);
 
     Task RescheduleAsync(Guid id, DateTimeOffset nextAttemptAt, int attempts, string? error, CancellationToken ct = default);
 

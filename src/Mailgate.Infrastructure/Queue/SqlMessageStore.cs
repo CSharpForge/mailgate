@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using Mailgate.Core.Delivery;
 using Mailgate.Core.Queue;
 using Mailgate.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -60,12 +61,13 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
             : await ctx.Messages.AsNoTracking().SingleAsync(m => m.Id == id, ct);
     }
 
-    public Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, CancellationToken ct = default) =>
+    public Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, string? providerMessageId = null, CancellationToken ct = default) =>
         UpdateAsync(
             id,
             m => m.SetProperty(x => x.Status, MessageStatus.Sent)
                 .SetProperty(x => x.Provider, provider)
                 .SetProperty(x => x.SentAt, at)
+                .SetProperty(x => x.ProviderMessageId, ProviderMessageIds.Normalize(providerMessageId))
                 .SetProperty(x => x.LastError, (string?)null),
             ct);
 

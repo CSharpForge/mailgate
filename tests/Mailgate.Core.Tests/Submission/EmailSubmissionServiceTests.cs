@@ -84,6 +84,21 @@ public class EmailSubmissionServiceTests
     }
 
     [Fact]
+    public async Task The_status_includes_the_delivery_state_and_detail_once_a_provider_reports_them()
+    {
+        var accepted = (SubmissionResult.Accepted)await _service.SubmitAsync(SiteA, Request());
+        var message = _queue.Messages.Single();
+        message.MarkSent("brevo", Now, "abc");
+        message.ApplyDelivery(Mailgate.Core.Delivery.DeliveryState.SoftBounced, "mailbox full", Now.AddMinutes(5));
+
+        var status = await _service.GetStatusAsync(SiteA, accepted.Id);
+
+        Assert.Equal(Mailgate.Core.Delivery.DeliveryState.SoftBounced, status!.Delivery);
+        Assert.Equal("mailbox full", status.DeliveryDetail);
+        Assert.Equal(Now.AddMinutes(5), status.DeliveryUpdatedAt);
+    }
+
+    [Fact]
     public async Task Another_sites_message_and_an_unknown_id_look_the_same_as_not_found()
     {
         var accepted = (SubmissionResult.Accepted)await _service.SubmitAsync(SiteA, Request());

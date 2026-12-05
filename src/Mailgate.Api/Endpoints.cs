@@ -6,7 +6,16 @@ namespace Mailgate.Api;
 
 public sealed record AcceptedResponse(Guid Id, string Status);
 
-public sealed record StatusResponse(Guid Id, string Status, int Attempts, string? Provider, DateTimeOffset? SentAt, string? LastError);
+public sealed record StatusResponse(
+    Guid Id,
+    string Status,
+    int Attempts,
+    string? Provider,
+    DateTimeOffset? SentAt,
+    string? LastError,
+    string? Delivery,
+    string? DeliveryDetail,
+    DateTimeOffset? DeliveryUpdatedAt);
 
 /// <summary>Finds the calling site from its X-Api-Key header. It only identifies; endpoints decide what to do without a site.</summary>
 public sealed class SiteResolutionMiddleware(RequestDelegate next)
@@ -70,7 +79,16 @@ public static class Endpoints
             var status = await service.GetStatusAsync(CurrentSite(http), id, ct);
             return status is null
                 ? Results.NotFound()
-                : Results.Ok(new StatusResponse(status.Id, status.Status.ToString(), status.Attempts, status.Provider, status.SentAt, status.LastError));
+                : Results.Ok(new StatusResponse(
+                    status.Id,
+                    status.Status.ToString(),
+                    status.Attempts,
+                    status.Provider,
+                    status.SentAt,
+                    status.LastError,
+                    status.Delivery?.ToString(),
+                    status.DeliveryDetail,
+                    status.DeliveryUpdatedAt));
         });
 
         return app;

@@ -95,7 +95,7 @@ public sealed class MailjetProvider : IEmailProvider
 
         if (httpStatus is >= 200 and < 300 && !messageFailed)
         {
-            return SendResult.Sent();
+            return SendResult.Sent(first?.To?.FirstOrDefault()?.MessageId?.ToString());
         }
 
         // Mailjet reports the real reason on the message (or at the top level for whole-request errors).
@@ -144,7 +144,9 @@ public sealed class MailjetProvider : IEmailProvider
 
     private sealed record MailjetError(string? ErrorCode, int? StatusCode, string? ErrorMessage);
 
-    private sealed record MailjetResultMessage(string? Status, MailjetError[]? Errors);
+    private sealed record MailjetRecipientResult(long? MessageId);
+
+    private sealed record MailjetResultMessage(string? Status, MailjetError[]? Errors, MailjetRecipientResult[]? To);
 
     private sealed record MailjetResponse(MailjetResultMessage[]? Messages, string? ErrorCode, int? StatusCode, string? ErrorMessage);
 }

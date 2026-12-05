@@ -197,4 +197,12 @@ public class MailjetProviderTests
 
         Assert.Contains(setting, error.Message);
     }
+
+    [Fact]
+    public async Task A_success_returns_the_first_recipients_message_id()
+    {
+        var (provider, _) = Create(HttpStatusCode.OK, Success);
+
+        Assert.Equal("1", (await provider.SendAsync(Email())).ProviderMessageId);
+    }
 }

@@ -76,7 +76,8 @@ public sealed partial class MailtrapProvider : IEmailProvider
         var status = (int)response.StatusCode;
         if (status is >= 200 and < 300)
         {
-            return SendResult.Sent();
+            var sent = await ProviderSupport.TryReadJsonAsync<MailtrapSent>(response, Json, ct);
+            return SendResult.Sent(sent?.MessageIds?.FirstOrDefault());
         }
 
         var error = await ProviderSupport.TryReadJsonAsync<MailtrapError>(response, Json, ct);
@@ -119,6 +120,8 @@ public sealed partial class MailtrapProvider : IEmailProvider
         string? Text,
         string? Html,
         [property: JsonPropertyName("reply_to")] MailtrapAddress? ReplyTo);
+
+    private sealed record MailtrapSent([property: JsonPropertyName("message_ids")] string[]? MessageIds);
 
     private sealed record MailtrapError(string[]? Errors);
 }

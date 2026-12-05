@@ -41,8 +41,8 @@ public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMe
         }
     }
 
-    public Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, CancellationToken ct = default) =>
-        Update(id, m => m.MarkSent(provider, at));
+    public Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, string? providerMessageId = null, CancellationToken ct = default) =>
+        Update(id, m => m.MarkSent(provider, at, providerMessageId));
 
     public Task RescheduleAsync(Guid id, DateTimeOffset nextAttemptAt, int attempts, string? error, CancellationToken ct = default) =>
         Update(id, m => m.Reschedule(nextAttemptAt, attempts, error));

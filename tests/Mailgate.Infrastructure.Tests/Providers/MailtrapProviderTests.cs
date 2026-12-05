@@ -178,4 +178,16 @@ public class MailtrapProviderTests
 
         Assert.Contains(setting, error.Message);
     }
+
+    [Fact]
+    public async Task A_success_returns_the_first_message_id_and_a_body_without_ids_still_succeeds()
+    {
+        var (provider, _) = Create();
+        var (bare, _) = Create(HttpStatusCode.OK, """{"success":true}""");
+
+        Assert.Equal("1", (await provider.SendAsync(Email())).ProviderMessageId);
+        var result = await bare.SendAsync(Email());
+        Assert.Equal(SendOutcome.Sent, result.Outcome);
+        Assert.Null(result.ProviderMessageId);
+    }
 }

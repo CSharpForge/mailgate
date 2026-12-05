@@ -190,4 +190,20 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         Assert.Equal("site-a", read?.SiteId);
         Assert.Null(await store.GetAsync(Guid.NewGuid()));
     }
+
+    [Fact]
+    public async Task Marking_a_message_sent_saves_the_provider_message_id_when_there_is_one()
+    {
+        var (db, store) = await CreateAsync();
+        var withId = NewMessage(Now);
+        var withoutId = NewMessage(Now);
+        await store.EnqueueAsync(withId);
+        await store.EnqueueAsync(withoutId);
+
+        await store.MarkSentAsync(withId.Id, "brevo", Now, "provider-id-1");
+        await store.MarkSentAsync(withoutId.Id, "brevo", Now);
+
+        Assert.Equal("provider-id-1", (await ReadAsync(db, withId.Id)).ProviderMessageId);
+        Assert.Null((await ReadAsync(db, withoutId.Id)).ProviderMessageId);
+    }
 }
