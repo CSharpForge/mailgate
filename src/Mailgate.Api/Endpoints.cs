@@ -3,10 +3,14 @@ using Mailgate.Core.Sites;
 using Mailgate.Core.Submission;
 using Mailgate.Core.Webhooks;
 using System.Text;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Mailgate.Api;
 
 public sealed record AcceptedResponse(Guid Id, string Status);
+
+/// <summary>The body of a 422 answer. Documentation type: the real body is standard problem details plus the reason.</summary>
+public sealed record SuppressedProblem(string? Type, string? Title, int? Status, string Reason);
 
 public sealed record StatusResponse(
     Guid Id,
@@ -68,9 +72,13 @@ public static class Endpoints
                 ? await next(context)
                 : Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Missing or invalid API key."));
 
-        v1.MapPost("/emails", async (HttpContext http, SendEmailRequest body, EmailSubmissionService service, CancellationToken ct) =>
+        v1.MapPost("/emails", async (
+            HttpContext http,
+            SendEmailRequest body,
+            EmailSubmissionService service,
+            [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+            CancellationToken ct) =>
         {
-            var idempotencyKey = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
             var result = await service.SubmitAsync(CurrentSite(http), body, idempotencyKey, ct);
             return result switch
             {
@@ -84,7 +92,20 @@ public static class Endpoints
                     rejected.Errors.ToDictionary(e => e.Key, e => new[] { e.Value })),
                 _ => throw new InvalidOperationException("Unknown submission result."),
             };
-        });
+        })
+        .WithName("sendEmail")
+        .WithTags("Emails")
+        .WithSummary("Queue an email for sending")
+        .WithDescription(
+            "Hands one message to mailgate. A 202 means it was queued, not delivered; follow it with getEmailStatus. " +
+            "Send an Idempotency-Key (1 to 128 visible ASCII characters) so a repeated request returns the original message " +
+            "(answer header Idempotent-Replayed: true) instead of sending twice. 422 means the recipient is on the suppression list. " +
+            "429 (rate limit) has an empty body.")
+        .Produces<AcceptedResponse>(StatusCodes.Status202Accepted)
+        .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .Produces<SuppressedProblem>(StatusCodes.Status422UnprocessableEntity, "application/problem+json")
+        .Produces(StatusCodes.Status429TooManyRequests);
 
         v1.MapGet("/emails/{id:guid}", async (HttpContext http, Guid id, EmailSubmissionService service, CancellationToken ct) =>
         {
@@ -101,7 +122,18 @@ public static class Endpoints
                     status.Delivery?.ToString(),
                     status.DeliveryDetail,
                     status.DeliveryUpdatedAt));
-        });
+        })
+        .WithName("getEmailStatus")
+        .WithTags("Emails")
+        .WithSummary("Read what happened to a message")
+        .WithDescription(
+            "Returns the status, attempts, provider and last error of a message this site sent, plus what the provider later reported " +
+            "(delivery, deliveryDetail, deliveryUpdatedAt). It never returns the recipient, subject or body. " +
+            "Another site's message and an unknown id both answer 404. 429 (rate limit) has an empty body.")
+        .Produces<StatusResponse>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status404NotFound)
+        .Produces(StatusCodes.Status429TooManyRequests);
 
         return app;
     }
@@ -149,7 +181,7 @@ public static class Endpoints
                     logger.LogWarning("Webhook {Provider}: verification failed", receiver.Provider);
                     return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Verification failed.");
             }
-        });
+        }).ExcludeFromDescription();
 
         return app;
     }

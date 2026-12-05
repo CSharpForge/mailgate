@@ -7,6 +7,7 @@ builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 
 
 builder.Services.AddMailgate(builder.Configuration);
 builder.Services.AddProblemDetails();
+builder.Services.AddOpenApi(OpenApiDocumentation.DocumentName, options => OpenApiDocumentation.Configure(options));
 builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -19,6 +20,7 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseMiddleware<SiteResolutionMiddleware>();
 app.UseRateLimiter();
+app.MapOpenApi(); // /openapi/v1.json, public: it describes the API and holds no secrets
 app.MapEmailEndpoints();
 app.MapWebhookEndpoints();
 
