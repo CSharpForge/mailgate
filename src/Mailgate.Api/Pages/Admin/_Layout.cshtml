@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>@ViewData["Title"] - mailgate admin</title>
+    <link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+<header>
+    <strong>mailgate</strong>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <nav>
+            <a href="/admin/home">Home</a>
+            <a href="/admin/audit">Audit log</a>
+        </nav>
+        <form method="post" action="/admin/signout" asp-antiforgery="true">
+            <button type="submit">Sign out</button>
+        </form>
+    }
+</header>
+<main>
+    @RenderBody()
+</main>
+</body>
+</html>

@@ -1,9 +1,12 @@
 using Mailgate.Core.Queue;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mailgate.Infrastructure.Data;
 
-public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> options) : DbContext(options)
+/// <summary>The database. Also holds the owner account (ASP.NET Core Identity, users only: no roles) for the admin interface.</summary>
+public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> options) : IdentityUserContext<IdentityUser>(options)
 {
     public DbSet<QueuedMessage> Messages => Set<QueuedMessage>();
 
@@ -15,11 +18,15 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
 
     public DbSet<SiteRow> Sites => Set<SiteRow>();
 
+    public DbSet<AuditRow> AuditEntries => Set<AuditRow>();
+
     /// <summary>Shadow column used for the worker lease: when the message was last claimed.</summary>
     internal const string ClaimedAt = nameof(ClaimedAt);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+
         modelBuilder.Entity<QueuedMessage>(message =>
         {
             message.ToTable("Messages");
@@ -78,6 +85,15 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             site.Property(s => s.AllowedNetworks).IsRequired();
         });
 
+        modelBuilder.Entity<AuditRow>(audit =>
+        {
+            audit.ToTable("AuditEntries");
+            audit.HasKey(a => a.Id);
+            audit.Property(a => a.Action).HasMaxLength(Mailgate.Core.Admin.AuditEntry.MaxActionLength).IsRequired();
+            audit.Property(a => a.Target).HasMaxLength(Mailgate.Core.Admin.AuditEntry.MaxTargetLength);
+            audit.Property(a => a.Address).HasMaxLength(Mailgate.Core.Admin.AuditEntry.MaxAddressLength);
+        });
+
         modelBuilder.Entity<ProviderExhaustion>(exhaustion =>
         {
             exhaustion.ToTable("ProviderExhaustions");
@@ -131,6 +147,20 @@ public sealed class SiteRow
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset KeyCreatedAt { get; set; }
+}
+
+/// <summary>One line of the audit log. Written once, never changed.</summary>
+public sealed class AuditRow
+{
+    public long Id { get; set; }
+
+    public DateTimeOffset At { get; set; }
+
+    public string Action { get; set; } = string.Empty;
+
+    public string? Target { get; set; }
+
+    public string? Address { get; set; }
 }
 
 /// <summary>The provider said it is out of quota; skip it until this time.</summary>

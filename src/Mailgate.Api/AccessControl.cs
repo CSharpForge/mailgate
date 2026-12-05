@@ -104,10 +104,15 @@ public sealed class AccessControlMiddleware(RequestDelegate next, AccessPolicy p
 }
 
 /// <summary>Headers that make browsers treat the responses as inert data, and keep them out of caches.</summary>
-public sealed class SecurityHeadersMiddleware(RequestDelegate next)
+public sealed class SecurityHeadersMiddleware(RequestDelegate next, IConfiguration configuration)
 {
+    private const string DefaultPolicy = "default-src 'none'; frame-ancestors 'none'";
+    private readonly bool _adminEnabled = configuration.GetValue<bool>("Mailgate:Admin:Enabled");
+
     public Task InvokeAsync(HttpContext context)
     {
+        // The admin pages need their style sheet and their forms; nothing else is ever allowed, and no script at all.
+        var policy = _adminEnabled && context.Request.Path.StartsWithSegments(AdminSetup.PathBase) ? AdminSetup.ContentSecurityPolicy : DefaultPolicy;
         context.Response.OnStarting(() =>
         {
             var headers = context.Response.Headers;
@@ -115,7 +120,7 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
             headers["Cache-Control"] = "no-store";
             headers["Referrer-Policy"] = "no-referrer";
             headers["X-Frame-Options"] = "DENY";
-            headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+            headers["Content-Security-Policy"] = policy;
             return Task.CompletedTask;
         });
         return next(context);

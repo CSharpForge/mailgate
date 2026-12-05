@@ -50,6 +50,7 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton<IDeliveryStore, SqlDeliveryStore>();
         services.AddSingleton<ISuppressionList, SqlSuppressionList>();
         services.AddSingleton<IReadinessCheck, SqlReadinessCheck>();
+        services.AddSingleton<Mailgate.Core.Admin.IAuditLog, Mailgate.Infrastructure.Audit.SqlAuditLog>();
 
         services.AddSingleton<IProviderSelector>(sp => new ProviderSelector(
             Options(sp).Rotation.Providers.Select(p => new ProviderDefinition(p.Name, new QuotaPolicy(p.Limit, p.Window))).ToList(),

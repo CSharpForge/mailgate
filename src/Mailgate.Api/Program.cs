@@ -14,6 +14,14 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 });
 
 builder.Services.AddMailgate(builder.Configuration);
+
+// The admin interface exists only when it is switched on: otherwise no admin path is even registered.
+var adminEnabled = builder.Configuration.GetValue<bool>("Mailgate:Admin:Enabled");
+if (adminEnabled)
+{
+    builder.Services.AddMailgateAdmin(builder.Configuration);
+}
+
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi(OpenApiDocumentation.DocumentName, options => OpenApiDocumentation.Configure(options));
 builder.Services.AddRateLimiter(limiter =>
@@ -41,6 +49,14 @@ app.UseRateLimiter();
 if (app.Configuration.GetValue<bool>("Mailgate:OpenApi:Enabled"))
 {
     app.MapOpenApi(); // /openapi/v1.json; off unless enabled, and then only for allowed networks
+}
+
+if (adminEnabled)
+{
+    app.UseMiddleware<AdminHttpsMiddleware>();
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.MapMailgateAdmin();
 }
 
 app.MapEmailEndpoints();

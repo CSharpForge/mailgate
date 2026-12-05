@@ -16,7 +16,7 @@ How mailgate is built into a container, configured and checked while running, on
 - **OPS-004** The image MUST build from the repository alone, run as a non-root user, listen on plain HTTP port 8080 only, and contain no secrets or site configuration. — tests: manual
 - **OPS-005** The compose file MUST start mailgate with a read-only filesystem, all Linux capabilities dropped, `no-new-privileges`, bounded memory, rotated logs and its port published only on the address given in `.env` (default: this host's loopback); it MUST refuse to start when a required setting is missing, saying which. — tests: manual
 - **OPS-006** The container health check MUST use `/healthz`, so the host sees whether mailgate and its database are working. — tests: manual
-- **OPS-007** A smoke test script MUST build the image, start the stack with a throwaway database, wait until healthy, send a message through the API, read its status, refuse an outside caller, and clean up. — tests: manual
+- **OPS-007** A smoke test script MUST build the image, start the stack with a throwaway database and the admin interface on, wait until healthy, send a message through the API, read its status, refuse an outside caller, check that the admin pages refuse plain HTTP from outside and render, with the one-time setup code, from inside the read-only container, and clean up. — tests: manual
 
 ## Behaviour and edge cases
 
@@ -54,3 +54,4 @@ real image and runs it with a real SQL Server container.
 
 - 2026-12-04: Initial spec and implementation (OPS-001 to OPS-007).
 - 2026-12-05: Noted that sites in the config file only seed the database (no requirement changed).
+- 2026-12-05: OPS-007 now also checks the admin interface in the container (`ADMIN_ENABLED` in `.env` and compose).

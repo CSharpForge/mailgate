@@ -1,0 +1,278 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Mailgate.Api.Tests.Data;
+using Mailgate.Core.Admin;
+using Mailgate.Infrastructure.Audit;
+using Mailgate.TestSupport;
+
+namespace Mailgate.Api.Tests.Admin;
+
+/// <summary>ADM-003 to ADM-008, ADM-041, ADM-071: signing in with a password and an authenticator code, and the session after it.</summary>
+[Collection(SqlServerCollection.Name)]
+public partial class AdminSignInTests(SqlServerFixture sql)
+{
+    private static Dictionary<string, string> Fields(string user, string password, string code) =>
+        new() { ["UserName"] = user, ["Password"] = password, ["Code"] = code };
+
+    private static Task<(HttpResponseMessage Response, string Html)> SignInAsync(AdminHarness admin, HttpClient browser, string user, string password, string code) =>
+        admin.SubmitAsync(browser, "/admin/signin", "/admin/signin", Fields(user, password, code));
+
+    private static string WithoutTokens(string html) => TokenValue().Replace(html, "value=\"\"");
+
+    [GeneratedRegex("value=\"CfDJ[^\"]*\"")]
+    private static partial Regex TokenValue();
+
+    private static IReadOnlyList<AuditEntry> Audit(AdminHarness admin) =>
+        new SqlAuditLog(new TestDbFactory(admin)).ListAsync(0, 100).GetAwaiter().GetResult();
+
+    [Fact]
+    public async Task The_right_name_password_and_code_open_the_interface()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync("the-owner");
+        var browser = admin.NewBrowser();
+
+        var (response, _) = await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var home = await admin.GetAsync(browser, "/admin/home");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/admin/home", response.Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, home.Response.StatusCode);
+        Assert.Contains("the-owner", home.Html);
+    }
+
+    [Fact]
+    public async Task The_session_cookie_is_http_only_secure_same_site_strict_and_limited_to_the_admin_path()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        var browser = admin.NewBrowser();
+
+        var (response, _) = await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("mailgate.admin=", StringComparison.Ordinal));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/admin", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("expires=", cookie, StringComparison.OrdinalIgnoreCase); // a session cookie, not kept after the browser closes
+    }
+
+    [Fact]
+    public async Task A_wrong_name_password_or_code_all_get_exactly_the_same_answer()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        var good = Totp.Code(owner.Key, DateTimeOffset.UtcNow);
+
+        var wrongName = await SignInAsync(admin, admin.NewBrowser(), "someone-else", owner.Password, good);
+        var wrongPassword = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, "not the password at all", good);
+        var wrongCode = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, "000000");
+        var noCode = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, "");
+
+        foreach (var attempt in new[] { wrongPassword, wrongCode, noCode })
+        {
+            Assert.Equal(wrongName.Response.StatusCode, attempt.Response.StatusCode);
+            Assert.Equal(WithoutTokens(wrongName.Html), WithoutTokens(attempt.Html));
+        }
+
+        Assert.Equal(HttpStatusCode.OK, wrongName.Response.StatusCode);
+        Assert.Contains("Sign-in failed", wrongName.Html);
+        Assert.DoesNotContain(wrongName.Response.Headers, h => h.Key == "Set-Cookie" && h.Value.Any(v => v.StartsWith("mailgate.admin=", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_recovery_code_works_in_place_of_the_authenticator_code_but_only_once()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        var recovery = owner.RecoveryCodes[0];
+
+        var first = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, recovery);
+        var again = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, recovery);
+        var other = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, owner.RecoveryCodes[1]);
+
+        Assert.Equal(HttpStatusCode.Redirect, first.Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, again.Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, other.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Too_many_failures_lock_the_account_so_even_the_right_details_are_refused_the_same_way()
+    {
+        using var admin = await AdminHarness.StartAsync(sql, settings: new() { ["Mailgate:Admin:MaxFailedSignIns"] = "3", ["Mailgate:Admin:MaxFailuresPerAddress"] = "50" });
+        var owner = await admin.CompleteSetupAsync();
+        for (var i = 0; i < 3; i++)
+        {
+            await SignInAsync(admin, admin.NewBrowser(), owner.UserName, "wrong password number " + i, "000000");
+        }
+
+        var locked = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+
+        Assert.Equal(HttpStatusCode.OK, locked.Response.StatusCode);
+        Assert.Contains("Sign-in failed", locked.Html);
+    }
+
+    [Fact]
+    public async Task Too_many_failures_from_one_address_block_that_address_but_not_another()
+    {
+        using var admin = await AdminHarness.StartAsync(sql, settings: new() { ["Mailgate:Admin:MaxFailuresPerAddress"] = "3", ["Mailgate:Admin:MaxFailedSignIns"] = "50" });
+        var owner = await admin.CompleteSetupAsync();
+        var attacker = admin.NewBrowser("10.0.0.50");
+        for (var i = 0; i < 3; i++)
+        {
+            await SignInAsync(admin, attacker, "nobody", "nothing at all " + i, "000000");
+        }
+
+        var blocked = await SignInAsync(admin, attacker, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var elsewhere = await SignInAsync(admin, admin.NewBrowser("10.0.0.51"), owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+
+        Assert.Equal(HttpStatusCode.OK, blocked.Response.StatusCode);
+        Assert.Contains("Sign-in failed", blocked.Html);
+        Assert.Equal(HttpStatusCode.Redirect, elsewhere.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_address_block_ends_after_the_window()
+    {
+        var clock = new FakeTime(DateTimeOffset.UtcNow);
+        using var admin = await AdminHarness.StartAsync(sql, clock: clock, settings: new() { ["Mailgate:Admin:MaxFailuresPerAddress"] = "2", ["Mailgate:Admin:FailureWindowMinutes"] = "15", ["Mailgate:Admin:MaxFailedSignIns"] = "50" });
+        var owner = await admin.CompleteSetupAsync();
+        var browser = admin.NewBrowser("10.0.0.50");
+        await SignInAsync(admin, browser, "nobody", "nothing at all 1", "000000");
+        await SignInAsync(admin, browser, "nobody", "nothing at all 2", "000000");
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow))).Response.StatusCode);
+
+        clock.Set(clock.GetUtcNow().AddMinutes(16));
+
+        Assert.Equal(HttpStatusCode.Redirect, (await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow))).Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Failed_sign_ins_are_logged_and_audited_without_the_name_password_or_code_that_was_typed()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        const string typedName = "typed-name-xyz";
+        const string typedPassword = "typed password 12345 abc";
+        const string typedCode = "987654";
+
+        await SignInAsync(admin, admin.NewBrowser("10.0.0.77"), typedName, typedPassword, typedCode);
+
+        var entries = Audit(admin);
+        var failed = Assert.Single(entries, e => e.Action == "signin.failed");
+        Assert.Equal("10.0.0.77", failed.Address);
+        Assert.Null(failed.Target);
+        var everything = string.Join('\n', admin.Factory.Logs.Lines) + string.Join('\n', entries.Select(e => $"{e.Action} {e.Target} {e.Address}"));
+        Assert.DoesNotContain(typedName, everything);
+        Assert.DoesNotContain(typedPassword, everything);
+        Assert.DoesNotContain(typedCode, everything);
+        Assert.DoesNotContain(owner.Password, everything);
+        Assert.Contains(admin.Factory.Logs.Lines, l => l.Contains("10.0.0.77") && l.Contains("sign-in", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task Sign_in_and_sign_out_are_audited_with_the_address()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync("the-owner");
+        var browser = await admin.SignInAsync(owner, "10.0.0.5");
+        var (_, home) = await admin.GetAsync(browser, "/admin/home");
+        await admin.PostAsync(browser, "/admin/signout", new Dictionary<string, string>(), home);
+
+        var entries = Audit(admin);
+
+        var signedIn = Assert.Single(entries, e => e.Action == "signin.succeeded");
+        Assert.Equal(("the-owner", "10.0.0.5"), (signedIn.Target, signedIn.Address));
+        var signedOut = Assert.Single(entries, e => e.Action == "signout");
+        Assert.Equal(("the-owner", "10.0.0.5"), (signedOut.Target, signedOut.Address));
+    }
+
+    [Fact]
+    public async Task Signing_out_ends_the_session_even_for_a_copy_of_the_cookie()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        var browser = admin.NewBrowser();
+        var signIn = await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var cookie = signIn.Response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("mailgate.admin=", StringComparison.Ordinal)).Split(';')[0];
+        var (_, home) = await admin.GetAsync(browser, "/admin/home");
+
+        var signOut = await admin.PostAsync(browser, "/admin/signout", new Dictionary<string, string>(), home);
+
+        Assert.Equal(HttpStatusCode.Redirect, signOut.Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/admin/home")).StatusCode);
+        var thief = admin.NewBrowser();
+        var replay = new HttpRequestMessage(HttpMethod.Get, "/admin/home");
+        replay.Headers.Add("Cookie", cookie);
+        var replayed = await thief.SendAsync(replay);
+        Assert.Equal(HttpStatusCode.Redirect, replayed.StatusCode);
+        Assert.Equal("/admin/signin", replayed.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task A_session_ends_after_it_has_been_idle_for_the_configured_time_and_stays_alive_while_used()
+    {
+        var clock = new FakeTime(DateTimeOffset.UtcNow);
+        using var admin = await AdminHarness.StartAsync(sql, clock: clock, settings: new() { ["Mailgate:Admin:SessionIdleMinutes"] = "20" });
+        var owner = await admin.CompleteSetupAsync();
+        var browser = await admin.SignInAsync(owner);
+
+        clock.Set(clock.GetUtcNow().AddMinutes(15));
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/admin/home")).StatusCode);
+
+        clock.Set(clock.GetUtcNow().AddMinutes(15)); // 30 minutes after sign-in, 15 after the last request
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/admin/home")).StatusCode);
+
+        clock.Set(clock.GetUtcNow().AddMinutes(21));
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/admin/home")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_form_post_without_a_valid_antiforgery_token_is_refused()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        var browser = admin.NewBrowser();
+        var (_, page) = await admin.GetAsync(browser, "/admin/signin");
+        var fields = Fields(owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+
+        var noToken = await admin.PostAsync(browser, "/admin/signin", fields, page, withToken: false);
+        var badToken = await browser.PostAsync("/admin/signin", new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["__RequestVerificationToken"] = "not-a-token" }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.Response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badToken.StatusCode);
+        Assert.DoesNotContain(Audit(admin), e => e.Action == "signin.succeeded");
+    }
+
+    [Fact]
+    public async Task The_antiforgery_cookie_is_http_only_secure_and_same_site_strict()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+
+        var response = await admin.NewBrowser().GetAsync("/admin/signin");
+
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), c => c.Contains("antiforgery", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task The_audit_page_lists_the_entries_newest_first_and_has_no_way_to_change_them()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync("the-owner");
+        var browser = await admin.SignInAsync(owner, "10.0.0.5");
+
+        var (response, html) = await admin.GetAsync(browser, "/admin/audit");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(html.IndexOf("signin.succeeded", StringComparison.Ordinal) < html.IndexOf("owner.created", StringComparison.Ordinal));
+        Assert.Contains("10.0.0.5", html);
+        // The only form on the page is the layout's sign-out button: nothing edits or deletes an entry.
+        Assert.Single(Regex.Matches(html, "<form", RegexOptions.IgnoreCase));
+        Assert.Contains("action=\"/admin/signout\"", html);
+        Assert.DoesNotContain("delete", html, StringComparison.OrdinalIgnoreCase);
+    }
+}

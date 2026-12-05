@@ -1,0 +1,38 @@
+@page
+@model AuditModel
+@{
+    ViewData["Title"] = "Audit log";
+}
+<h1>Audit log</h1>
+<p class="note">Newest first. Entries cannot be changed or removed here. They never hold passwords, codes, keys or message content.</p>
+@if (Model.Entries.Count == 0)
+{
+    <p>Nothing yet.</p>
+}
+else
+{
+    <table>
+        <thead><tr><th>When (UTC)</th><th>Action</th><th>Target</th><th>Address</th></tr></thead>
+        <tbody>
+        @foreach (var entry in Model.Entries)
+        {
+            <tr>
+                <td>@entry.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td>@entry.Action</td>
+                <td>@entry.Target</td>
+                <td>@entry.Address</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <p>
+        @if (Model.PageNumber > 1)
+        {
+            <a href="/admin/audit?p=@(Model.PageNumber - 1)">Newer</a>
+        }
+        @if (Model.HasMore)
+        {
+            <a href="/admin/audit?p=@(Model.PageNumber + 1)">Older</a>
+        }
+    </p>
+}

@@ -55,7 +55,7 @@ key=$(openssl rand -hex 32); echo "$key"; printf %s "$key" | sha256sum
 
 ## Running it (Docker)
 
-One container plus your SQL Server. `./deploy/smoke-test.sh` builds the image and checks 18 things end to end with a throwaway database. The full
+One container plus your SQL Server. `./deploy/smoke-test.sh` builds the image and checks 24 things end to end with a throwaway database. The full
 procedure (database, configuration, Nginx Proxy Manager, DNS, checks from outside) is in [deploy/README.md](deploy/README.md); the short version:
 
 ```bash
@@ -84,7 +84,7 @@ Mailgate is built for one owner and their own sites, so it is closed by default.
   attempt looks exactly like an unknown key, plus a log line naming the site and the address.
 - **The OpenAPI description is off** unless `Mailgate:OpenApi:Enabled` is true. Responses carry no-store and anti-sniffing headers, and no `Server` header.
 - **Keep secrets out of the repository**: provider keys, webhook secrets, site keys and the connection string go in environment variables or user-secrets.
-- Not built yet: an admin interface (draft spec: [docs/specs/admin.md](docs/specs/admin.md)). When it comes, it needs a single owner account with a strong password and a second factor, behind the same network check.
+- **Admin interface** (off by default; spec: [docs/specs/admin.md](docs/specs/admin.md)): a single owner account with a password of at least 14 characters and an authenticator-app code, created on a first-run page guarded by a one-time code in the log, behind the same network check, with CSRF protection, a script-free page policy and an audit log. So far it has sign-in and the audit log; sites, the message log and suppression are still to come. See [deploy/README.md](deploy/README.md), "Turn on the admin interface".
 
 ## Connecting a .NET site
 

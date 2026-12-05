@@ -61,6 +61,7 @@ public static class Endpoints
 {
     private const int UnauthenticatedRequestsPerMinute = 30;
     private const int WebhookRequestsPerMinute = 300;
+    private const int AdminRequestsPerMinute = 120;
 
     /// <summary>One window per site (its own limit); callers without a valid key share a small window per address.</summary>
     public static PartitionedRateLimiter<HttpContext> CreateRateLimiter() =>
@@ -68,6 +69,9 @@ public static class Endpoints
             context.Request.Path.StartsWithSegments("/webhooks")
                 ? RateLimitPartition.GetFixedWindowLimiter(
                     "webhook:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"), _ => Window(WebhookRequestsPerMinute))
+            : context.Request.Path.StartsWithSegments(AdminSetup.PathBase)
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    "admin:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"), _ => Window(AdminRequestsPerMinute))
             : context.Items[SiteResolutionMiddleware.ItemKey] is Site site
                 ? RateLimitPartition.GetFixedWindowLimiter("site:" + site.Id, _ => Window(site.RatePerMinute))
                 : RateLimitPartition.GetFixedWindowLimiter(

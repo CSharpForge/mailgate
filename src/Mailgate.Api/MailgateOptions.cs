@@ -24,6 +24,8 @@ public sealed class MailgateOptions
 
     public OpenApiSettings OpenApi { get; set; } = new();
 
+    public AdminOptions Admin { get; set; } = new();
+
     public RotationOptions Rotation { get; set; } = new();
 
     public RetryOptions Retry { get; set; } = new();
@@ -31,6 +33,43 @@ public sealed class MailgateOptions
     public WorkerOptions Worker { get; set; } = new();
 
     public List<SiteOptions> Sites { get; set; } = [];
+}
+
+/// <summary>The admin interface (docs/specs/admin.md). It is off unless Enabled is true.</summary>
+public sealed class AdminOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>A session ends after this many minutes without a request.</summary>
+    public int SessionIdleMinutes { get; set; } = 20;
+
+    /// <summary>Wrong password or code this many times in a row locks the owner account for LockoutMinutes.</summary>
+    public int MaxFailedSignIns { get; set; } = 5;
+
+    public int LockoutMinutes { get; set; } = 15;
+
+    /// <summary>A caller address that fails this many times within FailureWindowMinutes is refused until the window passes.</summary>
+    public int MaxFailuresPerAddress { get; set; } = 10;
+
+    public int FailureWindowMinutes { get; set; } = 15;
+
+    /// <summary>Stops the start, naming the setting, when one of the numbers is below 1.</summary>
+    public void Validate()
+    {
+        Check(SessionIdleMinutes, nameof(SessionIdleMinutes));
+        Check(MaxFailedSignIns, nameof(MaxFailedSignIns));
+        Check(LockoutMinutes, nameof(LockoutMinutes));
+        Check(MaxFailuresPerAddress, nameof(MaxFailuresPerAddress));
+        Check(FailureWindowMinutes, nameof(FailureWindowMinutes));
+    }
+
+    private static void Check(int value, string name)
+    {
+        if (value < 1)
+        {
+            throw new InvalidOperationException($"Mailgate:Admin:{name} must be at least 1.");
+        }
+    }
 }
 
 public sealed class RotationOptions

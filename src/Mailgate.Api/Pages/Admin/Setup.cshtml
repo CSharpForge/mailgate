@@ -1,0 +1,47 @@
+@page
+@model SetupModel
+@{
+    ViewData["Title"] = "Set up the owner";
+}
+<h1>Set up the owner account</h1>
+@if (Model.Error is not null)
+{
+    <p class="error" role="alert">@Model.Error</p>
+}
+@if (Model.RecoveryCodes.Count > 0)
+{
+    <p>The owner account is ready. <a href="/admin/signin">Sign in</a>.</p>
+    <p><strong>Keep these recovery codes somewhere safe. They are shown only now.</strong> Each one works once, in place of the authenticator code.</p>
+    <ul class="codes">
+    @foreach (var code in Model.RecoveryCodes)
+    {
+        <li class="recovery-code">@code</li>
+    }
+    </ul>
+}
+else if (Model.Key is not null)
+{
+    <p>Add this account to your authenticator app by choosing "enter a setup key", then type the key below. Choose a time-based key (6 digits, 30 seconds).</p>
+    <p>Key: <code id="authenticator-key">@Model.Key</code></p>
+    <form method="post" action="/admin/setup?handler=Complete" asp-antiforgery="true">
+        <input type="hidden" name="Step" value="@Model.Step" />
+        <label for="Code">Code shown in the app</label>
+        <input id="Code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" required />
+        <button type="submit">Finish setup</button>
+    </form>
+}
+else
+{
+    <p>Find the one-time setup code in mailgate's log: <code>docker compose logs mailgate</code>. It changes every time mailgate starts.</p>
+    <form method="post" action="/admin/setup?handler=Begin" asp-antiforgery="true">
+        <label for="SetupCode">Setup code</label>
+        <input id="SetupCode" name="SetupCode" type="text" autocomplete="off" required />
+        <label for="UserName">Your name (3 to 64 characters)</label>
+        <input id="UserName" name="UserName" type="text" autocomplete="username" required />
+        <label for="Password">Password (at least 14 characters)</label>
+        <input id="Password" name="Password" type="password" autocomplete="new-password" required />
+        <label for="ConfirmPassword">Password again</label>
+        <input id="ConfirmPassword" name="ConfirmPassword" type="password" autocomplete="new-password" required />
+        <button type="submit">Continue</button>
+    </form>
+}

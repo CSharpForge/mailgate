@@ -16,6 +16,8 @@ services:
       # The reverse proxy in front of mailgate, as mailgate sees it. Required: without it, proxied requests are refused.
       Mailgate__Access__TrustedProxies: ${TRUSTED_PROXIES:?set TRUSTED_PROXIES in .env (the reverse proxy's address, see deploy/README.md)}
       Mailgate__OpenApi__Enabled: ${OPENAPI_ENABLED:-false}
+      # The admin interface (off by default). See deploy/README.md, "Turn on the admin interface".
+      Mailgate__Admin__Enabled: ${ADMIN_ENABLED:-false}
       # Provider credentials. Only the providers listed in config/mailgate.json need values.
       Mailgate__Brevo__ApiKey: ${BREVO_API_KEY:-}
       Mailgate__Mailjet__ApiKey: ${MAILJET_API_KEY:-}

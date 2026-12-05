@@ -13,7 +13,7 @@ SQL Server. This guide is the whole procedure. Nothing in this repository deploy
 ./deploy/smoke-test.sh
 ```
 
-It builds the image, starts it with a throwaway database, checks 18 things (works, locked down, hardened container) and removes everything.
+It builds the image, starts it with a throwaway database, checks 24 things (works, locked down, hardened container) and removes everything.
 
 ## 1. The database
 
@@ -108,6 +108,38 @@ From a machine **outside** your network (a phone on mobile data is enough):
 | Let a suppressed address be mailed again | `DELETE FROM Suppressions WHERE Address = 'user@example.com'` |
 | Back up | back up the `Mailgate` database like your others; the container itself holds nothing |
 | Stop receiving | `docker compose down` (queued messages stay in the database) |
+
+## Turn on the admin interface
+
+The admin interface is off until you turn it on, and it is only for you: it answers only callers on your private networks (like `/v1/*`), so keep it on the private proxy host, never on the public `hooks.` host.
+Right now it has sign-in, the audit log and a home page; sites, the message log and the suppression list are still to come (docs/specs/admin.md).
+
+1. Set `ADMIN_ENABLED=true` in `.env` and run `docker compose up -d`.
+2. Read the one-time setup code from the log. It is random, changes every time mailgate starts, and stops working once setup is done:
+   ```bash
+   docker compose logs mailgate | grep "setup code"
+   ```
+3. Open `https://mail.<your domain>/admin/setup` (the private host, through the TLS proxy: the admin interface refuses plain HTTP from other machines), enter the code, choose a name and a password of at least 14 characters, then add the key it shows to an authenticator app
+   (choose "enter a setup key", time-based) and type the code the app shows.
+4. Keep the ten recovery codes it shows once. Each works once in place of the authenticator code.
+5. Do it straight away: until setup is finished, the setup page is open to anyone your network rules let in (it needs the setup code, which only the host's log has).
+
+Sessions end after 20 minutes without a request, and when mailgate restarts (the keys behind the cookies are kept in memory only). Five wrong sign-ins lock the account for 15 minutes; the settings under
+`Mailgate:Admin` are listed in docs/specs/admin.md.
+
+## Reset the owner
+
+Lost the password, the authenticator or the recovery codes? Resetting is done on the host, never through the interface or by email. Remove the owner and restart; the setup page then
+comes back with a new code in the log, and nobody can sign in until setup is finished again:
+
+```sql
+DELETE FROM AspNetUsers;
+```
+
+```bash
+docker compose restart mailgate
+docker compose logs mailgate | grep "setup code"
+```
 
 ## Change a site
 

@@ -29,6 +29,12 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>When false, no Mailgate:Sites settings are given, so only the store holds sites.</summary>
     public bool ConfigureSites { get; init; } = true;
 
+    /// <summary>Turns the admin interface on (it is off by default). Needs a real database: use UseInMemoryStores = false.</summary>
+    public bool AdminEnabled { get; init; }
+
+    /// <summary>Replaces the application's clock, so a test can move time (session expiry, lockouts).</summary>
+    public TimeProvider? Clock { get; init; }
+
     public ScriptedProvider Provider { get; } = new("test");
 
     /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
@@ -84,6 +90,11 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             settings["Mailgate:Sites:2:RatePerMinute"] = "2";
         }
 
+        if (AdminEnabled)
+        {
+            settings["Mailgate:Admin:Enabled"] = "true";
+        }
+
         if (ConfigureProviders)
         {
             settings["Mailgate:Rotation:Providers:0:Name"] = "test";
@@ -106,6 +117,11 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, SimulatedCallerStartupFilter>();
+            if (Clock is not null)
+            {
+                services.AddSingleton(Clock);
+            }
+
             services.AddLogging(logging => logging.AddProvider(Logs));
             if (UseInMemoryStores)
             {
