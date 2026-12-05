@@ -103,6 +103,24 @@ public class ContactController(IMailgateClient mail) : Controller
 
 Details: [docs/specs/client.md](docs/specs/client.md), [docs/specs/client-identity.md](docs/specs/client-identity.md).
 
+## Connecting a site in another language
+
+Any language can use the HTTP API directly (see [API](#api) below). Two ready-made, dependency-free examples that behave like the .NET
+client (safe retries with one idempotency key, results for invalid and suppressed, errors for a rejected key) are in
+[docs/examples](docs/examples):
+
+- Node 18+: [`docs/examples/node/mailgate.mjs`](docs/examples/node/mailgate.mjs) and a runnable [`example.mjs`](docs/examples/node/example.mjs).
+- Python 3.9+: [`docs/examples/python/mailgate.py`](docs/examples/python/mailgate.py) and a runnable [`example.py`](docs/examples/python/example.py).
+
+```bash
+MAILGATE_URL=https://mail.example.com/ MAILGATE_KEY=<the site's key> node docs/examples/node/example.mjs someone@example.com
+MAILGATE_URL=https://mail.example.com/ MAILGATE_KEY=<the site's key> python3 docs/examples/python/example.py someone@example.com
+```
+
+Both were run against the real service (real database, real HTTP): send, status, idempotent replay, field errors and a wrong key.
+For other languages, the OpenAPI description is committed at [`docs/openapi/mailgate.v1.json`](docs/openapi/mailgate.v1.json) (and served at
+`/openapi/v1.json`), so tools such as OpenAPI Generator can build a typed client from it. I have not tried any particular generator.
+
 ## Webhooks and suppression
 
 Providers tell mailgate what happened to each message (delivered, bounced, spam complaint, unsubscribed). Mailgate records the
