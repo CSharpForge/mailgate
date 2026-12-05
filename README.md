@@ -83,7 +83,7 @@ Mailgate is built for one owner and their own sites, so it is closed by default.
   attempt looks exactly like an unknown key, plus a log line naming the site and the address.
 - **The OpenAPI description is off** unless `Mailgate:OpenApi:Enabled` is true. Responses carry no-store and anti-sniffing headers, and no `Server` header.
 - **Keep secrets out of the repository**: provider keys, webhook secrets, site keys and the connection string go in environment variables or user-secrets.
-- Not built yet: an admin interface. When it comes, it needs a single owner account with a strong password and a second factor, behind the same network check.
+- Not built yet: an admin interface (draft spec: [docs/specs/admin.md](docs/specs/admin.md)). When it comes, it needs a single owner account with a strong password and a second factor, behind the same network check.
 
 ## Connecting a .NET site
 
