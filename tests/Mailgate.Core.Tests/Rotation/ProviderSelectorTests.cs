@@ -1,0 +1,155 @@
+using Mailgate.Core.Rotation;
+
+namespace Mailgate.Core.Tests.Rotation;
+
+public class ProviderSelectorTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+
+    private readonly FakeTime _time = new(Start);
+    private readonly InMemoryUsageStore _store = new();
+
+    private ProviderSelector Create(params ProviderDefinition[] providers) =>
+        new(providers, _store, _time);
+
+    private static ProviderDefinition Daily(string name, int limit) =>
+        new(name, new QuotaPolicy(limit, QuotaWindow.Daily));
+
+    private static ProviderDefinition Monthly(string name, int limit) =>
+        new(name, new QuotaPolicy(limit, QuotaWindow.Monthly));
+
+    [Fact]
+    public async Task Picks_the_first_provider_while_it_has_budget()
+    {
+        var selector = Create(Daily("brevo", 2), Daily("mailjet", 2));
+
+        var choice = await selector.SelectAsync();
+
+        Assert.Equal("brevo", choice.Provider?.Name);
+    }
+
+    [Fact]
+    public async Task Moves_to_the_next_provider_when_the_first_is_used_up()
+    {
+        var selector = Create(Daily("brevo", 2), Daily("mailjet", 2));
+
+        await selector.RecordSentAsync("brevo");
+        await selector.RecordSentAsync("brevo");
+        var choice = await selector.SelectAsync();
+
+        Assert.Equal("mailjet", choice.Provider?.Name);
+    }
+
+    [Fact]
+    public async Task Stays_on_a_provider_until_the_last_message_of_its_budget()
+    {
+        var selector = Create(Daily("brevo", 2), Daily("mailjet", 2));
+
+        await selector.RecordSentAsync("brevo");
+        var choice = await selector.SelectAsync();
+
+        Assert.Equal("brevo", choice.Provider?.Name);
+    }
+
+    [Fact]
+    public async Task Returns_to_the_first_provider_after_the_daily_reset()
+    {
+        var selector = Create(Daily("brevo", 1), Daily("mailjet", 1));
+        await selector.RecordSentAsync("brevo");
+
+        _time.Set(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+        var choice = await selector.SelectAsync();
+
+        Assert.Equal("brevo", choice.Provider?.Name);
+    }
+
+    [Fact]
+    public async Task Stays_off_a_provider_for_the_rest_of_the_day_when_not_yet_reset()
+    {
+        var selector = Create(Daily("brevo", 1), Daily("mailjet", 1));
+        await selector.RecordSentAsync("brevo");
+
+        _time.Set(new DateTimeOffset(2026, 12, 4, 23, 59, 59, TimeSpan.Zero));
+        var choice = await selector.SelectAsync();
+
+        Assert.Equal("mailjet", choice.Provider?.Name);
+    }
+
+    [Fact]
+    public async Task Monthly_quota_resets_on_the_first_of_the_next_month()
+    {
+        var selector = Create(Monthly("resend", 1));
+        await selector.RecordSentAsync("resend");
+
+        _time.Set(new DateTimeOffset(2026, 12, 31, 23, 59, 59, TimeSpan.Zero));
+        Assert.Null((await selector.SelectAsync()).Provider);
+
+        _time.Set(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        Assert.Equal("resend", (await selector.SelectAsync()).Provider?.Name);
+    }
+
+    [Fact]
+    public async Task A_quota_error_from_the_provider_skips_it_until_its_window_resets()
+    {
+        var selector = Create(Daily("brevo", 300), Daily("mailjet", 200));
+
+        await selector.ReportQuotaExceededAsync("brevo");
+
+        Assert.Equal("mailjet", (await selector.SelectAsync()).Provider?.Name);
+
+        _time.Set(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+        Assert.Equal("brevo", (await selector.SelectAsync()).Provider?.Name);
+    }
+
+    [Fact]
+    public async Task Reports_no_provider_and_the_earliest_reset_when_everything_is_used_up()
+    {
+        var selector = Create(Daily("brevo", 1), Monthly("resend", 1));
+        await selector.RecordSentAsync("brevo");
+        await selector.RecordSentAsync("resend");
+
+        var choice = await selector.SelectAsync();
+
+        Assert.Null(choice.Provider);
+        Assert.Equal(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), choice.NextAvailableAt);
+    }
+
+    [Fact]
+    public async Task Usage_is_counted_per_provider()
+    {
+        var selector = Create(Daily("brevo", 1), Daily("mailjet", 5));
+
+        await selector.RecordSentAsync("mailjet");
+        await selector.RecordSentAsync("mailjet");
+
+        Assert.Equal("brevo", (await selector.SelectAsync()).Provider?.Name);
+    }
+
+    [Fact]
+    public void Rejects_an_empty_provider_list()
+    {
+        Assert.Throws<ArgumentException>(() => Create());
+    }
+
+    [Fact]
+    public void Rejects_duplicate_provider_names()
+    {
+        Assert.Throws<ArgumentException>(() => Create(Daily("brevo", 1), Daily("brevo", 2)));
+    }
+
+    [Fact]
+    public async Task Recording_a_send_for_an_unknown_provider_fails()
+    {
+        var selector = Create(Daily("brevo", 1));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => selector.RecordSentAsync("nope"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Rejects_a_non_positive_limit(int limit)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new QuotaPolicy(limit, QuotaWindow.Daily));
+    }
+}

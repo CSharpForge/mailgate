@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mailgate.Core/Mailgate.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mailgate.Core.Tests/Mailgate.Core.Tests.csproj" />
+  </Folder>
+</Solution>

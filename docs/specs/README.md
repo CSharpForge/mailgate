@@ -1,0 +1,37 @@
+# mailgate specs
+
+One spec per feature. A spec is the contract for that feature: what it must do, how that is verified, and
+what it deliberately does not do. **Specs are maintained with every change to their feature**: if behaviour
+changes, the spec changes in the same commit, and so do the tests.
+
+## The rules
+
+1. **No feature without a spec.** New endpoint, setting, provider adapter or user-visible behaviour means a new
+   requirement (or a new spec from [SPEC-TEMPLATE.md](SPEC-TEMPLATE.md)) before or with the code.
+2. **Test first.** Write or change the requirement, write the failing test, then the code.
+3. **Every requirement names its tests** (`— tests: ClassA, ClassB`, or `manual`). IDs are stable; never reuse one.
+4. **Update the change log** of every spec you touch, with the date and the requirement IDs affected.
+5. **Commit specs with the code and tests** they describe.
+
+`tests/Mailgate.Core.Tests/Specs/SpecConsistencyTests` enforces the mechanical part: required sections, unique
+IDs, every cited test class exists, and the index below lists every spec. If one of those tests fails, the spec
+or the code is out of date.
+
+## Index
+
+| Spec | Prefix | Covers |
+|---|---|---|
+| [provider-rotation.md](provider-rotation.md) | ROT | Choosing which provider sends, free-quota windows, failover |
+
+## Planned specs (written before their code)
+
+| Prefix | Covers |
+|---|---|
+| API | `POST /v1/emails`, validation, per-site API keys |
+| SIT | Per-site settings: display name, Reply-To, rate limit, allowed templates |
+| QUE | Persisted queue, background worker, retry with backoff |
+| TPL | Templates and variables |
+| BRV, MLJ, MTR, RSD | Provider adapters: Brevo, Mailjet, Mailtrap, Resend |
+| HOK | Provider webhooks and delivery status |
+| SUP | Shared suppression list |
+| OPS | Configuration, Docker, deployment |

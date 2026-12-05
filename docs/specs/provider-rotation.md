@@ -1,0 +1,61 @@
+# Spec: Provider rotation
+
+Status: Implemented
+ID prefix: ROT
+Owner area: src/Mailgate.Core/Rotation
+
+## Purpose
+
+mailgate sends through free email-provider tiers only. Each provider allows a limited number of messages per
+day or month. Provider rotation decides which provider sends the next message: it keeps using the first provider
+in the configured order until that provider's free quota is used up, then moves to the next, and returns to the
+first when its quota resets.
+
+## Requirements
+
+- **ROT-001** The selector MUST return the first provider, in configured priority order, that still has quota left. — tests: ProviderSelectorTests
+- **ROT-002** A provider MUST keep being chosen until its last message of quota is used, and the next provider MUST be chosen once its quota is used up. — tests: ProviderSelectorTests
+- **ROT-003** A daily quota MUST reset at 00:00 UTC. — tests: ProviderSelectorTests
+- **ROT-004** A monthly quota MUST reset at 00:00 UTC on the first day of the next month. — tests: ProviderSelectorTests
+- **ROT-005** When a provider reports a quota or rate-limit error, the selector MUST skip that provider until its current window ends. — tests: ProviderSelectorTests
+- **ROT-006** When every provider is used up, the selector MUST return no provider and the time the earliest quota resets. — tests: ProviderSelectorTests
+- **ROT-007** Usage MUST be counted separately for each provider. — tests: ProviderSelectorTests
+- **ROT-008** The selector MUST reject an empty provider list and duplicate provider names. — tests: ProviderSelectorTests
+- **ROT-009** Recording a send or a quota error for an unknown provider MUST fail. — tests: ProviderSelectorTests
+- **ROT-010** A quota limit MUST be at least 1. — tests: ProviderSelectorTests
+
+## Behaviour and edge cases
+
+- Priority is the order of the configured list. The first entry is preferred whenever it has quota.
+- Windows are computed in UTC, not in the provider's own time zone. A provider that resets at another hour will
+  report a quota error (ROT-005) before our count reaches its limit, and the selector moves on. Per-provider reset
+  offsets are a future change.
+- The local count is a best guess. The provider's own error is the source of truth, which is why ROT-005 exists.
+- A message is not dropped when nothing is available. The caller keeps it queued and retries at the time ROT-006
+  returns (see the queue spec, when written).
+- Names are compared case-insensitively.
+
+## Security and privacy notes
+
+The selector handles provider names and counts only. It never sees message content, recipients or API keys.
+
+## Configuration
+
+The provider list, order and quotas are configuration supplied by the host application. Quotas must be taken from
+each vendor's own pricing page when the provider is added. Nothing is hard-coded in Core.
+
+## Verification
+
+Unit tests in `tests/Mailgate.Core.Tests/Rotation` using a fake clock and an in-memory usage store. A SQL Server
+usage store will have its own integration tests when it is written.
+
+## Known limitations
+
+- No persistent usage store yet (only the `IUsageStore` interface and a test double).
+- Concurrent senders could slightly overshoot a quota between reading and recording; the provider's error then
+  triggers failover (ROT-005).
+- Only daily and monthly windows exist; per-minute or per-hour limits are not modelled.
+
+## Change log
+
+- 2026-12-04: Initial spec and implementation (ROT-001 to ROT-010).
