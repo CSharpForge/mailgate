@@ -131,8 +131,10 @@ To let a suppressed address be mailed again (a false positive), delete its row: 
 ```bash
 curl -X POST https://mail.example.test/v1/emails \
   -H "X-Api-Key: $KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1234-welcome" \
   -d '{"to":"user@example.test","subject":"Hello","textBody":"Hi"}'
 # 202 {"id":"...","status":"Queued"}
+# Repeating the same Idempotency-Key returns the same id (header Idempotent-Replayed: true) and sends nothing twice.
 
 curl https://mail.example.test/v1/emails/<id> -H "X-Api-Key: $KEY"
 # 200 {"id":"...","status":"Sent","attempts":0,"provider":"brevo","delivery":"Delivered",...}
