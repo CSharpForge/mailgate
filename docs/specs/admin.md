@@ -24,12 +24,21 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-001** The admin interface MUST be off unless `Mailgate:Admin:Enabled` is true (default false). When off, no admin path MUST answer anything other than what an unknown path answers. — tests: manual
 - **ADM-002** Every admin path MUST be subject to the same network check as the site API (ACS-001, ACS-005, ACS-006) and MUST NOT be reachable through the webhook paths' exemption. — tests: manual
 - **ADM-003** Every admin page and action except sign-in MUST require a signed-in owner. An unauthenticated request MUST be sent to sign-in (pages) or refused with 401 (actions) and MUST reveal nothing about the data behind it. — tests: manual
-- **ADM-004** There MUST be exactly one owner account. There MUST be no self-registration path. Its password MUST be stored only as a salted slow hash, and a password shorter than 14 characters MUST be refused when it is set. — tests: manual
-- **ADM-005** Signing in MUST need a second factor in addition to the password. — tests: manual
+- **ADM-004** There MUST be exactly one owner account. Apart from the one-time setup of ADM-050, there MUST be no way to register an account. Its password MUST be stored only as a salted slow hash, and a password shorter than 14 characters MUST be refused when it is set. — tests: manual
+- **ADM-005** Signing in MUST need a second factor in addition to the password: a time-based one-time code (TOTP) from an authenticator app. A recovery code (ADM-053) MUST be accepted in place of the code, once each. — tests: manual
 - **ADM-006** A wrong user name, a wrong password and a wrong second factor MUST all give the same answer. Failed sign-ins MUST be limited by caller address and by account (temporary lockout) and MUST be logged with the caller's address and without the password or code. — tests: manual
 - **ADM-007** The session cookie MUST be HttpOnly, Secure and SameSite=Strict, MUST expire after a set idle time, and MUST be invalidated on sign-out. — tests: manual
 - **ADM-008** Every state-changing admin action MUST be protected against cross-site request forgery, and a form post without a valid token MUST be refused. — tests: manual
 - **ADM-009** Admin responses MUST keep the headers of ACS-009 (no-store, nosniff, no framing, no referrer). Their Content-Security-Policy MUST allow no script at all, and only same-origin styles, images and form submissions. — tests: manual
+
+### Owner account setup
+
+- **ADM-050** While the admin interface is enabled and no owner account exists, a setup page MUST let the first visitor create the owner account. Once an owner account exists, the setup page MUST NOT exist (it MUST answer like an unknown path) and no other path MUST create an account. — tests: manual
+- **ADM-051** The setup page MUST be subject to the network check of ADM-002, and two setups at the same moment MUST end with exactly one owner account. — tests: manual
+- **ADM-052** Setup MUST show the authenticator secret key as text (no script, no QR code) and MUST NOT make the account usable until the owner has entered a valid code from the authenticator app. A setup left unfinished MUST NOT leave a usable account and MUST be restartable. — tests: manual
+- **ADM-053** Setup MUST show ten single-use recovery codes exactly once, after the first valid code. — tests: manual
+- **ADM-054** Creating the owner account MUST be recorded in the audit log (ADM-040) with the caller's address. — tests: manual
+- **ADM-055** Resetting the owner (after a lost password, authenticator or recovery codes) MUST be possible only from the host, by a documented command or database action, and MUST NOT be possible from the interface or by email. After a reset nobody MUST be able to sign in until setup (ADM-050) has been completed again. — tests: manual
 
 ### Sites and keys
 
@@ -75,6 +84,9 @@ The admin interface is the most powerful door in mailgate (it can create keys an
 (ADM-002), then password and second factor (ADM-004 to ADM-006), then a session with CSRF protection (ADM-007, ADM-008). It adds a place where the owner types a
 password, so the proxy must serve it over TLS only and the cookie is Secure.
 
+The weakest moment is the setup window: from the time the admin interface is enabled until the owner finishes setup, the setup page is open to anyone the network check lets in. Enable the
+interface, finish setup straight away, and do it from a private network. After a host-side reset (ADM-055) the same window opens again.
+
 What it stores: the owner's password hash, the second factor's secret, the audit log and (if site settings move to the database, see Open questions) site settings and key hashes.
 What it deliberately never stores, logs or shows: plain keys after creation, passwords, one-time codes, message subjects and bodies.
 
@@ -96,6 +108,19 @@ are done by hand in Chrome against a local instance. Until then every requiremen
   open source under the MIT licence). ASP.NET Core follows the .NET release it ships with, and .NET 10 is a Long Term Support release supported until November 2028.
   Razor Pages validates antiforgery tokens by default. Consequences: one deployable and no second service; pages need no JavaScript (ADM-044), which allows a
   script-free Content-Security-Policy (ADM-009). The requirements were written to hold for any server-rendered approach, so they are unchanged except ADM-008, ADM-009 and the new ADM-044.
+- **2026-12-05, owner sign-in: ASP.NET Core Identity with an authenticator-app code (TOTP), chosen by the owner** (recommended option). Checked against Microsoft's official documentation:
+  Identity is the supported way to do this in ASP.NET Core. It provides the password hasher (PBKDF2), sign-in lockout (default 5 failed attempts, then 5 minutes, configurable),
+  TOTP authenticator-app codes and recovery codes. The alternatives were cookie authentication without Identity (official, but password hashing and TOTP would be hand-written
+  or third-party, and Microsoft's docs advise against hand-rolled password hashing) and passkeys (official in .NET 10, but they need JavaScript in the browser, which ADM-044
+  forbids, and Microsoft's docs say passkeys are treated as a primary factor, not a second one; they could be added later). Consequences:
+  - Mailgate uses Identity's core classes (users, password hashing, sign-in, TOTP) with its own few Razor Pages, not Identity's ready-made UI pages, which include registration and script sections (ADM-044).
+  - Identity's tables are added to the Mailgate database through the EF Core store that Identity provides. The exact package and version are confirmed with the owner when it is added (CLAUDE.md rule 5).
+  - Microsoft's QR-code guidance relies on a script or a third-party library, so setup shows the secret key as text instead (ADM-052). Authenticator apps accept a typed key.
+  - Defaults are tightened: the 14-character password minimum (ADM-004) replaces Identity's default of 6, and lockout (ADM-006) is set explicitly rather than left to defaults.
+- **2026-12-05, creating the owner account: a first-run setup page, chosen by the owner** (the recommendation was a one-off host command, which has no page for anyone to reach first).
+  The risk of this choice is that whoever reaches the setup page first becomes the owner. It is limited by: the admin interface is off by default, so the owner turns it on on purpose
+  (ADM-001); the setup page obeys the network check (ADM-051); it vanishes for good once an owner exists (ADM-050); and the account is not usable until a valid authenticator code is
+  entered (ADM-052). Open question 6 proposes one more safeguard.
 
 ## Open questions
 
@@ -104,12 +129,13 @@ These need the owner's decision before the requirements can be accepted and test
 2. **Where sites live.** Sites are read from `config/mailgate.json` at startup (sites.md). Editing them in the interface (ADM-012, ADM-013) means either moving them into the database
    (the interface edits them; the file only seeds the first start) or keeping the file as the source and making the interface read-only for sites. The recommendation is the database,
    which changes `sites.md` (SIT) and the OPS configuration, and is done in the same commits as the code.
-3. **How the owner signs in.** Options: ASP.NET Core Identity with an authenticator-app code (TOTP), or a smaller purpose-built sign-in. Also how the one account is created: for example
-   from a secret in `.env` on first start. Whatever is chosen must be checked against the official documentation before building.
 4. **Recipients in the log.** The status API deliberately never returns recipients (API-006, API-009). The log could show them masked (`a***@example.com`), in full, or not at all.
    The draft says not at all; showing them means storing or reading content that the rest of mailgate avoids exposing.
 5. **Adding and retaining.** Whether the owner may add a suppression entry by hand (a reason of "manual") and whether old messages should be purged after some time (nothing purges them today,
    so the log and the database grow without limit).
+6. **A setup code for the first-run page.** Recommended extra safeguard: when mailgate starts with the admin interface enabled and no owner, it writes a one-time setup code to its
+   log (`docker compose logs mailgate`), and the setup page asks for it. Only someone who can read the host's logs can then become the owner, even if the page is reached by the wrong
+   person. It costs one extra line to copy during setup. Not in the requirements until the owner decides.
 
 ## Known limitations
 
@@ -122,4 +148,5 @@ These need the owner's decision before the requirements can be accepted and test
 ## Change log
 
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
+- 2026-12-05: Owner sign-in decided: ASP.NET Core Identity with TOTP; owner account created on a first-run setup page (with the risk and safeguards recorded). Revised ADM-004 and ADM-005; added ADM-050 to ADM-055; added open question 6 (setup code).
 - 2026-12-05: UI technology decided: server-rendered Razor Pages. Tightened ADM-008 and ADM-009, added ADM-044 (no JavaScript, no external resources), added the Decisions section.
