@@ -115,6 +115,29 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.ToTable("ProviderUsage", (string)null);
                 });
 
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.SuppressionRecord", b =>
+                {
+                    b.Property<string>("Address")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Address");
+
+                    b.ToTable("Suppressions", (string)null);
+                });
+
             modelBuilder.Entity("Mailgate.Core.Queue.QueuedMessage", b =>
                 {
                     b.OwnsOne("Mailgate.Core.Queue.OutgoingEmail", "Email", b1 =>

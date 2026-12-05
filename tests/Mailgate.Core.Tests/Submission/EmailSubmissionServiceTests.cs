@@ -11,12 +11,13 @@ public class EmailSubmissionServiceTests
     private static readonly DateTimeOffset Now = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
 
     private readonly InMemoryWorkQueue _queue = new();
+    private readonly InMemorySuppressionList _suppressed = new();
     private readonly EmailSubmissionService _service;
 
     private static readonly Site SiteA = new("site-a", "Site A", "default-reply@example.test", ApiKeyAuthenticator.Hash("a"), 60);
     private static readonly Site SiteB = new("site-b", "Site B", null, ApiKeyAuthenticator.Hash("b"), 60);
 
-    public EmailSubmissionServiceTests() => _service = new EmailSubmissionService(_queue, _queue, new FakeTime(Now));
+    public EmailSubmissionServiceTests() => _service = new EmailSubmissionService(_queue, _queue, new FakeTime(Now), _suppressed);
 
     private static SendEmailRequest Request() => new("user@example.test", "Hello", "<p>Hi</p>", "Hi", null);
 
@@ -105,5 +106,27 @@ public class EmailSubmissionServiceTests
 
         Assert.Null(await _service.GetStatusAsync(SiteB, accepted.Id));
         Assert.Null(await _service.GetStatusAsync(SiteA, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task A_suppressed_recipient_is_refused_with_the_reason_and_nothing_is_queued()
+    {
+        await _suppressed.AddAsync("User@Example.test", Core.Suppression.SuppressionReason.Complaint, "resend", Now);
+
+        var result = await _service.SubmitAsync(SiteA, Request());
+
+        var suppressed = Assert.IsType<SubmissionResult.Suppressed>(result);
+        Assert.Equal(Core.Suppression.SuppressionReason.Complaint, suppressed.Reason);
+        Assert.Empty(_queue.Messages);
+    }
+
+    [Fact]
+    public async Task An_invalid_request_is_reported_as_invalid_before_the_suppression_check()
+    {
+        await _suppressed.AddAsync("user@example.test", Core.Suppression.SuppressionReason.HardBounce, null, Now);
+
+        var result = await _service.SubmitAsync(SiteA, Request() with { Subject = "" });
+
+        Assert.IsType<SubmissionResult.Rejected>(result);
     }
 }

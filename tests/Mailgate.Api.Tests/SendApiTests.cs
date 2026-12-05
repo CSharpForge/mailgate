@@ -197,4 +197,17 @@ public class SendApiTests : IDisposable
         Assert.Equal("Delivered", json.GetProperty("delivery").GetString());
         Assert.Equal("250 OK", json.GetProperty("deliveryDetail").GetString());
     }
+
+    [Fact]
+    public async Task A_suppressed_recipient_gets_422_with_the_reason_and_nothing_is_queued()
+    {
+        await _factory.Suppressions.AddAsync("user@example.test", Mailgate.Core.Suppression.SuppressionReason.Complaint, "resend", DateTimeOffset.UtcNow);
+
+        var response = await PostAsync(ValidBody());
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var json = await JsonAsync(response);
+        Assert.Equal("Complaint", json.GetProperty("reason").GetString());
+        Assert.Empty(_factory.Queue.Messages);
+    }
 }

@@ -80,6 +80,13 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
                 .SetProperty(x => x.LastError, Truncate(error)),
             ct);
 
+    public Task MarkSuppressedAsync(Guid id, string detail, CancellationToken ct = default) =>
+        UpdateAsync(
+            id,
+            m => m.SetProperty(x => x.Status, MessageStatus.Suppressed)
+                .SetProperty(x => x.LastError, Truncate(detail)),
+            ct);
+
     public Task MarkFailedAsync(Guid id, int attempts, string error, CancellationToken ct = default) =>
         UpdateAsync(
             id,

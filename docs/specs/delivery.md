@@ -18,6 +18,7 @@ provider events update a message's delivery state, so a site can ask what really
 - **DLV-004** Applying a delivery state to a message MUST record the state, a short detail and the time, and MUST do nothing when the state would be lowered. — tests: DeliveryTrackingTests
 - **DLV-005** The store MUST find a message by provider and provider message id, and report whether the message was not found, updated or left unchanged. — tests: SqlDeliveryStoreTests
 - **DLV-006** The store MUST NOT lower a state, even when events arrive out of order or at the same time. — tests: SqlDeliveryStoreTests
+- **DLV-008** Each provider report kind MUST map to one delivery state: delivered to Delivered, deferred to Deferred, soft bounce to SoftBounced, hard bounce and invalid address to HardBounced, blocked to Blocked, complaint to Complained, unsubscribed to Unsubscribed. — tests: DeliveryEventKindTests
 - **DLV-007** A site MUST be able to read its message's delivery state and detail, and MUST NOT see recipient, subject or body. — tests: EmailSubmissionServiceTests, SendApiTests
 
 ## Behaviour and edge cases
@@ -48,4 +49,4 @@ Unit tests for the rules and the dispatcher. Integration tests against real SQL 
 
 ## Change log
 
-- 2026-12-04: Initial spec and implementation (DLV-001 to DLV-007).
+- 2026-12-04: Initial spec and implementation (DLV-001 to DLV-008).

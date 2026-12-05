@@ -5,7 +5,9 @@ using Mailgate.Core.Submission;
 using Mailgate.Core.Delivery;
 using Mailgate.Infrastructure.Data;
 using Mailgate.Infrastructure.Delivery;
+using Mailgate.Core.Suppression;
 using Mailgate.Infrastructure.Providers.Brevo;
+using Mailgate.Infrastructure.Suppression;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Mailtrap;
 using Mailgate.Infrastructure.Providers.Resend;
@@ -34,6 +36,7 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton<IMessageReader>(sp => sp.GetRequiredService<SqlMessageStore>());
         services.AddSingleton<IUsageStore, SqlUsageStore>();
         services.AddSingleton<IDeliveryStore, SqlDeliveryStore>();
+        services.AddSingleton<ISuppressionList, SqlSuppressionList>();
 
         services.AddSingleton<IProviderSelector>(sp => new ProviderSelector(
             Options(sp).Rotation.Providers.Select(p => new ProviderDefinition(p.Name, new QuotaPolicy(p.Limit, p.Window))).ToList(),
@@ -51,7 +54,8 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<IProviderSelector>(),
             sp.GetServices<IEmailProvider>(),
             sp.GetRequiredService<RetryPolicy>(),
-            sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ISuppressionList>()));
 
         services.AddSingleton(sp => new ApiKeyAuthenticator(
             Options(sp).Sites.Select(s => new Site(s.Id, s.DisplayName, s.ReplyTo, s.ApiKeySha256, s.RatePerMinute))));
@@ -59,7 +63,8 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton(sp => new EmailSubmissionService(
             sp.GetRequiredService<IMessageEnqueuer>(),
             sp.GetRequiredService<IMessageReader>(),
-            sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ISuppressionList>()));
 
         AddProviderAdapters(services, configuration);
 

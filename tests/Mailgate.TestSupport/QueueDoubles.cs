@@ -47,6 +47,9 @@ public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMe
     public Task RescheduleAsync(Guid id, DateTimeOffset nextAttemptAt, int attempts, string? error, CancellationToken ct = default) =>
         Update(id, m => m.Reschedule(nextAttemptAt, attempts, error));
 
+    public Task MarkSuppressedAsync(Guid id, string detail, CancellationToken ct = default) =>
+        Update(id, m => m.MarkSuppressed(detail));
+
     public Task MarkFailedAsync(Guid id, int attempts, string error, CancellationToken ct = default) =>
         Update(id, m => m.MarkFailed(attempts, error));
 

@@ -1,4 +1,5 @@
 using Mailgate.Core.Rotation;
+using Mailgate.Core.Suppression;
 
 namespace Mailgate.Core.Queue;
 
@@ -17,6 +18,9 @@ public enum DispatchResult
 
     /// <summary>Every provider is used up; the message waits for the next quota reset.</summary>
     WaitingForQuota,
+
+    /// <summary>The recipient is suppressed; nothing was sent.</summary>
+    Suppressed,
 }
 
 /// <summary>Takes one due message, sends it through the provider chosen by rotation and records the outcome.</summary>
@@ -27,19 +31,22 @@ public sealed class MessageDispatcher : IMessageDispatcher
     private readonly IReadOnlyDictionary<string, IEmailProvider> _providers;
     private readonly RetryPolicy _retry;
     private readonly TimeProvider _time;
+    private readonly ISuppressionList _suppression;
 
     public MessageDispatcher(
         IMessageWorkQueue queue,
         IProviderSelector selector,
         IEnumerable<IEmailProvider> providers,
         RetryPolicy retry,
-        TimeProvider time)
+        TimeProvider time,
+        ISuppressionList suppression)
     {
         _queue = queue;
         _selector = selector;
         _providers = providers.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
         _retry = retry;
         _time = time;
+        _suppression = suppression;
     }
 
     public async Task<DispatchResult> ProcessNextAsync(CancellationToken ct = default)
@@ -48,6 +55,14 @@ public sealed class MessageDispatcher : IMessageDispatcher
         if (message is null)
         {
             return DispatchResult.Idle;
+        }
+
+        // The address may have been suppressed after the message was queued, so check again right before sending.
+        var suppressed = await _suppression.FindAsync(message.Email.To, ct);
+        if (suppressed is not null)
+        {
+            await _queue.MarkSuppressedAsync(message.Id, $"Recipient is suppressed ({suppressed.Reason}).", ct);
+            return DispatchResult.Suppressed;
         }
 
         // Each quota error removes one provider from rotation, so this loop ends.

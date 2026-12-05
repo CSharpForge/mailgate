@@ -19,6 +19,8 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
 
     public InMemoryUsageStore Usage { get; } = new();
 
+    public InMemorySuppressionList Suppressions { get; } = new();
+
     public ScriptedProvider Provider { get; } = new("test");
 
     /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
@@ -84,6 +86,7 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<IMessageWorkQueue>(Queue);
                 services.AddSingleton<IMessageReader>(Queue);
                 services.AddSingleton<IUsageStore>(Usage);
+                services.AddSingleton<Mailgate.Core.Suppression.ISuppressionList>(Suppressions);
             }
 
             if (RegisterProvider)

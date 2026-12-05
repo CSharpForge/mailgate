@@ -1,6 +1,7 @@
 using Mailgate.Core.Delivery;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Sites;
+using Mailgate.Core.Suppression;
 
 namespace Mailgate.Core.Submission;
 
@@ -9,6 +10,8 @@ public abstract record SubmissionResult
     public sealed record Accepted(Guid Id) : SubmissionResult;
 
     public sealed record Rejected(IReadOnlyDictionary<string, string> Errors) : SubmissionResult;
+
+    public sealed record Suppressed(SuppressionReason Reason) : SubmissionResult;
 }
 
 /// <summary>What a site may learn about its message. Deliberately has no recipient, subject or body.</summary>
@@ -24,7 +27,11 @@ public sealed record MessageStatusView(
     DateTimeOffset? DeliveryUpdatedAt = null);
 
 /// <summary>Validates a site's request and queues it, and reports the status of a site's own messages.</summary>
-public sealed class EmailSubmissionService(IMessageEnqueuer enqueuer, IMessageReader reader, TimeProvider time)
+public sealed class EmailSubmissionService(
+    IMessageEnqueuer enqueuer,
+    IMessageReader reader,
+    TimeProvider time,
+    ISuppressionList suppression)
 {
     public async Task<SubmissionResult> SubmitAsync(Site site, SendEmailRequest request, CancellationToken ct = default)
     {
@@ -32,6 +39,12 @@ public sealed class EmailSubmissionService(IMessageEnqueuer enqueuer, IMessageRe
         if (errors.Count > 0)
         {
             return new SubmissionResult.Rejected(errors);
+        }
+
+        var listed = await suppression.FindAsync(request.To!, ct);
+        if (listed is not null)
+        {
+            return new SubmissionResult.Suppressed(listed.Reason);
         }
 
         // The From name always comes from the site's configuration, never from the request.

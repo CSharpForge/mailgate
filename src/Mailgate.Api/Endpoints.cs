@@ -68,6 +68,10 @@ public static class Endpoints
             return result switch
             {
                 SubmissionResult.Accepted accepted => Results.Accepted($"/v1/emails/{accepted.Id}", new AcceptedResponse(accepted.Id, "Queued")),
+                SubmissionResult.Suppressed suppressed => Results.Problem(
+                    statusCode: StatusCodes.Status422UnprocessableEntity,
+                    title: "The recipient is suppressed and will not be mailed.",
+                    extensions: new Dictionary<string, object?> { ["reason"] = suppressed.Reason.ToString() }),
                 SubmissionResult.Rejected rejected => Results.ValidationProblem(
                     rejected.Errors.ToDictionary(e => e.Key, e => new[] { e.Value })),
                 _ => throw new InvalidOperationException("Unknown submission result."),

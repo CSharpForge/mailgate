@@ -19,6 +19,7 @@ The HTTP interface that sites use to hand mailgate a message and to check what h
 - **API-007** `GET /v1/emails/{id}` for an unknown message or another site's message MUST answer 404. — tests: SendApiTests, EmailSubmissionServiceTests
 - **API-008** A request `replyTo` MUST replace the site's default Reply-To. — tests: EmailSubmissionServiceTests
 - **API-009** The service MUST hold no message content in its responses other than the id and status fields above. — tests: SendApiTests
+- **API-011** A request to a suppressed recipient MUST get 422 with the reason (see suppression.md SUP-007). — tests: SendApiTests
 - **API-010** The status response MUST include `delivery` and `deliveryDetail` (null until a provider reports something). — tests: SendApiTests
 
 ## Behaviour and edge cases
@@ -44,9 +45,9 @@ Unit tests for validation and submission. `SendApiTests` run the real pipeline t
 ## Known limitations
 
 - No templates, attachments, CC/BCC or multiple recipients yet.
-- Suppressed recipients are not yet refused (suppression list is a later feature).
 
 ## Change log
 
 - 2026-12-04: Initial draft (API-001 to API-009).
+- 2026-12-04: Added API-011 (suppressed recipients).
 - 2026-12-04: Added API-010 (delivery fields in the status response).

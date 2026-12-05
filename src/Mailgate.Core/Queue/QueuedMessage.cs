@@ -94,6 +94,12 @@ public sealed class QueuedMessage
         LastError = error;
     }
 
+    public void MarkSuppressed(string detail)
+    {
+        Status = MessageStatus.Suppressed;
+        LastError = detail;
+    }
+
     public void MarkFailed(int attempts, string error)
     {
         Status = MessageStatus.Failed;

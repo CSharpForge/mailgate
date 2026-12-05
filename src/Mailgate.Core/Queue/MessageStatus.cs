@@ -6,4 +6,7 @@ public enum MessageStatus
     Sending,
     Sent,
     Failed,
+
+    /// <summary>Not sent: the recipient is on the suppression list.</summary>
+    Suppressed,
 }

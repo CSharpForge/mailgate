@@ -206,4 +206,21 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         Assert.Equal("provider-id-1", (await ReadAsync(db, withId.Id)).ProviderMessageId);
         Assert.Null((await ReadAsync(db, withoutId.Id)).ProviderMessageId);
     }
+
+    [Fact]
+    public async Task A_message_marked_suppressed_is_saved_with_the_reason_and_never_claimed_again()
+    {
+        var (db, store) = await CreateAsync();
+        var message = NewMessage(Now);
+        await store.EnqueueAsync(message);
+        await store.ClaimNextAsync(Now);
+
+        await store.MarkSuppressedAsync(message.Id, "Recipient is suppressed (HardBounce).");
+
+        var read = await ReadAsync(db, message.Id);
+        Assert.Equal(MessageStatus.Suppressed, read.Status);
+        Assert.Equal("Recipient is suppressed (HardBounce).", read.LastError);
+        Assert.Null(await store.ClaimNextAsync(Now.AddDays(1)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkSuppressedAsync(Guid.NewGuid(), "x"));
+    }
 }

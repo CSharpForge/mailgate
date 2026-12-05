@@ -11,6 +11,8 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
 
     public DbSet<ProviderExhaustion> ProviderExhaustions => Set<ProviderExhaustion>();
 
+    public DbSet<SuppressionRecord> Suppressions => Set<SuppressionRecord>();
+
     /// <summary>Shadow column used for the worker lease: when the message was last claimed.</summary>
     internal const string ClaimedAt = nameof(ClaimedAt);
 
@@ -51,6 +53,15 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             usage.Property(u => u.Provider).HasMaxLength(64);
         });
 
+        modelBuilder.Entity<SuppressionRecord>(suppression =>
+        {
+            suppression.ToTable("Suppressions");
+            suppression.HasKey(s => s.Address);
+            suppression.Property(s => s.Address).HasMaxLength(320);
+            suppression.Property(s => s.Reason).HasConversion<string>().HasMaxLength(16).IsRequired();
+            suppression.Property(s => s.Source).HasMaxLength(64);
+        });
+
         modelBuilder.Entity<ProviderExhaustion>(exhaustion =>
         {
             exhaustion.ToTable("ProviderExhaustions");
@@ -68,6 +79,18 @@ public sealed class ProviderUsage
     public DateTimeOffset WindowStart { get; set; }
 
     public int Used { get; set; }
+}
+
+/// <summary>An address that must not be mailed (stored lower-case).</summary>
+public sealed class SuppressionRecord
+{
+    public string Address { get; set; } = string.Empty;
+
+    public Mailgate.Core.Suppression.SuppressionReason Reason { get; set; }
+
+    public string? Source { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>The provider said it is out of quota; skip it until this time.</summary>

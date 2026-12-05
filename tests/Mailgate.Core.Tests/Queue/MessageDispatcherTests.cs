@@ -12,9 +12,10 @@ public class MessageDispatcherTests
     private readonly FakeTime _time = new(Start);
     private readonly InMemoryWorkQueue _queue = new();
     private readonly InMemoryUsageStore _usage = new();
+    private readonly InMemorySuppressionList _suppressed = new();
 
     private MessageDispatcher Create(IReadOnlyList<ProviderDefinition> rotation, params IEmailProvider[] adapters) =>
-        new(_queue, new ProviderSelector(rotation, _usage, _time), adapters, Retry, _time);
+        new(_queue, new ProviderSelector(rotation, _usage, _time), adapters, Retry, _time, _suppressed);
 
     private static ProviderDefinition Daily(string name, int limit) =>
         new(name, new QuotaPolicy(limit, QuotaWindow.Daily));
@@ -258,5 +259,27 @@ public class MessageDispatcherTests
         var dispatcher = Create([Daily("brevo", 5)]);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.ProcessNextAsync());
+    }
+
+    [Fact]
+    public async Task A_suppressed_recipient_is_not_sent_to_uses_no_quota_and_ends_as_suppressed_with_the_reason()
+    {
+        var message = Enqueue();
+        await _suppressed.AddAsync("USER@example.test", Core.Suppression.SuppressionReason.HardBounce, "brevo", Start);
+        var brevo = new ScriptedProvider("brevo");
+        var dispatcher = Create([Daily("brevo", 1)], brevo);
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Suppressed, result);
+        Assert.Equal(MessageStatus.Suppressed, message.Status);
+        Assert.Contains("HardBounce", message.LastError);
+        Assert.Empty(brevo.Received);
+
+        // the single free message of brevo is still unused
+        var next = Enqueue();
+        _suppressed.Clear();
+        Assert.Equal(DispatchResult.Sent, await dispatcher.ProcessNextAsync());
+        Assert.Equal("brevo", next.Provider);
     }
 }

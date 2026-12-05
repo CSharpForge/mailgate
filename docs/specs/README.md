@@ -24,6 +24,7 @@ or the code is out of date.
 | [provider-rotation.md](provider-rotation.md) | ROT | Choosing which provider sends, free-quota windows, failover |
 | [queue.md](queue.md) | QUE | Message queue, dispatcher, retries, waiting for quota |
 | [delivery.md](delivery.md) | DLV | Provider message ids and delivery state per message |
+| [suppression.md](suppression.md) | SUP | Addresses that must never be mailed (bounces, spam complaints, unsubscribes) |
 | [worker.md](worker.md) | WRK | Background loop that sends queued messages, startup checks |
 | [sites.md](sites.md) | SIT | Sites, API keys, per-site rate limits |
 | [send-api.md](send-api.md) | API | `POST /v1/emails`, `GET /v1/emails/{id}`, validation |
@@ -38,6 +39,5 @@ or the code is out of date.
 |---|---|
 | ADM | Admin UI for sites and message log (UI technology to be agreed) |
 | TPL | Templates and variables |
-| HOK | Provider webhooks and delivery status |
-| SUP | Shared suppression list |
+| HOK | Provider webhooks (receiving delivery reports) |
 | OPS | Configuration, Docker, deployment |
