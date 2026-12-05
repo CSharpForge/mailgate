@@ -13,6 +13,8 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
 
     public DbSet<SuppressionRecord> Suppressions => Set<SuppressionRecord>();
 
+    public DbSet<SiteRow> Sites => Set<SiteRow>();
+
     /// <summary>Shadow column used for the worker lease: when the message was last claimed.</summary>
     internal const string ClaimedAt = nameof(ClaimedAt);
 
@@ -64,6 +66,18 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             suppression.Property(s => s.Source).HasMaxLength(64);
         });
 
+        modelBuilder.Entity<SiteRow>(site =>
+        {
+            site.ToTable("Sites");
+            site.HasKey(s => s.Id);
+            site.Property(s => s.Id).HasMaxLength(100);
+            site.Property(s => s.DisplayName).HasMaxLength(200).IsRequired();
+            site.Property(s => s.ReplyTo).HasMaxLength(320);
+            site.Property(s => s.ApiKeySha256).HasMaxLength(64).IsRequired();
+            site.HasIndex(s => s.ApiKeySha256).IsUnique();
+            site.Property(s => s.AllowedNetworks).IsRequired();
+        });
+
         modelBuilder.Entity<ProviderExhaustion>(exhaustion =>
         {
             exhaustion.ToTable("ProviderExhaustions");
@@ -93,6 +107,30 @@ public sealed class SuppressionRecord
     public string? Source { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>A site (one of the owner's websites). Holds the key's hash, never the key. Sites are never deleted.</summary>
+public sealed class SiteRow
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string DisplayName { get; set; } = string.Empty;
+
+    public string? ReplyTo { get; set; }
+
+    /// <summary>Lower-case hex SHA-256 of the site's key.</summary>
+    public string ApiKeySha256 { get; set; } = string.Empty;
+
+    public int RatePerMinute { get; set; }
+
+    /// <summary>The networks the key works from, comma separated as the owner wrote them; empty means anywhere the global rules allow.</summary>
+    public string AllowedNetworks { get; set; } = string.Empty;
+
+    public bool Enabled { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset KeyCreatedAt { get; set; }
 }
 
 /// <summary>The provider said it is out of quota; skip it until this time.</summary>

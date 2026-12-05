@@ -29,9 +29,9 @@ public sealed class SiteResolutionMiddleware(RequestDelegate next, ILogger<SiteR
     public const string HeaderName = "X-Api-Key";
     public const string ItemKey = "mailgate.site";
 
-    public Task InvokeAsync(HttpContext context, ApiKeyAuthenticator authenticator)
+    public Task InvokeAsync(HttpContext context, SiteDirectory directory)
     {
-        var site = authenticator.Authenticate(context.Request.Headers[HeaderName].FirstOrDefault());
+        var site = directory.Authenticate(context.Request.Headers[HeaderName].FirstOrDefault());
         if (site is not null && !IsAllowedFromHere(site, context))
         {
             // A real key, used from the wrong place: answer exactly like an unknown key (401) so nothing is revealed,

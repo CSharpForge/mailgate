@@ -41,8 +41,7 @@ public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOp
                 provider.Name);
         }
 
-        // Building these validates site ids, key hashes, rate limits, quotas and duplicate provider names.
-        _ = services.GetRequiredService<ApiKeyAuthenticator>();
+        // Building this validates quotas and duplicate provider names. Sites are checked when they are loaded (SitesStartup).
         _ = services.GetRequiredService<IProviderSelector>();
         return Task.CompletedTask;
     }
@@ -63,6 +62,47 @@ public sealed class MigrationService(IServiceProvider services, IOptions<Mailgat
         var factory = services.GetRequiredService<IDbContextFactory<MailgateDbContext>>();
         await using var context = factory.CreateDbContext();
         await context.Database.MigrateAsync(cancellationToken);
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>
+/// Gets the sites ready before anything is served. On the first start with an empty database, the sites in Mailgate:Sites are
+/// stored once (keeping their key hashes); after that the database is the only source and that setting is ignored with a warning.
+/// A site that breaks a rule stops the start, naming the site. Then the stored sites are loaded for the key check.
+/// </summary>
+public sealed class SitesStartup(
+    ISiteStore store,
+    SiteDirectory directory,
+    IOptions<MailgateOptions> options,
+    TimeProvider time,
+    ILogger<SitesStartup> logger) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var configured = options.Value.Sites
+            .Select(s => new SiteRecord(
+                s.Id, s.DisplayName, s.ReplyTo, s.ApiKeySha256, s.RatePerMinute, s.AllowedNetworks.ToList(), Enabled: true, now, now))
+            .ToList();
+
+        var seeded = await SiteSeeder.SeedAsync(store, configured, cancellationToken);
+        switch (seeded.Outcome)
+        {
+            case SiteSeedOutcome.Imported:
+                logger.LogInformation(
+                    "Imported {Count} sites from Mailgate:Sites into the database. From now on the database is the only source of sites; you can remove Mailgate:Sites from the configuration.",
+                    seeded.Imported);
+                break;
+            case SiteSeedOutcome.IgnoredStoreHasSites:
+                logger.LogWarning(
+                    "Mailgate:Sites is set but the database already has sites, so the setting is ignored. Remove it from the configuration.");
+                break;
+        }
+
+        await directory.RefreshAsync(cancellationToken);
+        logger.LogInformation("{Count} sites loaded", directory.Count);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

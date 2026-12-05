@@ -9,6 +9,7 @@ using Mailgate.Infrastructure.Delivery;
 using Mailgate.Core.Suppression;
 using Mailgate.Core.Webhooks;
 using Mailgate.Infrastructure.Providers.Brevo;
+using Mailgate.Infrastructure.Sites;
 using Mailgate.Infrastructure.Suppression;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Mailtrap;
@@ -69,16 +70,9 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ISuppressionList>()));
 
-        services.AddSingleton(sp => new ApiKeyAuthenticator(
-            Options(sp).Sites.Select(s => new Site(
-                s.Id,
-                s.DisplayName,
-                s.ReplyTo,
-                s.ApiKeySha256,
-                s.RatePerMinute,
-                s.AllowedNetworks.Count == 0
-                    ? null
-                    : NetworkAllowList.Parse(s.AllowedNetworks, $"Mailgate:Sites:{s.Id}:AllowedNetworks")))));
+        // Sites live in the database; Mailgate:Sites only seeds an empty one (see SitesStartup).
+        services.AddSingleton<ISiteStore, SqlSiteStore>();
+        services.AddSingleton<SiteDirectory>();
 
         services.AddSingleton(sp => new EmailSubmissionService(
             sp.GetRequiredService<IMessageEnqueuer>(),
@@ -93,6 +87,7 @@ public static class MailgateServiceCollectionExtensions
         // Order matters: checks first, then migrations, then the worker.
         services.AddHostedService<StartupChecks>();
         services.AddHostedService<MigrationService>();
+        services.AddHostedService<SitesStartup>();
         services.AddHostedService<DispatchHostedService>();
 
         return services;

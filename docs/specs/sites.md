@@ -11,12 +11,15 @@ rate limit. A site is identified by its key. Only a hash of the key is stored in
 
 ## Requirements
 
-- **SIT-001** A request MUST be matched to the site whose configured SHA-256 key hash equals the hash of the presented key. — tests: ApiKeyAuthenticatorTests
+- **SIT-001** A request MUST be matched to the site whose stored SHA-256 key hash equals the hash of the presented key. — tests: ApiKeyAuthenticatorTests
 - **SIT-002** A missing, empty or unknown key MUST match no site. — tests: ApiKeyAuthenticatorTests
 - **SIT-003** The configured hash MUST match regardless of upper or lower case hex. — tests: ApiKeyAuthenticatorTests
-- **SIT-004** Configuration MUST be rejected when site ids or key hashes are duplicated, a hash is not 64 hex characters, or a rate limit is below 1. — tests: ApiKeyAuthenticatorTests
+- **SIT-004** Sites MUST be rejected (stopping start-up) when site ids or key hashes are duplicated, a hash is not 64 hex characters, or a rate limit is below 1. — tests: ApiKeyAuthenticatorTests, SiteDirectoryTests, SiteSeederTests
 - **SIT-005** Each site MUST be limited to its configured number of requests per minute, and one site's traffic MUST NOT use another site's allowance. — tests: SendApiTests
 - **SIT-006** API keys MUST NOT be stored or logged in plain text. — tests: manual
+- **SIT-007** A site's id MUST be at most 100 characters, its display name 1 to 200 characters and not blank, and its Reply-To at most 320 characters; otherwise the site MUST be rejected like SIT-004. — tests: ApiKeyAuthenticatorTests
+- **SIT-008** A disabled site MUST NOT match any key (its key behaves like an unknown key), but its id and key hash MUST stay taken for SIT-004. — tests: ApiKeyAuthenticatorTests, SiteDirectoryTests, StoredSitesTests
+- **SIT-009** Sites MUST be kept in the database, MUST survive a restart, and MUST be loaded for the key check at start-up. On the first start with an empty database, the sites in `Mailgate:Sites` MUST be stored once with their key hashes; afterwards `Mailgate:Sites` MUST be ignored with a warning. — tests: SqlSiteStoreTests, SiteSeederTests, StoredSitesTests
 
 ## Behaviour and edge cases
 
@@ -26,9 +29,10 @@ rate limit. A site is identified by its key. Only a hash of the key is stored in
 - The key is sent in the `X-Api-Key` header.
 - Hash comparison is constant-time.
 - The site's display name is the only From name mailgate will use for that site.
-- Sites are read from configuration at startup. Changing them needs a restart. An admin UI is a planned feature.
-- **Planned change (decided, not built):** when the admin interface is built, sites move into the database and `Mailgate:Sites` becomes a one-time seed (see admin.md ADM-015 to ADM-018).
-  The requirements above stay in force and are re-tested against the stored sites; this spec is updated in the same commits as that code.
+- Sites live in the `Sites` table. `Mailgate:Sites` (the config file or environment) is only a **one-time seed**: on the first start with an empty table the sites in it are stored, keeping
+  their key hashes so no site needs a new key; after that it is ignored, and a warning naming the setting is logged at each start while it is still present.
+- Sites are loaded when mailgate starts. Until the admin interface exists (admin.md), change a site directly in the database and restart (see deploy/README.md, "Change a site").
+- Sites are never deleted, only disabled (`Enabled = 0`), because messages refer to their ids.
 
 ## Security and privacy notes
 
@@ -37,7 +41,7 @@ A leaked configuration file does not reveal usable keys.
 
 ## Configuration
 
-`Mailgate:Sites` is a list of `{ Id, DisplayName, ReplyTo, ApiKeySha256, RatePerMinute }`.
+`Mailgate:Sites` is a list of `{ Id, DisplayName, ReplyTo, ApiKeySha256, RatePerMinute, AllowedNetworks }`, used once to seed an empty database (SIT-009).
 
 ## Verification
 
@@ -46,10 +50,11 @@ SIT-006 is checked in code review: nothing logs request headers.
 
 ## Known limitations
 
-- No key rotation: to change a key, replace its hash and restart.
+- No key rotation in the interface yet: to change a key, replace its hash in the `Sites` table and restart.
 - No per-site allowed templates yet (templates are not built).
 
 ## Change log
 
 - 2026-12-04: Initial draft (SIT-001 to SIT-006).
-- 2026-12-05: Noted the decided move of sites into the database (admin.md ADM-015 to ADM-018). No requirement changed.
+- 2026-12-05: Noted the decided move of sites into the database (admin.md ADM-015 to ADM-018).
+- 2026-12-05: Sites now live in the database; `Mailgate:Sites` only seeds an empty one. Reworded SIT-001 and SIT-004, added SIT-007 to SIT-009.

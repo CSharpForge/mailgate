@@ -23,6 +23,12 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
 
     public InMemorySuppressionList Suppressions { get; } = new();
 
+    /// <summary>Where the sites live (the in-memory stand-in for the Sites table). Fill it before the first request to start with stored sites.</summary>
+    public InMemorySiteStore SiteStore { get; } = new();
+
+    /// <summary>When false, no Mailgate:Sites settings are given, so only the store holds sites.</summary>
+    public bool ConfigureSites { get; init; } = true;
+
     public ScriptedProvider Provider { get; } = new("test");
 
     /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
@@ -59,20 +65,24 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             ["Mailgate:Worker:Enabled"] = WorkerEnabled ? "true" : "false",
             ["Mailgate:Worker:IdleDelaySeconds"] = "0.05",
             ["Mailgate:Worker:ErrorDelaySeconds"] = "0.05",
-            ["Mailgate:Sites:0:Id"] = "site-a",
-            ["Mailgate:Sites:0:DisplayName"] = "Site A",
-            ["Mailgate:Sites:0:ReplyTo"] = "reply-a@example.test",
-            ["Mailgate:Sites:0:ApiKeySha256"] = SiteAHash ?? ApiKeyAuthenticator.Hash(KeyA),
-            ["Mailgate:Sites:0:RatePerMinute"] = "100",
-            ["Mailgate:Sites:1:Id"] = "site-b",
-            ["Mailgate:Sites:1:DisplayName"] = "Site B",
-            ["Mailgate:Sites:1:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyB),
-            ["Mailgate:Sites:1:RatePerMinute"] = "100",
-            ["Mailgate:Sites:2:Id"] = "site-limited",
-            ["Mailgate:Sites:2:DisplayName"] = "Limited",
-            ["Mailgate:Sites:2:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyLimited),
-            ["Mailgate:Sites:2:RatePerMinute"] = "2",
         };
+
+        if (ConfigureSites)
+        {
+            settings["Mailgate:Sites:0:Id"] = "site-a";
+            settings["Mailgate:Sites:0:DisplayName"] = "Site A";
+            settings["Mailgate:Sites:0:ReplyTo"] = "reply-a@example.test";
+            settings["Mailgate:Sites:0:ApiKeySha256"] = SiteAHash ?? ApiKeyAuthenticator.Hash(KeyA);
+            settings["Mailgate:Sites:0:RatePerMinute"] = "100";
+            settings["Mailgate:Sites:1:Id"] = "site-b";
+            settings["Mailgate:Sites:1:DisplayName"] = "Site B";
+            settings["Mailgate:Sites:1:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyB);
+            settings["Mailgate:Sites:1:RatePerMinute"] = "100";
+            settings["Mailgate:Sites:2:Id"] = "site-limited";
+            settings["Mailgate:Sites:2:DisplayName"] = "Limited";
+            settings["Mailgate:Sites:2:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyLimited);
+            settings["Mailgate:Sites:2:RatePerMinute"] = "2";
+        }
 
         if (ConfigureProviders)
         {
@@ -103,6 +113,7 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<IMessageWorkQueue>(Queue);
                 services.AddSingleton<IMessageReader>(Queue);
                 services.AddSingleton<IUsageStore>(Usage);
+                services.AddSingleton<ISiteStore>(SiteStore);
                 services.AddSingleton<Mailgate.Core.Suppression.ISuppressionList>(Suppressions);
                 services.AddSingleton<Mailgate.Core.Delivery.IDeliveryStore>(
                     DeliveryStoreFails ? new FailingDeliveryStore() : new InMemoryDeliveryStore(Queue));

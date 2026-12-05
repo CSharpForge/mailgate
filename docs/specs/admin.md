@@ -12,7 +12,7 @@ to manage sites and their keys, see the message log, see how much of each provid
 suppression list. It is never used by sites and never reachable from the public internet.
 
 > **This spec is a draft.** The requirements below are proposals to review. All the decisions it needed are made (see Decisions): UI technology, owner sign-in,
-> owner account setup, where sites live, recipients in the log, manual suppression entries and retention. Nothing here is built.
+> owner account setup, where sites live, recipients in the log, manual suppression entries and retention. Only the stored sites (ADM-015 to ADM-018, ADM-070) are built; the rest is not.
 
 ## Requirements
 
@@ -48,11 +48,13 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-011** Creating a site MUST validate its fields by the rules of SIT-004 and ACS-013, generate a random 256-bit key, show that key exactly once, and store only its SHA-256 hash. — tests: manual
 - **ADM-012** Editing a site's display name, Reply-To, rate limit or networks MUST take effect for the next request, without restarting mailgate. — tests: manual
 - **ADM-013** Rotating a site's key MUST show the new key exactly once and MUST stop the old key from working at once. — tests: manual
-- **ADM-014** Disabling a site MUST make its key behave like an unknown key (HTTP 401) and MUST keep its message history. — tests: manual
-- **ADM-015** Sites MUST be stored in the database, and the database MUST be the only source of sites once the admin interface exists. — tests: manual
-- **ADM-016** On start, when the database holds no sites and `Mailgate:Sites` (the config file) lists some, mailgate MUST import them once, keeping their key hashes so that no site needs a new key. After that the file's `Mailgate:Sites` MUST be ignored and a warning naming the setting MUST be logged at each start while it is still present. — tests: manual
-- **ADM-017** A site's id MUST NOT change after creation and MUST NOT be reused, even by a disabled site, because messages refer to it. A site MUST NOT be deleted, only disabled. — tests: manual
-- **ADM-018** The rules of SIT-004 (unique ids, unique 64-hex key hashes, rate limit of at least 1) and ACS-013 (valid networks) MUST hold for every stored site, and an edit that breaks one MUST be refused with a message naming the field. — tests: manual
+- **ADM-014** The sites page MUST let the owner disable a site and enable it again, and disabling MUST keep the site's message history. — tests: manual
+- **ADM-070** A disabled site's key MUST behave like an unknown key (HTTP 401) while other sites keep working, and its id and key hash MUST stay taken. — tests: StoredSitesTests, SiteDirectoryTests, ApiKeyAuthenticatorTests
+- **ADM-015** Sites MUST be stored in the database, and the database MUST be the only source of sites once the admin interface exists. — tests: StoredSitesTests, SqlSiteStoreTests
+- **ADM-016** On start, when the database holds no sites and `Mailgate:Sites` (the config file) lists some, mailgate MUST import them once, keeping their key hashes so that no site needs a new key. After that the file's `Mailgate:Sites` MUST be ignored and a warning naming the setting MUST be logged at each start while it is still present. — tests: StoredSitesTests, SiteSeederTests, SqlSiteStoreTests
+- **ADM-017** A site's id MUST NOT change after creation and MUST NOT be reused, even by a disabled site, because messages refer to it. A site MUST NOT be deleted, only disabled. — tests: SqlSiteStoreTests
+- **ADM-018** The rules of SIT-004 (unique ids, unique 64-hex key hashes, rate limit of at least 1), SIT-007 (field lengths) and ACS-013 (valid networks) MUST hold for every stored site: a site that breaks one MUST stop the load or the first-start import, naming the site, and nothing from an import MUST be stored. — tests: ApiKeyAuthenticatorTests, SiteRecordTests, SiteDirectoryTests, SiteSeederTests, StoredSitesTests
+- **ADM-019** An edit made in the interface that breaks one of those rules MUST be refused with a message naming the field, and MUST change nothing. — tests: manual
 
 ### Message log and provider usage
 
@@ -178,7 +180,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Known limitations
 
-- It is a draft: nothing described here exists yet.
+- It is a draft: only the stored sites (ADM-015 to ADM-018, ADM-070) exist. Until the sites pages are built, a site is changed with SQL (deploy/README.md, "Change a site") and mailgate is restarted.
 - One owner only: no roles, no extra users, no per-site logins.
 - It does not edit provider order, quotas or credentials; those stay in configuration (restart needed).
 - It cannot resend, cancel or edit a queued message.
@@ -188,6 +190,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 ## Change log
 
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
+- 2026-12-05: Built the stored sites (build step 1): a Sites table, the first-start seed from `Mailgate:Sites`, and a database-backed key check; their requirements now name real tests. Split ADM-014 (the interface action, still manual) from the new ADM-070 (a disabled key behaves like an unknown key), split ADM-018 from the new ADM-019 (refusing a bad edit), and added the field lengths to ADM-018.
 - 2026-12-05: Last open questions settled: recipients masked with exact-match search (revised ADM-022, added ADM-024), manual suppression entries (ADM-032), retention of 7 days for content and 90 days for messages (ADM-060 to ADM-065, new Retention settings). No open questions remain.
 - 2026-12-05: Where sites live decided: the database, with the config file as a one-time seed. Added ADM-015 to ADM-018, tightened ADM-012, updated Configuration; open question 2 closed.
 - 2026-12-05: Setup code decided: the first-run page needs a one-time code written to the log (ADM-056, ADM-057); open question 6 closed.

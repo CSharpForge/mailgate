@@ -123,6 +123,50 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.ToTable("ProviderUsage", (string)null);
                 });
 
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.SiteRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AllowedNetworks")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ApiKeySha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("KeyCreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("RatePerMinute")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReplyTo")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApiKeySha256")
+                        .IsUnique();
+
+                    b.ToTable("Sites", (string)null);
+                });
+
             modelBuilder.Entity("Mailgate.Infrastructure.Data.SuppressionRecord", b =>
                 {
                     b.Property<string>("Address")

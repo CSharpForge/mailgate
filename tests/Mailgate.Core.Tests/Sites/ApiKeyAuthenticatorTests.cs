@@ -73,6 +73,62 @@ public class ApiKeyAuthenticatorTests
     }
 
     [Fact]
+    public void A_disabled_site_never_matches_but_still_takes_part_in_the_uniqueness_rules()
+    {
+        var disabled = SiteA() with { Enabled = false };
+
+        var authenticator = new ApiKeyAuthenticator([disabled, SiteB()]);
+
+        Assert.Null(authenticator.Authenticate(KeyA));
+        Assert.Equal("site-b", authenticator.Authenticate(KeyB)?.Id);
+        Assert.Throws<ArgumentException>(() => new ApiKeyAuthenticator([disabled, SiteA()]));
+        Assert.Throws<ArgumentException>(() => new ApiKeyAuthenticator(
+            [disabled, new Site("site-c", "Site C", null, ApiKeyAuthenticator.Hash(KeyA), 60)]));
+    }
+
+    [Fact]
+    public void Accepts_fields_at_their_limits()
+    {
+        var site = new Site(new string('i', 100), new string('n', 200), new string('r', 300) + "@example.test", ApiKeyAuthenticator.Hash(KeyA), 60);
+
+        _ = new ApiKeyAuthenticator([site]);
+    }
+
+    [Fact]
+    public void Rejects_an_id_longer_than_100_characters()
+    {
+        var site = new Site(new string('i', 101), "Site A", null, ApiKeyAuthenticator.Hash(KeyA), 60);
+
+        Assert.Throws<ArgumentException>(() => new ApiKeyAuthenticator([site]));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Rejects_a_blank_display_name(string name)
+    {
+        var site = new Site("site-a", name, null, ApiKeyAuthenticator.Hash(KeyA), 60);
+
+        Assert.Throws<ArgumentException>(() => new ApiKeyAuthenticator([site]));
+    }
+
+    [Fact]
+    public void Rejects_a_display_name_longer_than_200_characters()
+    {
+        var site = new Site("site-a", new string('n', 201), null, ApiKeyAuthenticator.Hash(KeyA), 60);
+
+        Assert.Throws<ArgumentException>(() => new ApiKeyAuthenticator([site]));
+    }
+
+    [Fact]
+    public void Rejects_a_reply_to_longer_than_320_characters()
+    {
+        var site = new Site("site-a", "Site A", new string('r', 321), ApiKeyAuthenticator.Hash(KeyA), 60);
+
+        Assert.Throws<ArgumentException>(() => new ApiKeyAuthenticator([site]));
+    }
+
+    [Fact]
     public void Hashing_is_plain_lowercase_sha256_hex()
     {
         // printf %s abc | sha256sum

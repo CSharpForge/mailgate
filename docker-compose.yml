@@ -28,7 +28,7 @@ services:
       Mailgate__Webhooks__Mailtrap__SigningSecret: ${MAILTRAP_WEBHOOK_SIGNING_SECRET:-}
       Mailgate__Webhooks__Resend__SigningSecret: ${RESEND_WEBHOOK_SIGNING_SECRET:-}
     volumes:
-      # Provider order and quotas, sites and their key hashes (no secrets). Read-only.
+      # Provider order and quotas, and the sites for the first start only (no secrets). Read-only.
       - ${MAILGATE_CONFIG_DIR:-./config}:/config:ro
     ports:
       # Published on this address only. Behind Nginx Proxy Manager, use this host's LAN address so the proxy can reach it.

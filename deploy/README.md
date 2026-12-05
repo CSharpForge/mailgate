@@ -33,10 +33,11 @@ Two places, by what they hold:
 
 | File | Holds | Secret? |
 |---|---|---|
-| `config/mailgate.json` (copy `deploy/mailgate.example.json`) | provider order and daily quotas, the sites, their key hashes and their networks | no (hashes only) |
+| `config/mailgate.json` (copy `deploy/mailgate.example.json`) | provider order and daily quotas, and the sites for the **first start only** (key hashes and networks, see step 2) | no (hashes only) |
 | `.env` (copy `.env.example`) | database password, provider keys, webhook secrets, proxy address | **yes**, never commit it |
 
-1. **Sites.** For each site make a key and its hash. Give the site the key, put only the hash in `config/mailgate.json`:
+1. **Sites.** For each site make a key and its hash. Give the site the key, put only the hash in `config/mailgate.json`. Mailgate stores these sites in its database on the **first start** and
+   ignores the `Sites` list from then on (it logs a warning while the list is still there, and you can delete it). To change a site later, see "Change a site" below:
    ```bash
    key=$(openssl rand -hex 32); echo "key:  $key"; printf %s "$key" | sha256sum
    ```
@@ -102,11 +103,35 @@ From a machine **outside** your network (a phone on mobile data is enough):
 |---|---|
 | Update | `git pull && docker compose up -d --build` |
 | Logs | `docker compose logs -f mailgate` |
-| Change a setting or a site | edit `.env` or `config/mailgate.json`, then `docker compose up -d` |
-| Rotate a site's key | new key + hash, replace the hash in `config/mailgate.json`, `docker compose up -d`, update the site's `Mailgate__ApiKey` |
+| Change a setting (not a site) | edit `.env` or `config/mailgate.json`, then `docker compose up -d` |
+| Add, change, rotate or disable a site | see "Change a site" below, then `docker compose restart mailgate` |
 | Let a suppressed address be mailed again | `DELETE FROM Suppressions WHERE Address = 'user@example.com'` |
 | Back up | back up the `Mailgate` database like your others; the container itself holds nothing |
 | Stop receiving | `docker compose down` (queued messages stay in the database) |
+
+## Change a site
+
+Sites live in the `Sites` table of the Mailgate database, and are loaded when mailgate starts. Until the admin interface is built (docs/specs/admin.md), change them with SQL and then restart:
+
+```sql
+-- Add a site. The hash is the 64 characters printed by: printf %s "$key" | sha256sum   (lower case)
+-- AllowedNetworks: comma separated addresses or ranges the key works from, or '' for anywhere the global rules allow.
+INSERT INTO Sites (Id, DisplayName, ReplyTo, ApiKeySha256, RatePerMinute, AllowedNetworks, Enabled, CreatedAt, KeyCreatedAt)
+VALUES ('my-site', 'My Site', 'owner@example.com', '<64 hex characters>', 60, '192.168.0.50', 1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
+
+-- Rotate a key (then give the site the new key in its Mailgate__ApiKey)
+UPDATE Sites SET ApiKeySha256 = '<new 64 hex characters>', KeyCreatedAt = SYSDATETIMEOFFSET() WHERE Id = 'my-site';
+
+-- Disable a site (its key then behaves like an unknown key); set back to 1 to enable it again
+UPDATE Sites SET Enabled = 0 WHERE Id = 'my-site';
+```
+
+```bash
+docker compose restart mailgate
+```
+
+Never delete a row: messages refer to the site's id. A site id or key hash that is already taken is refused by the database, and a row that breaks a rule (a bad network, a rate below 1) stops mailgate from
+starting with a message naming the site.
 
 ## If it will not start or is unhealthy
 
@@ -118,4 +143,4 @@ From a machine **outside** your network (a phone on mobile data is enough):
 | `contains an invalid network` | a typo in `ALLOWED_NETWORKS`, `TRUSTED_PROXIES` or a site's `AllowedNetworks` |
 | container restarts, log shows a SQL error | database not reachable, or the login cannot create tables |
 | healthy but sites get 403 | the site's server is outside `ALLOWED_NETWORKS` (or behind the proxy without `TRUSTED_PROXIES`) |
-| a site gets 401 with the right key | the key's hash is not in the config file, or the key is bound to another address (the log says which) |
+| a site gets 401 with the right key | the key's hash is not in the `Sites` table (editing the config file after the first start has no effect), the site is disabled, or the key is bound to another address (the log says which) |

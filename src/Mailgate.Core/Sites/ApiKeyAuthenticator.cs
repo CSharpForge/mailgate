@@ -4,9 +4,16 @@ using System.Text.RegularExpressions;
 
 namespace Mailgate.Core.Sites;
 
-/// <summary>Finds the site that owns an API key by comparing SHA-256 hashes in constant time.</summary>
+/// <summary>
+/// Finds the site that owns an API key by comparing SHA-256 hashes in constant time, and checks the rules every site must meet
+/// (ids, key hashes, rate limits, field lengths). A disabled site never matches but still counts for the uniqueness rules.
+/// </summary>
 public sealed partial class ApiKeyAuthenticator
 {
+    public const int MaxIdLength = 100;
+    public const int MaxDisplayNameLength = 200;
+    public const int MaxReplyToLength = 320;
+
     private readonly IReadOnlyList<(Site Site, byte[] Hash)> _sites;
 
     public ApiKeyAuthenticator(IEnumerable<Site> sites)
@@ -18,6 +25,22 @@ public sealed partial class ApiKeyAuthenticator
             if (string.IsNullOrWhiteSpace(site.Id))
             {
                 throw new ArgumentException("A site needs an id.", nameof(sites));
+            }
+
+            if (site.Id.Length > MaxIdLength)
+            {
+                throw new ArgumentException($"Site '{site.Id}': the id must be at most {MaxIdLength} characters.", nameof(sites));
+            }
+
+            if (string.IsNullOrWhiteSpace(site.DisplayName) || site.DisplayName.Length > MaxDisplayNameLength)
+            {
+                throw new ArgumentException(
+                    $"Site '{site.Id}': the display name must be 1 to {MaxDisplayNameLength} characters and not blank.", nameof(sites));
+            }
+
+            if (site.ReplyTo is { Length: > MaxReplyToLength })
+            {
+                throw new ArgumentException($"Site '{site.Id}': the Reply-To must be at most {MaxReplyToLength} characters.", nameof(sites));
             }
 
             if (!HexHash().IsMatch(site.ApiKeySha256 ?? string.Empty))
@@ -44,6 +67,9 @@ public sealed partial class ApiKeyAuthenticator
         _sites = list.Select(s => (s, Convert.FromHexString(s.ApiKeySha256))).ToList();
     }
 
+    /// <summary>How many sites were given, enabled or not.</summary>
+    public int Count => _sites.Count;
+
     /// <summary>Lowercase hex SHA-256 of the key. Used to produce the value stored in configuration.</summary>
     public static string Hash(string key) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
@@ -61,7 +87,8 @@ public sealed partial class ApiKeyAuthenticator
         // Check every site, without stopping early, so timing does not reveal which entry matched.
         foreach (var (site, hash) in _sites)
         {
-            if (CryptographicOperations.FixedTimeEquals(presented, hash))
+            var equal = CryptographicOperations.FixedTimeEquals(presented, hash);
+            if (equal && site.Enabled)
             {
                 match = site;
             }

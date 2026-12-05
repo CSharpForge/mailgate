@@ -21,7 +21,8 @@ How mailgate is built into a container, configured and checked while running, on
 ## Behaviour and edge cases
 
 - Secrets (database password, provider API keys, webhook secrets) go in `.env` as environment variables. Everything else about what mailgate does
-  (provider order and quotas, sites and their key hashes) goes in `config/mailgate.json`, which is mounted read-only. See `deploy/mailgate.example.json`.
+  (provider order and quotas) goes in `config/mailgate.json`, which is mounted read-only. See `deploy/mailgate.example.json`. The `Sites` in that file are only a one-time seed for an
+  empty database (sites.md SIT-009); the sites then live in the database.
 - The database must exist and the login in the connection string must be allowed to create tables in it: mailgate applies its migrations at start-up
   (`Mailgate:ApplyMigrations`, on by default). Run exactly one mailgate container.
 - Changing the config file or `.env` needs `docker compose up -d` (it recreates the container).
@@ -52,3 +53,4 @@ real image and runs it with a real SQL Server container.
 ## Change log
 
 - 2026-12-04: Initial spec and implementation (OPS-001 to OPS-007).
+- 2026-12-05: Noted that sites in the config file only seed the database (no requirement changed).
