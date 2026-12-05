@@ -2,7 +2,7 @@
 
 Status: Implemented
 ID prefix: ROT
-Owner area: src/Mailgate.Core/Rotation
+Owner area: src/Mailgate.Core/Rotation; src/Mailgate.Infrastructure/Rotation (SQL Server store)
 
 ## Purpose
 
@@ -23,6 +23,12 @@ first when its quota resets.
 - **ROT-008** The selector MUST reject an empty provider list and duplicate provider names. — tests: ProviderSelectorTests
 - **ROT-009** Recording a send or a quota error for an unknown provider MUST fail. — tests: ProviderSelectorTests
 - **ROT-010** A quota limit MUST be at least 1. — tests: ProviderSelectorTests
+
+Persistence (SQL Server):
+
+- **ROT-011** Usage counts MUST be stored per provider and window, start at zero, and survive a restart. — tests: SqlUsageStoreTests
+- **ROT-012** Concurrent increments MUST NOT lose counts. — tests: SqlUsageStoreTests
+- **ROT-013** A provider's "exhausted until" time MUST be stored, read back, and replaced by a newer value. — tests: SqlUsageStoreTests
 
 ## Behaviour and edge cases
 
@@ -46,12 +52,11 @@ each vendor's own pricing page when the provider is added. Nothing is hard-coded
 
 ## Verification
 
-Unit tests in `tests/Mailgate.Core.Tests/Rotation` using a fake clock and an in-memory usage store. A SQL Server
-usage store will have its own integration tests when it is written.
+Unit tests in `tests/Mailgate.Core.Tests/Rotation` using a fake clock and an in-memory usage store. The SQL Server
+usage store is verified by integration tests against a real SQL Server container.
 
 ## Known limitations
 
-- No persistent usage store yet (only the `IUsageStore` interface and a test double).
 - Concurrent senders could slightly overshoot a quota between reading and recording; the provider's error then
   triggers failover (ROT-005).
 - Only daily and monthly windows exist; per-minute or per-hour limits are not modelled.
@@ -59,3 +64,4 @@ usage store will have its own integration tests when it is written.
 ## Change log
 
 - 2026-12-04: Initial spec and implementation (ROT-001 to ROT-010).
+- 2026-12-04: Added SQL Server usage store requirements (ROT-011 to ROT-013).

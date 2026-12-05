@@ -1,0 +1,179 @@
+using Mailgate.Core.Queue;
+using Mailgate.Infrastructure.Queue;
+using Mailgate.Infrastructure.Tests.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Mailgate.Infrastructure.Tests.Queue;
+
+[Collection(SqlServerCollection.Name)]
+public class SqlMessageStoreTests(SqlServerFixture fixture)
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(5);
+
+    private static QueuedMessage NewMessage(DateTimeOffset due, string subject = "Hello") =>
+        QueuedMessage.Create(
+            "site-a",
+            new OutgoingEmail("user@example.test", "Site A", "reply@example.test", subject, "<p>Hi</p>", "Hi"),
+            Now,
+            due);
+
+    private static async Task<QueuedMessage> ReadAsync(TestDatabase db, Guid id)
+    {
+        await using var ctx = db.CreateDbContext();
+        return await ctx.Messages.AsNoTracking().SingleAsync(m => m.Id == id);
+    }
+
+    private async Task<(TestDatabase Db, SqlMessageStore Store)> CreateAsync()
+    {
+        var db = await fixture.CreateDatabaseAsync();
+        return (db, new SqlMessageStore(db, Lease));
+    }
+
+    [Fact]
+    public async Task An_enqueued_message_is_stored_with_all_its_fields_and_survives_a_restart()
+    {
+        var (db, store) = await CreateAsync();
+        var message = NewMessage(Now);
+
+        await store.EnqueueAsync(message);
+
+        var read = await ReadAsync(db, message.Id); // a new context, as after a restart
+        Assert.Equal("site-a", read.SiteId);
+        Assert.Equal(MessageStatus.Queued, read.Status);
+        Assert.Equal(0, read.Attempts);
+        Assert.Equal(Now, read.CreatedAt);
+        Assert.Equal(Now, read.NextAttemptAt);
+        Assert.Equal(message.Email, read.Email);
+    }
+
+    [Fact]
+    public async Task Claiming_returns_the_oldest_due_message_and_marks_it_sending()
+    {
+        var (db, store) = await CreateAsync();
+        var older = NewMessage(Now.AddMinutes(-2), "older");
+        var newer = NewMessage(Now.AddMinutes(-1), "newer");
+        await store.EnqueueAsync(newer);
+        await store.EnqueueAsync(older);
+
+        var first = await store.ClaimNextAsync(Now);
+        var second = await store.ClaimNextAsync(Now);
+        var third = await store.ClaimNextAsync(Now);
+
+        Assert.Equal(older.Id, first?.Id);
+        Assert.Equal("older", first?.Email.Subject);
+        Assert.Equal(MessageStatus.Sending, (await ReadAsync(db, older.Id)).Status);
+        Assert.Equal(newer.Id, second?.Id);
+        Assert.Null(third);
+    }
+
+    [Fact]
+    public async Task Claiming_ignores_messages_that_are_not_yet_due()
+    {
+        var (_, store) = await CreateAsync();
+        await store.EnqueueAsync(NewMessage(Now.AddMinutes(1)));
+
+        Assert.Null(await store.ClaimNextAsync(Now));
+        Assert.NotNull(await store.ClaimNextAsync(Now.AddMinutes(1)));
+    }
+
+    [Fact]
+    public async Task Many_callers_claiming_at_once_never_get_the_same_message_and_none_is_lost()
+    {
+        var (_, store) = await CreateAsync();
+        const int count = 20;
+        for (var i = 0; i < count; i++)
+        {
+            await store.EnqueueAsync(NewMessage(Now, $"m{i}"));
+        }
+
+        // A caller may get nothing while others hold every due row; that is fine, it polls again.
+        var burst = await Task.WhenAll(Enumerable.Range(0, count * 2).Select(_ => Task.Run(() => store.ClaimNextAsync(Now))));
+        var ids = burst.Where(c => c is not null).Select(c => c!.Id).ToList();
+
+        while (await store.ClaimNextAsync(Now) is { } rest)
+        {
+            ids.Add(rest.Id);
+        }
+
+        Assert.Equal(count, ids.Count);
+        Assert.Equal(count, ids.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task A_message_stuck_in_sending_can_be_claimed_again_only_after_the_lease_expires()
+    {
+        var (_, store) = await CreateAsync();
+        var message = NewMessage(Now);
+        await store.EnqueueAsync(message);
+        await store.ClaimNextAsync(Now); // the worker takes it, then crashes
+
+        Assert.Null(await store.ClaimNextAsync(Now + Lease - TimeSpan.FromSeconds(1)));
+        var reclaimed = await store.ClaimNextAsync(Now + Lease + TimeSpan.FromSeconds(1));
+
+        Assert.Equal(message.Id, reclaimed?.Id);
+    }
+
+    [Fact]
+    public async Task Marking_a_message_sent_is_saved()
+    {
+        var (db, store) = await CreateAsync();
+        var message = NewMessage(Now);
+        await store.EnqueueAsync(message);
+        await store.ClaimNextAsync(Now);
+
+        await store.MarkSentAsync(message.Id, "brevo", Now.AddSeconds(2));
+
+        var read = await ReadAsync(db, message.Id);
+        Assert.Equal(MessageStatus.Sent, read.Status);
+        Assert.Equal("brevo", read.Provider);
+        Assert.Equal(Now.AddSeconds(2), read.SentAt);
+    }
+
+    [Fact]
+    public async Task Rescheduling_a_message_is_saved_and_makes_it_due_again_at_that_time()
+    {
+        var (db, store) = await CreateAsync();
+        var message = NewMessage(Now);
+        await store.EnqueueAsync(message);
+        await store.ClaimNextAsync(Now);
+
+        await store.RescheduleAsync(message.Id, Now.AddMinutes(2), 1, "timeout");
+
+        var read = await ReadAsync(db, message.Id);
+        Assert.Equal(MessageStatus.Queued, read.Status);
+        Assert.Equal(1, read.Attempts);
+        Assert.Equal(Now.AddMinutes(2), read.NextAttemptAt);
+        Assert.Equal("timeout", read.LastError);
+        Assert.Null(await store.ClaimNextAsync(Now.AddMinutes(1)));
+        Assert.NotNull(await store.ClaimNextAsync(Now.AddMinutes(2)));
+    }
+
+    [Fact]
+    public async Task Failing_a_message_is_saved()
+    {
+        var (db, store) = await CreateAsync();
+        var message = NewMessage(Now);
+        await store.EnqueueAsync(message);
+        await store.ClaimNextAsync(Now);
+
+        await store.MarkFailedAsync(message.Id, 3, "invalid recipient");
+
+        var read = await ReadAsync(db, message.Id);
+        Assert.Equal(MessageStatus.Failed, read.Status);
+        Assert.Equal(3, read.Attempts);
+        Assert.Equal("invalid recipient", read.LastError);
+        Assert.Null(await store.ClaimNextAsync(Now.AddDays(1)));
+    }
+
+    [Fact]
+    public async Task Recording_an_outcome_for_an_unknown_message_fails()
+    {
+        var (_, store) = await CreateAsync();
+        var unknown = Guid.NewGuid();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkSentAsync(unknown, "brevo", Now));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.RescheduleAsync(unknown, Now, 1, null));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkFailedAsync(unknown, 1, "x"));
+    }
+}

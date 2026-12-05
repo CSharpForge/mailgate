@@ -2,7 +2,7 @@
 
 Status: Draft
 ID prefix: QUE
-Owner area: src/Mailgate.Core/Queue (dispatch logic); persistence in src/Mailgate.Infrastructure (later)
+Owner area: src/Mailgate.Core/Queue (dispatch logic); src/Mailgate.Infrastructure/Queue (SQL Server store)
 
 ## Purpose
 
@@ -29,12 +29,23 @@ Dispatcher and retry policy:
 - **QUE-012** A message MUST stop being retried once its attempt count reaches the policy's maximum. — tests: RetryPolicyTests
 - **QUE-013** The retry policy MUST reject a non-positive base delay, a maximum below the base, and fewer than one attempt. — tests: RetryPolicyTests
 
+Persistence (SQL Server):
+
+- **QUE-020** An enqueued message MUST be stored with all its fields and still be there when read through a new database connection (it survives a restart). — tests: SqlMessageStoreTests
+- **QUE-021** Claiming MUST return the oldest due message and mark it Sending, MUST ignore messages that are not yet due, and MUST return nothing when none is due. — tests: SqlMessageStoreTests
+- **QUE-022** A message MUST be handed to only one caller, even when many callers claim at the same time, and no message may be lost. — tests: SqlMessageStoreTests
+- **QUE-023** A message stuck in Sending for longer than the lease timeout (a worker crashed) MUST become claimable again, and MUST NOT before the lease timeout. — tests: SqlMessageStoreTests
+- **QUE-024** Marking a message sent, rescheduling it or failing it MUST be saved, with provider, attempts, next attempt time and error as given. — tests: SqlMessageStoreTests
+- **QUE-025** Recording an outcome for a message that does not exist MUST fail. — tests: SqlMessageStoreTests
+
 ## Behaviour and edge cases
 
 - Attempts count real failures only. Waiting for quota (QUE-004) and quota errors (QUE-003) are not failures.
 - A quota error from one provider does not delay the message: the next provider is tried in the same pass.
 - Error text stored on a message is the provider's short detail or the exception type and message. Message bodies and
   recipients are never put into the error text.
+- Claiming skips rows another worker is claiming at that moment, so a claim can return nothing while due messages
+  remain. The worker simply polls again.
 - Failed messages stay stored for the owner to inspect; nothing is deleted by the dispatcher.
 
 ## Security and privacy notes
@@ -45,18 +56,22 @@ dispatcher logs ids and outcomes, not content.
 ## Configuration
 
 Retry policy: base delay, maximum delay, maximum attempts (defaults to be chosen with the host application).
+Lease timeout: how long a message may stay in Sending before another worker may take it. It must be longer than the
+slowest provider call.
 
 ## Verification
 
 Unit tests with a fake clock, an in-memory work queue and scripted providers in `tests/Mailgate.Core.Tests/Queue`.
-SQL Server persistence has its own requirements and integration tests once written.
+SQL Server persistence is verified by integration tests against a real SQL Server container
+(`tests/Mailgate.Infrastructure.Tests`).
 
 ## Known limitations
 
-- Persistence, claiming under concurrency and recovery of messages stuck in Sending after a crash are not
-  specified or built yet.
+- A message that was actually sent but whose worker crashed before saving "Sent" is sent again after the lease
+  expires (at-least-once delivery). Providers do not offer a way to prevent this for free.
 - One message is processed per call; the background worker loop that calls it is not built yet.
 
 ## Change log
 
 - 2026-12-04: Initial draft with dispatcher and retry policy requirements (QUE-001 to QUE-013).
+- 2026-12-04: Added SQL Server persistence requirements (QUE-020 to QUE-025).
