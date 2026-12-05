@@ -1,10 +1,13 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Mailgate.Api/Mailgate.Api.csproj" />
     <Project Path="src/Mailgate.Core/Mailgate.Core.csproj" />
     <Project Path="src/Mailgate.Infrastructure/Mailgate.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Mailgate.Api.Tests/Mailgate.Api.Tests.csproj" />
     <Project Path="tests/Mailgate.Core.Tests/Mailgate.Core.Tests.csproj" />
     <Project Path="tests/Mailgate.Infrastructure.Tests/Mailgate.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Mailgate.TestSupport/Mailgate.TestSupport.csproj" />
   </Folder>
 </Solution>

@@ -20,7 +20,7 @@ public enum DispatchResult
 }
 
 /// <summary>Takes one due message, sends it through the provider chosen by rotation and records the outcome.</summary>
-public sealed class MessageDispatcher
+public sealed class MessageDispatcher : IMessageDispatcher
 {
     private readonly IMessageWorkQueue _queue;
     private readonly IProviderSelector _selector;

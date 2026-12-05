@@ -1,0 +1,108 @@
+using Mailgate.Core.Queue;
+
+namespace Mailgate.TestSupport;
+
+/// <summary>A work queue that keeps messages in a list. Claims the oldest due message, like the real store must. Thread-safe.</summary>
+public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMessageReader
+{
+    private readonly object _gate = new();
+
+    /// <summary>The stored messages. Read it after the activity has settled.</summary>
+    public List<QueuedMessage> Messages { get; } = [];
+
+    public Task EnqueueAsync(QueuedMessage message, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            Messages.Add(message);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<QueuedMessage?> ClaimNextAsync(DateTimeOffset now, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            var next = Messages
+                .Where(m => m.Status == MessageStatus.Queued && m.NextAttemptAt <= now)
+                .OrderBy(m => m.NextAttemptAt)
+                .FirstOrDefault();
+            next?.MarkSending();
+            return Task.FromResult(next);
+        }
+    }
+
+    public Task<QueuedMessage?> GetAsync(Guid id, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(Messages.FirstOrDefault(m => m.Id == id));
+        }
+    }
+
+    public Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, CancellationToken ct = default) =>
+        Update(id, m => m.MarkSent(provider, at));
+
+    public Task RescheduleAsync(Guid id, DateTimeOffset nextAttemptAt, int attempts, string? error, CancellationToken ct = default) =>
+        Update(id, m => m.Reschedule(nextAttemptAt, attempts, error));
+
+    public Task MarkFailedAsync(Guid id, int attempts, string error, CancellationToken ct = default) =>
+        Update(id, m => m.MarkFailed(attempts, error));
+
+    private Task Update(Guid id, Action<QueuedMessage> change)
+    {
+        lock (_gate)
+        {
+            change(Messages.Single(m => m.Id == id));
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>A provider that returns scripted results in order (then Sent) and records every message it was given. Thread-safe.</summary>
+public sealed class ScriptedProvider(string name, params SendResult[] results) : IEmailProvider
+{
+    private readonly object _gate = new();
+    private readonly Queue<SendResult> _results = new(results);
+    private readonly List<OutgoingEmail> _received = [];
+
+    public string Name { get; } = name;
+
+    public Exception? ThrowInstead { get; init; }
+
+    public IReadOnlyList<OutgoingEmail> Received
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _received.ToList();
+            }
+        }
+    }
+
+    /// <summary>Script one more result for an upcoming send.</summary>
+    public void Enqueue(SendResult result)
+    {
+        lock (_gate)
+        {
+            _results.Enqueue(result);
+        }
+    }
+
+    public Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            _received.Add(email);
+            if (ThrowInstead is not null)
+            {
+                throw ThrowInstead;
+            }
+
+            return Task.FromResult(_results.Count > 0 ? _results.Dequeue() : SendResult.Sent());
+        }
+    }
+}

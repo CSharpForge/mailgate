@@ -16,10 +16,12 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Mailgate.TestSupport" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Mailgate.Core\Mailgate.Core.csproj" />
+    <ProjectReference Include="..\Mailgate.TestSupport\Mailgate.TestSupport.csproj" />
   </ItemGroup>
 
 </Project>

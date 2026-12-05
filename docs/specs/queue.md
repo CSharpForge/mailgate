@@ -1,6 +1,6 @@
 # Spec: Message queue and dispatcher
 
-Status: Draft
+Status: Implemented
 ID prefix: QUE
 Owner area: src/Mailgate.Core/Queue (dispatch logic); src/Mailgate.Infrastructure/Queue (SQL Server store)
 
@@ -37,6 +37,7 @@ Persistence (SQL Server):
 - **QUE-023** A message stuck in Sending for longer than the lease timeout (a worker crashed) MUST become claimable again, and MUST NOT before the lease timeout. — tests: SqlMessageStoreTests
 - **QUE-024** Marking a message sent, rescheduling it or failing it MUST be saved, with provider, attempts, next attempt time and error as given. — tests: SqlMessageStoreTests
 - **QUE-025** Recording an outcome for a message that does not exist MUST fail. — tests: SqlMessageStoreTests
+- **QUE-026** A message MUST be readable by its id, and an unknown id MUST give nothing. — tests: SqlMessageStoreTests
 
 ## Behaviour and edge cases
 
@@ -69,9 +70,10 @@ SQL Server persistence is verified by integration tests against a real SQL Serve
 
 - A message that was actually sent but whose worker crashed before saving "Sent" is sent again after the lease
   expires (at-least-once delivery). Providers do not offer a way to prevent this for free.
-- One message is processed per call; the background worker loop that calls it is not built yet.
+- One message is processed per call; the loop that calls it is in worker.md.
 
 ## Change log
 
 - 2026-12-04: Initial draft with dispatcher and retry policy requirements (QUE-001 to QUE-013).
 - 2026-12-04: Added SQL Server persistence requirements (QUE-020 to QUE-025).
+- 2026-12-04: Added read by id (QUE-026) for the status endpoint.

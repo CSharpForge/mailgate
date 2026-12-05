@@ -9,7 +9,7 @@ namespace Mailgate.Infrastructure.Queue;
 
 /// <summary>SQL Server queue. Each call uses its own short-lived context, so one instance can be shared by all workers.</summary>
 public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory, TimeSpan leaseTimeout)
-    : IMessageEnqueuer, IMessageWorkQueue
+    : IMessageEnqueuer, IMessageWorkQueue, IMessageReader
 {
     // One statement picks and locks the next row (skipping rows other workers hold) and marks it Sending,
     // so two workers can never take the same message. A Sending row whose lease ran out is picked up again.
@@ -30,6 +30,12 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
         await using var ctx = factory.CreateDbContext();
         ctx.Messages.Add(message);
         await ctx.SaveChangesAsync(ct);
+    }
+
+    public async Task<QueuedMessage?> GetAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var ctx = factory.CreateDbContext();
+        return await ctx.Messages.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id, ct);
     }
 
     public async Task<QueuedMessage?> ClaimNextAsync(DateTimeOffset now, CancellationToken ct = default)

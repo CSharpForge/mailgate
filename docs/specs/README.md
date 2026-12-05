@@ -23,13 +23,15 @@ or the code is out of date.
 |---|---|---|
 | [provider-rotation.md](provider-rotation.md) | ROT | Choosing which provider sends, free-quota windows, failover |
 | [queue.md](queue.md) | QUE | Message queue, dispatcher, retries, waiting for quota |
+| [worker.md](worker.md) | WRK | Background loop that sends queued messages, startup checks |
+| [sites.md](sites.md) | SIT | Sites, API keys, per-site rate limits |
+| [send-api.md](send-api.md) | API | `POST /v1/emails`, `GET /v1/emails/{id}`, validation |
 
 ## Planned specs (written before their code)
 
 | Prefix | Covers |
 |---|---|
-| API | `POST /v1/emails`, validation, per-site API keys |
-| SIT | Per-site settings: display name, Reply-To, rate limit, allowed templates |
+| ADM | Admin UI for sites and message log (UI technology to be agreed) |
 | TPL | Templates and variables |
 | BRV, MLJ, MTR, RSD | Provider adapters: Brevo, Mailjet, Mailtrap, Resend |
 | HOK | Provider webhooks and delivery status |

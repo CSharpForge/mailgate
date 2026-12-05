@@ -1,0 +1,95 @@
+using Mailgate.Core.Queue;
+using Mailgate.Core.Rotation;
+using Mailgate.Core.Sites;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Mailgate.Api.Tests;
+
+/// <summary>The real application with in-memory stores and a scripted provider, so tests need no database.</summary>
+public sealed class MailgateFactory : WebApplicationFactory<Program>
+{
+    public const string KeyA = "test-key-for-site-a-0123456789abcdef";
+    public const string KeyB = "test-key-for-site-b-0123456789abcdef";
+    public const string KeyLimited = "test-key-for-limited-site-0123456789abcdef";
+
+    public InMemoryWorkQueue Queue { get; } = new();
+
+    public InMemoryUsageStore Usage { get; } = new();
+
+    public ScriptedProvider Provider { get; } = new("test");
+
+    /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
+    public bool WorkerEnabled { get; init; }
+
+    public bool RegisterProvider { get; init; } = true;
+
+    public bool ConfigureProviders { get; init; } = true;
+
+    public bool UseInMemoryStores { get; init; } = true;
+
+    public string? SiteAHash { get; init; }
+
+    public Dictionary<string, string> ExtraSettings { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+
+        var settings = new Dictionary<string, string>
+        {
+            ["Mailgate:ApplyMigrations"] = UseInMemoryStores ? "false" : "true",
+            ["Mailgate:Worker:Enabled"] = WorkerEnabled ? "true" : "false",
+            ["Mailgate:Worker:IdleDelaySeconds"] = "0.05",
+            ["Mailgate:Worker:ErrorDelaySeconds"] = "0.05",
+            ["Mailgate:Sites:0:Id"] = "site-a",
+            ["Mailgate:Sites:0:DisplayName"] = "Site A",
+            ["Mailgate:Sites:0:ReplyTo"] = "reply-a@example.test",
+            ["Mailgate:Sites:0:ApiKeySha256"] = SiteAHash ?? ApiKeyAuthenticator.Hash(KeyA),
+            ["Mailgate:Sites:0:RatePerMinute"] = "100",
+            ["Mailgate:Sites:1:Id"] = "site-b",
+            ["Mailgate:Sites:1:DisplayName"] = "Site B",
+            ["Mailgate:Sites:1:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyB),
+            ["Mailgate:Sites:1:RatePerMinute"] = "100",
+            ["Mailgate:Sites:2:Id"] = "site-limited",
+            ["Mailgate:Sites:2:DisplayName"] = "Limited",
+            ["Mailgate:Sites:2:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyLimited),
+            ["Mailgate:Sites:2:RatePerMinute"] = "2",
+        };
+
+        if (ConfigureProviders)
+        {
+            settings["Mailgate:Rotation:Providers:0:Name"] = "test";
+            settings["Mailgate:Rotation:Providers:0:Limit"] = "1000";
+            settings["Mailgate:Rotation:Providers:0:Window"] = "Daily";
+        }
+
+        foreach (var (key, value) in ExtraSettings)
+        {
+            settings[key] = value;
+        }
+
+        foreach (var (key, value) in settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
+        builder.ConfigureTestServices(services =>
+        {
+            if (UseInMemoryStores)
+            {
+                services.AddSingleton<IMessageEnqueuer>(Queue);
+                services.AddSingleton<IMessageWorkQueue>(Queue);
+                services.AddSingleton<IMessageReader>(Queue);
+                services.AddSingleton<IUsageStore>(Usage);
+            }
+
+            if (RegisterProvider)
+            {
+                services.AddSingleton<IEmailProvider>(Provider);
+            }
+        });
+    }
+}

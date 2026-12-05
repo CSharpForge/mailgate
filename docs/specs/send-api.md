@@ -1,0 +1,50 @@
+# Spec: Send API
+
+Status: Implemented
+ID prefix: API
+Owner area: src/Mailgate.Core/Submission; src/Mailgate.Api (endpoints)
+
+## Purpose
+
+The HTTP interface that sites use to hand mailgate a message and to check what happened to it.
+
+## Requirements
+
+- **API-001** `POST /v1/emails` with a valid key and request MUST answer 202 with the message id and status Queued, and the message MUST be queued for that site. — tests: SendApiTests, EmailSubmissionServiceTests
+- **API-002** A request without a valid `X-Api-Key` MUST get 401 and queue nothing. — tests: SendApiTests
+- **API-003** An invalid request MUST get 400 listing each invalid field, and queue nothing. — tests: SendApiTests, EmailRequestValidatorTests
+- **API-004** `to` MUST be one plain address (no display name, no whitespace or control characters, at most 320 characters). `subject` MUST be 1 to 255 characters with no control characters. At least one of `htmlBody` and `textBody` MUST be present. The bodies together MUST NOT exceed 256 KB as UTF-8. `replyTo`, when given, MUST be a valid address. — tests: EmailRequestValidatorTests
+- **API-005** The From name MUST be the site's display name. A request MUST NOT be able to set it. — tests: EmailSubmissionServiceTests
+- **API-006** `GET /v1/emails/{id}` MUST return the status, attempts, provider, sent time and last error of the calling site's own message, and MUST NOT return the recipient, subject or body. — tests: SendApiTests, EmailSubmissionServiceTests
+- **API-007** `GET /v1/emails/{id}` for an unknown message or another site's message MUST answer 404. — tests: SendApiTests, EmailSubmissionServiceTests
+- **API-008** A request `replyTo` MUST replace the site's default Reply-To. — tests: EmailSubmissionServiceTests
+- **API-009** The service MUST hold no message content in its responses other than the id and status fields above. — tests: SendApiTests
+
+## Behaviour and edge cases
+
+- 202 means "accepted into the queue", not "delivered". Poll the GET endpoint or wait for webhooks (later feature).
+- A site exceeding its per-minute rate gets 429 (see sites.md SIT-005).
+- Error bodies use the standard problem-details format; the 400 body contains an `errors` object keyed by field name.
+- One recipient per request. Send several requests for several recipients.
+
+## Security and privacy notes
+
+Header injection is prevented by rejecting control characters in `to`, `replyTo` and `subject`. Provider error text
+shown in `lastError` is the adapter's short reason and contains no message content.
+
+## Configuration
+
+See sites.md and worker.md.
+
+## Verification
+
+Unit tests for validation and submission. `SendApiTests` run the real pipeline through an in-memory test server.
+
+## Known limitations
+
+- No templates, attachments, CC/BCC or multiple recipients yet.
+- Suppressed recipients are not yet refused (suppression list is a later feature).
+
+## Change log
+
+- 2026-12-04: Initial draft (API-001 to API-009).

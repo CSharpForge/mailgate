@@ -1,0 +1,58 @@
+using Mailgate.Core.Queue;
+using Mailgate.Core.Sites;
+
+namespace Mailgate.Core.Submission;
+
+public abstract record SubmissionResult
+{
+    public sealed record Accepted(Guid Id) : SubmissionResult;
+
+    public sealed record Rejected(IReadOnlyDictionary<string, string> Errors) : SubmissionResult;
+}
+
+/// <summary>What a site may learn about its message. Deliberately has no recipient, subject or body.</summary>
+public sealed record MessageStatusView(
+    Guid Id,
+    MessageStatus Status,
+    int Attempts,
+    string? Provider,
+    DateTimeOffset? SentAt,
+    string? LastError);
+
+/// <summary>Validates a site's request and queues it, and reports the status of a site's own messages.</summary>
+public sealed class EmailSubmissionService(IMessageEnqueuer enqueuer, IMessageReader reader, TimeProvider time)
+{
+    public async Task<SubmissionResult> SubmitAsync(Site site, SendEmailRequest request, CancellationToken ct = default)
+    {
+        var errors = EmailRequestValidator.Validate(request);
+        if (errors.Count > 0)
+        {
+            return new SubmissionResult.Rejected(errors);
+        }
+
+        // The From name always comes from the site's configuration, never from the request.
+        var email = new OutgoingEmail(
+            request.To!,
+            site.DisplayName,
+            request.ReplyTo ?? site.ReplyTo,
+            request.Subject!,
+            request.HtmlBody,
+            request.TextBody);
+
+        var message = QueuedMessage.Create(site.Id, email, time.GetUtcNow());
+        await enqueuer.EnqueueAsync(message, ct);
+        return new SubmissionResult.Accepted(message.Id);
+    }
+
+    /// <summary>Null when the message does not exist or belongs to another site (the caller answers 404 either way).</summary>
+    public async Task<MessageStatusView?> GetStatusAsync(Site site, Guid id, CancellationToken ct = default)
+    {
+        var message = await reader.GetAsync(id, ct);
+        if (message is null || message.SiteId != site.Id)
+        {
+            return null;
+        }
+
+        return new MessageStatusView(message.Id, message.Status, message.Attempts, message.Provider, message.SentAt, message.LastError);
+    }
+}

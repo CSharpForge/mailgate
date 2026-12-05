@@ -1,0 +1,184 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Mailgate.Core.Queue;
+
+namespace Mailgate.Api.Tests;
+
+public class SendApiTests : IDisposable
+{
+    private readonly MailgateFactory _factory = new();
+    private readonly HttpClient _client;
+
+    public SendApiTests() => _client = _factory.CreateClient();
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+    }
+
+    private static object ValidBody(string subject = "Hello") => new
+    {
+        to = "user@example.test",
+        subject,
+        htmlBody = "<p>Hi</p>",
+        textBody = "Hi",
+    };
+
+    private Task<HttpResponseMessage> PostAsync(object body, string? key = MailgateFactory.KeyA)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/v1/emails") { Content = JsonContent.Create(body) };
+        if (key is not null)
+        {
+            request.Headers.Add("X-Api-Key", key);
+        }
+
+        return _client.SendAsync(request);
+    }
+
+    private Task<HttpResponseMessage> GetAsync(Guid id, string? key = MailgateFactory.KeyA)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/emails/{id}");
+        if (key is not null)
+        {
+            request.Headers.Add("X-Api-Key", key);
+        }
+
+        return _client.SendAsync(request);
+    }
+
+    private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+
+    [Fact]
+    public async Task A_valid_request_is_accepted_and_queued_for_the_calling_site()
+    {
+        var response = await PostAsync(ValidBody());
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var json = await JsonAsync(response);
+        var id = json.GetProperty("id").GetGuid();
+        Assert.Equal("Queued", json.GetProperty("status").GetString());
+        var message = Assert.Single(_factory.Queue.Messages);
+        Assert.Equal(id, message.Id);
+        Assert.Equal("site-a", message.SiteId);
+        Assert.Equal("Site A", message.Email.FromName);
+        Assert.Equal("reply-a@example.test", message.Email.ReplyTo);
+        Assert.Equal($"/v1/emails/{id}", response.Headers.Location?.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("wrong-key")]
+    public async Task A_request_without_a_valid_key_gets_401_and_queues_nothing(string? key)
+    {
+        var response = await PostAsync(ValidBody(), key);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(_factory.Queue.Messages);
+    }
+
+    [Fact]
+    public async Task An_invalid_request_gets_400_listing_each_invalid_field_and_queues_nothing()
+    {
+        var response = await PostAsync(new { to = "bad", subject = "", htmlBody = (string?)null });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await JsonAsync(response)).GetProperty("errors");
+        Assert.True(errors.TryGetProperty("to", out _));
+        Assert.True(errors.TryGetProperty("subject", out _));
+        Assert.True(errors.TryGetProperty("body", out _));
+        Assert.Empty(_factory.Queue.Messages);
+    }
+
+    [Fact]
+    public async Task Malformed_json_gets_400()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/v1/emails")
+        {
+            Content = new StringContent("{ not json", System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-Api-Key", MailgateFactory.KeyA);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(_factory.Queue.Messages);
+    }
+
+    [Fact]
+    public async Task A_site_can_read_the_status_of_its_own_message_but_never_its_content()
+    {
+        var accepted = await JsonAsync(await PostAsync(ValidBody("Secret subject")));
+        var id = accepted.GetProperty("id").GetGuid();
+
+        var response = await GetAsync(id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var raw = await response.Content.ReadAsStringAsync();
+        var json = JsonDocument.Parse(raw).RootElement;
+        Assert.Equal(id, json.GetProperty("id").GetGuid());
+        Assert.Equal("Queued", json.GetProperty("status").GetString());
+        Assert.Equal(0, json.GetProperty("attempts").GetInt32());
+        Assert.DoesNotContain("user@example.test", raw);
+        Assert.DoesNotContain("Secret subject", raw);
+        Assert.DoesNotContain("<p>Hi</p>", raw);
+    }
+
+    [Fact]
+    public async Task The_accepted_response_does_not_echo_the_message_content()
+    {
+        var raw = await (await PostAsync(ValidBody("Secret subject"))).Content.ReadAsStringAsync();
+
+        Assert.DoesNotContain("user@example.test", raw);
+        Assert.DoesNotContain("Secret subject", raw);
+    }
+
+    [Fact]
+    public async Task Another_sites_message_and_an_unknown_id_both_get_404()
+    {
+        var id = (await JsonAsync(await PostAsync(ValidBody()))).GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(id, MailgateFactory.KeyB)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(Guid.NewGuid())).StatusCode);
+    }
+
+    [Fact]
+    public async Task Status_without_a_valid_key_gets_401()
+    {
+        var id = (await JsonAsync(await PostAsync(ValidBody()))).GetProperty("id").GetGuid();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(id, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(id, "wrong")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_site_over_its_per_minute_limit_gets_429_and_other_sites_are_unaffected()
+    {
+        var limited = new List<HttpStatusCode>();
+        for (var i = 0; i < 4; i++)
+        {
+            limited.Add((await PostAsync(ValidBody(), MailgateFactory.KeyLimited)).StatusCode);
+        }
+
+        Assert.Equal(2, limited.Count(s => s == HttpStatusCode.Accepted));
+        Assert.Equal(2, limited.Count(s => s == HttpStatusCode.TooManyRequests));
+        Assert.Equal(HttpStatusCode.Accepted, (await PostAsync(ValidBody(), MailgateFactory.KeyA)).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await PostAsync(ValidBody(), MailgateFactory.KeyB)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_status_of_a_message_follows_the_queue()
+    {
+        var id = (await JsonAsync(await PostAsync(ValidBody()))).GetProperty("id").GetGuid();
+        _factory.Queue.Messages.Single().MarkSent("test", DateTimeOffset.UtcNow);
+
+        var json = await JsonAsync(await GetAsync(id));
+
+        Assert.Equal("Sent", json.GetProperty("status").GetString());
+        Assert.Equal("test", json.GetProperty("provider").GetString());
+        Assert.Equal(MessageStatus.Sent, _factory.Queue.Messages.Single().Status);
+    }
+}

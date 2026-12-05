@@ -176,4 +176,18 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.RescheduleAsync(unknown, Now, 1, null));
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkFailedAsync(unknown, 1, "x"));
     }
+
+    [Fact]
+    public async Task A_message_can_be_read_by_id_and_an_unknown_id_gives_nothing()
+    {
+        var (_, store) = await CreateAsync();
+        var message = NewMessage(Now);
+        await store.EnqueueAsync(message);
+
+        var read = await store.GetAsync(message.Id);
+
+        Assert.Equal(message.Id, read?.Id);
+        Assert.Equal("site-a", read?.SiteId);
+        Assert.Null(await store.GetAsync(Guid.NewGuid()));
+    }
 }

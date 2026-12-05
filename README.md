@@ -2,7 +2,7 @@
 
 A small, self-hosted email gateway. Your sites send mail through one HTTP API; mailgate handles queueing, retries, templates, delivery events and suppression, and hands each message to an email provider.
 
-> **Status: early development.** Provider rotation, the queue dispatcher and SQL Server persistence are implemented; the API, background worker and provider adapters are not yet. See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
+> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence and the send API are implemented. **No provider adapter exists yet**, so the service refuses to start until one is added (Brevo is next). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
 
 ## Why
 
@@ -22,6 +22,37 @@ Running several sites means every site needs email. Wiring each one to a provide
 ## Planned stack
 
 .NET 10, ASP.NET Core, SQL Server with EF Core, run in Docker. Developed test-first against specs in `docs/specs`.
+
+## Configuration
+
+Settings live under `Mailgate` in `appsettings.json` and can be overridden with environment variables
+(`Mailgate__Worker__IdleDelaySeconds=5`) or `dotnet user-secrets`. See [docs/specs/worker.md](docs/specs/worker.md) and
+[docs/specs/sites.md](docs/specs/sites.md).
+
+- `ConnectionStrings:Default`: SQL Server. The schema is created at startup.
+- `Mailgate:Rotation:Providers`: providers in priority order, each with `Name`, `Limit` and `Window` (`Daily` or `Monthly`).
+  Take the quotas from each provider's own pricing page.
+- `Mailgate:Sites`: one entry per site with `Id`, `DisplayName`, optional `ReplyTo`, `RatePerMinute` and `ApiKeySha256`.
+
+Create a site key and its hash (give the site the key, put only the hash in configuration):
+
+```bash
+key=$(openssl rand -hex 32); echo "$key"; printf %s "$key" | sha256sum
+```
+
+## API
+
+```bash
+curl -X POST https://mail.example.test/v1/emails \
+  -H "X-Api-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"to":"user@example.test","subject":"Hello","textBody":"Hi"}'
+# 202 {"id":"...","status":"Queued"}
+
+curl https://mail.example.test/v1/emails/<id> -H "X-Api-Key: $KEY"
+# 200 {"id":"...","status":"Sent","attempts":0,"provider":"brevo",...}
+```
+
+See [docs/specs/send-api.md](docs/specs/send-api.md).
 
 ## License
 
