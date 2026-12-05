@@ -22,7 +22,7 @@ Dispatcher and retry policy:
 - **QUE-005** A temporary failure MUST add one attempt and reschedule the message after the retry policy's delay. — tests: MessageDispatcherTests
 - **QUE-006** When a temporary failure uses up the last allowed attempt, the message MUST be marked Failed with the error. — tests: MessageDispatcherTests
 - **QUE-007** A permanent failure MUST mark the message Failed immediately. — tests: MessageDispatcherTests
-- **QUE-008** An exception from a provider MUST be handled as a temporary failure. — tests: MessageDispatcherTests
+- **QUE-008** An exception from a provider, including a timeout, MUST be handled as a temporary failure; only a cancellation requested by the caller (shutdown) MUST propagate. — tests: MessageDispatcherTests
 - **QUE-009** Only successful sends MUST count against a provider's quota. — tests: MessageDispatcherTests
 - **QUE-010** If rotation selects a provider that has no adapter registered, the dispatcher MUST fail with a configuration error instead of skipping the message. — tests: MessageDispatcherTests
 - **QUE-011** The retry delay MUST double with each attempt, starting at the base delay and never exceeding the maximum delay. — tests: RetryPolicyTests
@@ -77,3 +77,4 @@ SQL Server persistence is verified by integration tests against a real SQL Serve
 - 2026-12-04: Initial draft with dispatcher and retry policy requirements (QUE-001 to QUE-013).
 - 2026-12-04: Added SQL Server persistence requirements (QUE-020 to QUE-025).
 - 2026-12-04: Added read by id (QUE-026) for the status endpoint.
+- 2026-12-04: QUE-008 now covers provider timeouts (they were rethrown as cancellations before).

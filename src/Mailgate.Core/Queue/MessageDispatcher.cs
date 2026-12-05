@@ -97,7 +97,8 @@ public sealed class MessageDispatcher : IMessageDispatcher
         {
             return await provider.SendAsync(message.Email, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // A timeout is also an OperationCanceledException; only a cancellation the caller asked for (shutdown) propagates.
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // Type and message only: the exception must never carry the email body or recipient.
             return SendResult.TransientFailure($"{ex.GetType().Name}: {ex.Message}");

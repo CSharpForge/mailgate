@@ -71,4 +71,49 @@ public class ApiStartupTests
         Assert.Equal(MessageStatus.Queued, Assert.Single(factory.Queue.Messages).Status);
         Assert.Empty(factory.Provider.Received);
     }
+
+    private static MailgateFactory BrevoFactory(bool withKey, bool withSender)
+    {
+        var factory = new MailgateFactory { ConfigureProviders = false, RegisterProvider = false };
+        factory.ExtraSettings["Mailgate:Rotation:Providers:0:Name"] = "brevo";
+        factory.ExtraSettings["Mailgate:Rotation:Providers:0:Limit"] = "300";
+        factory.ExtraSettings["Mailgate:Rotation:Providers:0:Window"] = "Daily";
+        if (withKey)
+        {
+            factory.ExtraSettings["Mailgate:Brevo:ApiKey"] = "not-a-real-brevo-key-for-tests";
+        }
+
+        if (withSender)
+        {
+            factory.ExtraSettings["Mailgate:Sender:Address"] = "no-reply@mail.example.test";
+        }
+
+        return factory;
+    }
+
+    [Fact]
+    public void Brevo_in_the_rotation_without_an_api_key_refuses_to_start_and_names_the_setting()
+    {
+        var error = StartFails(BrevoFactory(withKey: false, withSender: true));
+
+        Assert.Contains("Mailgate:Brevo:ApiKey", AllMessages(error));
+    }
+
+    [Fact]
+    public void Brevo_in_the_rotation_without_a_sender_address_refuses_to_start_and_names_the_setting()
+    {
+        var error = StartFails(BrevoFactory(withKey: true, withSender: false));
+
+        Assert.Contains("Mailgate:Sender:Address", AllMessages(error));
+    }
+
+    [Fact]
+    public void Brevo_in_the_rotation_with_both_settings_starts()
+    {
+        using var factory = BrevoFactory(withKey: true, withSender: true);
+
+        using var client = factory.CreateClient();
+
+        Assert.NotNull(client);
+    }
 }

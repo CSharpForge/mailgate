@@ -3,6 +3,7 @@ using Mailgate.Core.Rotation;
 using Mailgate.Core.Sites;
 using Mailgate.Core.Submission;
 using Mailgate.Infrastructure.Data;
+using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Queue;
 using Mailgate.Infrastructure.Rotation;
 using Microsoft.EntityFrameworkCore;
@@ -54,12 +55,36 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<IMessageReader>(),
             sp.GetRequiredService<TimeProvider>()));
 
+        AddProviderAdapters(services, configuration);
+
         // Order matters: checks first, then migrations, then the worker.
         services.AddHostedService<StartupChecks>();
         services.AddHostedService<MigrationService>();
         services.AddHostedService<DispatchHostedService>();
 
         return services;
+    }
+
+    /// <summary>Registers the adapter for each real provider named in the rotation list.</summary>
+    private static void AddProviderAdapters(IServiceCollection services, IConfiguration configuration)
+    {
+        var rotation = configuration.GetSection("Mailgate:Rotation:Providers").Get<List<ProviderOptions>>() ?? [];
+
+        if (rotation.Any(p => string.Equals(p.Name, BrevoProvider.ProviderName, StringComparison.OrdinalIgnoreCase)))
+        {
+            services.AddSingleton(sp =>
+            {
+                var options = Options(sp);
+                return new BrevoOptions { ApiKey = options.Brevo.ApiKey, SenderAddress = options.Sender.Address };
+            });
+            services.AddHttpClient<BrevoProvider>(client =>
+                {
+                    client.BaseAddress = new Uri("https://api.brevo.com/v3/");
+                    client.Timeout = TimeSpan.FromSeconds(30);
+                })
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+            services.AddSingleton<IEmailProvider>(sp => sp.GetRequiredService<BrevoProvider>());
+        }
     }
 
     private static MailgateOptions Options(IServiceProvider sp) => sp.GetRequiredService<IOptions<MailgateOptions>>().Value;

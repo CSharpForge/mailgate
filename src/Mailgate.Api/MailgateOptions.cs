@@ -7,6 +7,11 @@ public sealed class MailgateOptions
 {
     public bool ApplyMigrations { get; set; } = true;
 
+    /// <summary>The shared From address used by every provider.</summary>
+    public SenderOptions Sender { get; set; } = new();
+
+    public BrevoSettings Brevo { get; set; } = new();
+
     public RotationOptions Rotation { get; set; } = new();
 
     public RetryOptions Retry { get; set; } = new();
@@ -62,4 +67,15 @@ public sealed class SiteOptions
     public string ApiKeySha256 { get; set; } = string.Empty;
 
     public int RatePerMinute { get; set; } = 60;
+}
+
+public sealed class SenderOptions
+{
+    public string Address { get; set; } = string.Empty;
+}
+
+public sealed class BrevoSettings
+{
+    /// <summary>Secret. Set it with the environment variable Mailgate__Brevo__ApiKey or user-secrets, never in a file in the repository.</summary>
+    public string ApiKey { get; set; } = string.Empty;
 }

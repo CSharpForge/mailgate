@@ -198,6 +198,22 @@ public class MessageDispatcherTests
     }
 
     [Fact]
+    public async Task A_provider_timeout_is_a_temporary_failure_but_a_shutdown_is_not_swallowed()
+    {
+        var message = Enqueue();
+        var timedOut = new ScriptedProvider("brevo") { ThrowInstead = new TaskCanceledException("timed out") };
+        var dispatcher = Create([Daily("brevo", 5)], timedOut);
+
+        Assert.Equal(DispatchResult.Retrying, await dispatcher.ProcessNextAsync());
+        Assert.Equal(1, message.Attempts);
+
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        _time.Set(message.NextAttemptAt);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dispatcher.ProcessNextAsync(cts.Token));
+    }
+
+    [Fact]
     public async Task Only_successful_sends_count_against_the_quota()
     {
         Enqueue();

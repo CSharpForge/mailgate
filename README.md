@@ -2,7 +2,7 @@
 
 A small, self-hosted email gateway. Your sites send mail through one HTTP API; mailgate handles queueing, retries, templates, delivery events and suppression, and hands each message to an email provider.
 
-> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence and the send API are implemented. **No provider adapter exists yet**, so the service refuses to start until one is added (Brevo is next). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
+> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence and the send API are implemented. The Brevo adapter is implemented; Mailjet, Mailtrap and Resend adapters are not yet, and the service refuses to start unless every provider in the rotation list has an adapter. See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
 
 ## Why
 
@@ -30,8 +30,11 @@ Settings live under `Mailgate` in `appsettings.json` and can be overridden with 
 [docs/specs/sites.md](docs/specs/sites.md).
 
 - `ConnectionStrings:Default`: SQL Server. The schema is created at startup.
-- `Mailgate:Rotation:Providers`: providers in priority order, each with `Name`, `Limit` and `Window` (`Daily` or `Monthly`).
-  Take the quotas from each provider's own pricing page.
+- `Mailgate:Sender:Address`: the From address on your shared sending domain (authenticated at the provider).
+- `Mailgate:Brevo:ApiKey`: your Brevo API key. Secret: use the environment variable `Mailgate__Brevo__ApiKey` or
+  `dotnet user-secrets`, never a file in the repo. See [docs/specs/brevo.md](docs/specs/brevo.md).
+- `Mailgate:Rotation:Providers`: providers in priority order, each with `Name` (`brevo`), `Limit` and `Window` (`Daily` or
+  `Monthly`). Take the quotas from each provider's own pricing page.
 - `Mailgate:Sites`: one entry per site with `Id`, `DisplayName`, optional `ReplyTo`, `RatePerMinute` and `ApiKeySha256`.
 
 Create a site key and its hash (give the site the key, put only the hash in configuration):
