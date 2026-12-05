@@ -2,7 +2,7 @@
 
 Status: Draft
 ID prefix: ADM
-Owner area: not decided yet (depends on the UI technology, see Open questions); sites, message-log and suppression reads and writes go through Mailgate.Core interfaces
+Owner area: server-rendered pages (ASP.NET Core Razor Pages, see Decisions) in the mailgate process; sites, message-log and suppression reads and writes go through Mailgate.Core interfaces, so Core gains no framework dependency
 
 ## Purpose
 
@@ -11,8 +11,8 @@ message, and deleting rows to un-suppress an address. The admin interface is a s
 to manage sites and their keys, see the message log, see how much of each provider's free quota is used, and manage the
 suppression list. It is never used by sites and never reachable from the public internet.
 
-> **This spec is a draft.** The requirements below are proposals to review. Five decisions are open (see Open questions) and
-> the first one, the UI technology, is the owner's to make. Nothing here is built.
+> **This spec is a draft.** The requirements below are proposals to review. The UI technology is decided (see Decisions); four
+> other decisions are still open (see Open questions). Nothing here is built.
 
 ## Requirements
 
@@ -28,8 +28,8 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-005** Signing in MUST need a second factor in addition to the password. — tests: manual
 - **ADM-006** A wrong user name, a wrong password and a wrong second factor MUST all give the same answer. Failed sign-ins MUST be limited by caller address and by account (temporary lockout) and MUST be logged with the caller's address and without the password or code. — tests: manual
 - **ADM-007** The session cookie MUST be HttpOnly, Secure and SameSite=Strict, MUST expire after a set idle time, and MUST be invalidated on sign-out. — tests: manual
-- **ADM-008** Every state-changing admin action MUST be protected against cross-site request forgery. — tests: manual
-- **ADM-009** Admin responses MUST keep the headers of ACS-009 (no-store, nosniff, no framing, no referrer), with a Content-Security-Policy as strict as the chosen UI technology allows. — tests: manual
+- **ADM-008** Every state-changing admin action MUST be protected against cross-site request forgery, and a form post without a valid token MUST be refused. — tests: manual
+- **ADM-009** Admin responses MUST keep the headers of ACS-009 (no-store, nosniff, no framing, no referrer). Their Content-Security-Policy MUST allow no script at all, and only same-origin styles, images and form submissions. — tests: manual
 
 ### Sites and keys
 
@@ -57,6 +57,7 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-041** The audit log MUST be viewable in the admin interface and MUST NOT be editable or deletable from it. — tests: manual
 - **ADM-042** All admin input MUST be validated on the server and all output MUST be encoded for where it is shown. — tests: manual
 - **ADM-043** Enabling the admin interface MUST NOT change the behaviour of `/v1/*`, `/webhooks/*` or `/healthz`. — tests: manual
+- **ADM-044** Every admin page and action MUST work with JavaScript disabled, and no admin page MUST load any script, font or other resource from another host. — tests: manual
 
 ## Behaviour and edge cases
 
@@ -88,13 +89,18 @@ Written test-first once the open questions are decided: unit tests for the Core 
 Server for the stores, and tests through the real HTTP pipeline for sign-in, network refusal, CSRF, headers and the "off by default" rule. Browser-level checks for the pages
 are done by hand in Chrome against a local instance. Until then every requirement cites `manual` (see Requirements).
 
+## Decisions
+
+- **2026-12-05, UI technology: server-rendered pages (ASP.NET Core Razor Pages), chosen by the owner.** Checked against Microsoft's official documentation:
+  Razor Pages is Microsoft's page-based model for server-rendered UI and is part of ASP.NET Core itself, so it needs no extra package and no new licence (.NET is
+  open source under the MIT licence). ASP.NET Core follows the .NET release it ships with, and .NET 10 is a Long Term Support release supported until November 2028.
+  Razor Pages validates antiforgery tokens by default. Consequences: one deployable and no second service; pages need no JavaScript (ADM-044), which allows a
+  script-free Content-Security-Policy (ADM-009). The requirements were written to hold for any server-rendered approach, so they are unchanged except ADM-008, ADM-009 and the new ADM-044.
+
 ## Open questions
 
 These need the owner's decision before the requirements can be accepted and tests written.
 
-1. **UI technology.** Not chosen. Options: server-rendered pages inside the existing ASP.NET Core app (Razor Pages), Blazor, or a separate front-end application. The recommendation is
-   server-rendered pages in the same app: one deployable, no second service, the smallest attack surface for a single user. Whichever is chosen, its licence, maintenance status and
-   .NET 10 support must be checked from official sources first.
 2. **Where sites live.** Sites are read from `config/mailgate.json` at startup (sites.md). Editing them in the interface (ADM-012, ADM-013) means either moving them into the database
    (the interface edits them; the file only seeds the first start) or keeping the file as the source and making the interface read-only for sites. The recommendation is the database,
    which changes `sites.md` (SIT) and the OPS configuration, and is done in the same commits as the code.
@@ -116,3 +122,4 @@ These need the owner's decision before the requirements can be accepted and test
 ## Change log
 
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
+- 2026-12-05: UI technology decided: server-rendered Razor Pages. Tightened ADM-008 and ADM-009, added ADM-044 (no JavaScript, no external resources), added the Decisions section.
