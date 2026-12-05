@@ -38,7 +38,7 @@ or the code is out of date.
 | [mailjet.md](mailjet.md) | MLJ | Mailjet provider adapter and its error mapping |
 | [mailtrap.md](mailtrap.md) | MTR | Mailtrap provider adapter and its error mapping |
 | [resend.md](resend.md) | RSD | Resend provider adapter and its error mapping |
-| [admin.md](admin.md) | ADM | **Draft.** Private admin interface: sites and keys, message log, provider usage, suppression list (server-rendered Razor Pages; two decisions still open) |
+| [admin.md](admin.md) | ADM | **Draft.** Private admin interface: sites and keys, message log, provider usage, suppression list (server-rendered Razor Pages; all decisions made, awaiting review) |
 
 ## Planned specs (written before their code)
 

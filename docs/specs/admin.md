@@ -11,8 +11,8 @@ message, and deleting rows to un-suppress an address. The admin interface is a s
 to manage sites and their keys, see the message log, see how much of each provider's free quota is used, and manage the
 suppression list. It is never used by sites and never reachable from the public internet.
 
-> **This spec is a draft.** The requirements below are proposals to review. The UI technology, the owner sign-in and the owner account setup
-> where sites live are decided (see Decisions); two other decisions are still open (see Open questions). Nothing here is built.
+> **This spec is a draft.** The requirements below are proposals to review. All the decisions it needed are made (see Decisions): UI technology, owner sign-in,
+> owner account setup, where sites live, recipients in the log, manual suppression entries and retention. Nothing here is built.
 
 ## Requirements
 
@@ -58,17 +58,31 @@ written and the line is changed to name that test class (the spec consistency te
 
 - **ADM-020** The message log MUST list messages newest first, in pages, each with id, site, status, attempts, provider, created time, sent time, delivery state, delivery detail and last error. — tests: manual
 - **ADM-021** The log MUST be filterable by site, status, delivery state and date range. — tests: manual
-- **ADM-022** The log MUST NOT show any message body or subject. Whether it shows the recipient is an open question (default: it does not). — tests: manual
+- **ADM-022** The log MUST NOT show any message body or subject. It MUST show a recipient only masked: the first character of the part before the `@`, then `***`, then the domain in full (`a***@example.com`). — tests: manual
+- **ADM-024** The log MUST be searchable by recipient only with a full address, matched exactly after trimming and ignoring case (as SUP-001). It MUST NOT offer partial, prefix or wildcard recipient search, which would let someone list addresses by guessing. — tests: manual
 - **ADM-023** A providers page MUST show, per provider in priority order, the messages sent in the current quota window, its limit, its window end, and whether it is marked exhausted and until when. It MUST be read-only. — tests: manual
 
 ### Suppression list
 
 - **ADM-030** The suppression page MUST list entries with address, reason, source and time, newest first, in pages, and MUST allow searching by address. — tests: manual
 - **ADM-031** Removing an entry MUST need an explicit confirmation naming the address, MUST take effect for the next send, and MUST be recorded in the audit log. — tests: manual
+- **ADM-032** Adding an entry by hand MUST validate the address by the rules API-004 applies to `to`, MUST record the reason Manual and the source admin, MUST keep an existing entry unchanged (SUP-003), and MUST be recorded in the audit log. — tests: manual
+
+### Retention
+
+Stored messages hold the recipient, subject and full bodies (which can include password-reset and confirmation links), and nothing removes them today. These requirements are queue behaviour that
+the admin work introduces; they are specified here and move into queue.md when built.
+
+- **ADM-060** A background job MUST clean up stored messages once at start and then at least once a day. — tests: manual
+- **ADM-061** For a message that has reached a final state (Sent, Failed or Suppressed), the job MUST blank its subject, HTML body and text body once `ContentDays` (default 7) have passed since it reached that state. The recipient, status, provider and delivery information MUST be kept. — tests: manual
+- **ADM-062** The job MUST delete the whole message once `RowDays` (default 90) have passed since it reached its final state. — tests: manual
+- **ADM-063** The job MUST NOT change or delete a message that is Queued or Sending, whatever its age. — tests: manual
+- **ADM-064** `Mailgate:Retention:ContentDays` and `Mailgate:Retention:RowDays` MUST each be at least 1, and `RowDays` MUST NOT be less than `ContentDays`; otherwise startup MUST fail with a message naming the setting. — tests: manual
+- **ADM-065** The job MUST log only how many messages it blanked and deleted, never a recipient, subject or body. — tests: manual
 
 ### Audit and safety
 
-- **ADM-040** Every sign-in, failed sign-in, sign-out and state-changing action (site created, edited, key rotated, site disabled, suppression removed) MUST be recorded with time, action, target and caller address. The record MUST NOT contain a key, a hash, a password, a code or message content. — tests: manual
+- **ADM-040** Every sign-in, failed sign-in, sign-out and state-changing action (site created, edited, key rotated, site disabled, suppression added, suppression removed) MUST be recorded with time, action, target and caller address. The record MUST NOT contain a key, a hash, a password, a code or message content. — tests: manual
 - **ADM-041** The audit log MUST be viewable in the admin interface and MUST NOT be editable or deletable from it. — tests: manual
 - **ADM-042** All admin input MUST be validated on the server and all output MUST be encoded for where it is shown. — tests: manual
 - **ADM-043** Enabling the admin interface MUST NOT change the behaviour of `/v1/*`, `/webhooks/*` or `/healthz`. — tests: manual
@@ -103,6 +117,7 @@ What it deliberately never stores, logs or shows: plain keys after creation, pas
 ## Configuration
 
 - `Mailgate:Admin:Enabled`: default false (ADM-001).
+- `Mailgate:Retention:ContentDays` (default 7) and `Mailgate:Retention:RowDays` (default 90): see ADM-061, ADM-062, ADM-064.
 - `Mailgate:Sites` (config file or environment): becomes a one-time seed for an empty database (ADM-016) and is ignored afterwards. Provider order, quotas and credentials stay in configuration.
 - Further settings (session idle time, lockout rules, how the owner account is created) depend on the open questions and are listed here once decided.
 
@@ -142,6 +157,16 @@ are done by hand in Chrome against a local instance. Until then every requiremen
     disabled (ADM-017).
   - Sites are backed up with the database, and a site change is no longer visible in the config file. The audit log (ADM-040) is the record of changes.
   - Anyone who can write to the database can add a site key hash. They could already read and change the queue, so this is no new reach, but it is another reason to keep the database login private.
+- **2026-12-05, recipients in the log: masked, with exact-match search, chosen by the owner** (the recommended option, after I changed my own earlier recommendation of "not at all": with no
+  recipient and no search, the log could not answer "did the reset email to X go out?"). The page never displays a full address, yet typing a full address finds that person's messages
+  (ADM-022, ADM-024). Partial search is excluded on purpose because it would let someone enumerate addresses.
+- **2026-12-05, suppression entries can be added by hand: yes, chosen by the owner** (ADM-032), with reason Manual.
+- **2026-12-05, retention: erase content after 7 days, delete the message after 90, chosen by the owner** (the recommended option; ADM-060 to ADM-065). Checked against the code: the Messages table
+  stores the recipient, subject, HTML body and text body of every message and nothing deletes them, so reset and confirmation links sent by Identity sites would be kept for good. Consequences:
+  - A message needs a recorded time at which it reached its final state (a new column and migration; existing finished messages are given their best known time).
+  - A provider report that arrives after the row is gone still works: webhooks.md HOK-005 already suppresses the recipient even when no message matches.
+  - An idempotency key stops matching once its message is deleted, which is harmless after 90 days.
+  - Both periods are settings, so the owner can shorten or lengthen them.
 - **2026-12-05, a setup code guards the first-run page: yes, chosen by the owner** (the recommended safeguard). Mailgate writes a one-time code to its log at startup and the setup page
   needs it (ADM-056, ADM-057), so only someone who can read the host's logs (`docker compose logs mailgate`) can become the owner, even if the page is reached by the wrong person.
   This is a deliberate, narrow exception to the rule of never logging secrets (CLAUDE.md rule 6): the code is random, lives in memory only, is logged once per start, is worthless
@@ -149,12 +174,7 @@ are done by hand in Chrome against a local instance. Until then every requiremen
 
 ## Open questions
 
-These need the owner's decision before the requirements can be accepted and tests written.
-
-4. **Recipients in the log.** The status API deliberately never returns recipients (API-006, API-009). The log could show them masked (`a***@example.com`), in full, or not at all.
-   The draft says not at all; showing them means storing or reading content that the rest of mailgate avoids exposing.
-5. **Adding and retaining.** Whether the owner may add a suppression entry by hand (a reason of "manual") and whether old messages should be purged after some time (nothing purges them today,
-   so the log and the database grow without limit).
+None. Every decision this spec needed is made (see Decisions). The next step is to review and accept the requirements, then write each one's failing test and replace its `manual` placeholder.
 
 ## Known limitations
 
@@ -162,11 +182,13 @@ These need the owner's decision before the requirements can be accepted and test
 - One owner only: no roles, no extra users, no per-site logins.
 - It does not edit provider order, quotas or credentials; those stay in configuration (restart needed).
 - It cannot resend, cancel or edit a queued message.
-- It does not show message content.
+- It does not show message content, and never shows a full recipient address (it can only find one you type in full).
+- Cleaned-up messages cannot be recovered: after 7 days the content is gone, after 90 days the message is gone.
 
 ## Change log
 
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
+- 2026-12-05: Last open questions settled: recipients masked with exact-match search (revised ADM-022, added ADM-024), manual suppression entries (ADM-032), retention of 7 days for content and 90 days for messages (ADM-060 to ADM-065, new Retention settings). No open questions remain.
 - 2026-12-05: Where sites live decided: the database, with the config file as a one-time seed. Added ADM-015 to ADM-018, tightened ADM-012, updated Configuration; open question 2 closed.
 - 2026-12-05: Setup code decided: the first-run page needs a one-time code written to the log (ADM-056, ADM-057); open question 6 closed.
 - 2026-12-05: Owner sign-in decided: ASP.NET Core Identity with TOTP; owner account created on a first-run setup page (with the risk and safeguards recorded). Revised ADM-004 and ADM-005; added ADM-050 to ADM-055; added open question 6 (setup code).
