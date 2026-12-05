@@ -1,0 +1,230 @@
+using Mailgate.Core.Queue;
+using Mailgate.Core.Rotation;
+using Mailgate.Core.Tests.Rotation;
+
+namespace Mailgate.Core.Tests.Queue;
+
+public class MessageDispatcherTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+    private static readonly RetryPolicy Retry = new(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(30), maxAttempts: 3);
+
+    private readonly FakeTime _time = new(Start);
+    private readonly InMemoryWorkQueue _queue = new();
+    private readonly InMemoryUsageStore _usage = new();
+
+    private MessageDispatcher Create(IReadOnlyList<ProviderDefinition> rotation, params IEmailProvider[] adapters) =>
+        new(_queue, new ProviderSelector(rotation, _usage, _time), adapters, Retry, _time);
+
+    private static ProviderDefinition Daily(string name, int limit) =>
+        new(name, new QuotaPolicy(limit, QuotaWindow.Daily));
+
+    private QueuedMessage Enqueue(DateTimeOffset? due = null)
+    {
+        var message = QueuedMessage.Create(
+            "site-a",
+            new OutgoingEmail("user@example.test", "Site A", null, "Hello", "<p>Hi</p>", "Hi"),
+            _time.GetUtcNow(),
+            due);
+        _queue.Messages.Add(message);
+        return message;
+    }
+
+    [Fact]
+    public async Task Does_nothing_when_no_message_is_due()
+    {
+        Enqueue(due: Start.AddHours(1));
+        var brevo = new ScriptedProvider("brevo");
+        var dispatcher = Create([Daily("brevo", 5)], brevo);
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Idle, result);
+        Assert.Empty(brevo.Received);
+    }
+
+    [Fact]
+    public async Task Sends_a_due_message_through_the_chosen_provider_and_records_the_usage()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider("brevo");
+        var dispatcher = Create([Daily("brevo", 1), Daily("mailjet", 1)], brevo, new ScriptedProvider("mailjet"));
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Sent, result);
+        Assert.Equal(MessageStatus.Sent, message.Status);
+        Assert.Equal("brevo", message.Provider);
+        Assert.Equal(Start, message.SentAt);
+        Assert.Equal("Hello", Assert.Single(brevo.Received).Subject);
+
+        // brevo's single free message is now used up, so the next message goes to mailjet
+        var second = Enqueue();
+        await dispatcher.ProcessNextAsync();
+        Assert.Equal("mailjet", second.Provider);
+    }
+
+    [Fact]
+    public async Task Tries_the_next_provider_when_one_reports_a_quota_error_without_using_an_attempt()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider("brevo", SendResult.QuotaExceeded());
+        var mailjet = new ScriptedProvider("mailjet");
+        var dispatcher = Create([Daily("brevo", 300), Daily("mailjet", 200)], brevo, mailjet);
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Sent, result);
+        Assert.Equal("mailjet", message.Provider);
+        Assert.Equal(0, message.Attempts);
+
+        // brevo stays skipped for the next message
+        var second = Enqueue();
+        await dispatcher.ProcessNextAsync();
+        Assert.Equal("mailjet", second.Provider);
+        Assert.Single(brevo.Received);
+    }
+
+    [Fact]
+    public async Task Keeps_the_message_queued_until_the_next_reset_when_every_provider_is_used_up()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider("brevo", SendResult.QuotaExceeded());
+        var dispatcher = Create([Daily("brevo", 300)], brevo);
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.WaitingForQuota, result);
+        Assert.Equal(MessageStatus.Queued, message.Status);
+        Assert.Equal(0, message.Attempts);
+        Assert.Equal(new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), message.NextAttemptAt);
+    }
+
+    [Fact]
+    public async Task Sends_the_waiting_message_after_the_quota_resets()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider("brevo", SendResult.QuotaExceeded());
+        var dispatcher = Create([Daily("brevo", 300)], brevo);
+        await dispatcher.ProcessNextAsync();
+
+        _time.Set(new DateTimeOffset(2026, 12, 5, 0, 0, 1, TimeSpan.Zero));
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Sent, result);
+        Assert.Equal(MessageStatus.Sent, message.Status);
+    }
+
+    [Fact]
+    public async Task A_temporary_failure_adds_an_attempt_and_reschedules_with_the_retry_delay()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider("brevo", SendResult.TransientFailure("timeout"));
+        var dispatcher = Create([Daily("brevo", 5)], brevo);
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Retrying, result);
+        Assert.Equal(MessageStatus.Queued, message.Status);
+        Assert.Equal(1, message.Attempts);
+        Assert.Equal(Start.AddMinutes(1), message.NextAttemptAt);
+        Assert.Equal("timeout", message.LastError);
+    }
+
+    [Fact]
+    public async Task The_delay_grows_with_each_failed_attempt()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider("brevo", SendResult.TransientFailure("t1"), SendResult.TransientFailure("t2"));
+        var dispatcher = Create([Daily("brevo", 5)], brevo);
+
+        await dispatcher.ProcessNextAsync();
+        _time.Set(message.NextAttemptAt);
+        await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(2, message.Attempts);
+        Assert.Equal(_time.GetUtcNow().AddMinutes(2), message.NextAttemptAt);
+    }
+
+    [Fact]
+    public async Task Fails_the_message_when_a_temporary_failure_uses_the_last_attempt()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider(
+            "brevo",
+            SendResult.TransientFailure("t1"),
+            SendResult.TransientFailure("t2"),
+            SendResult.TransientFailure("t3"));
+        var dispatcher = Create([Daily("brevo", 5)], brevo);
+
+        await dispatcher.ProcessNextAsync();
+        _time.Set(message.NextAttemptAt);
+        await dispatcher.ProcessNextAsync();
+        _time.Set(message.NextAttemptAt);
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Failed, result);
+        Assert.Equal(MessageStatus.Failed, message.Status);
+        Assert.Equal(3, message.Attempts);
+        Assert.Equal("t3", message.LastError);
+    }
+
+    [Fact]
+    public async Task A_permanent_failure_fails_the_message_immediately()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider("brevo", SendResult.PermanentFailure("invalid recipient"));
+        var dispatcher = Create([Daily("brevo", 5)], brevo);
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Failed, result);
+        Assert.Equal(MessageStatus.Failed, message.Status);
+        Assert.Equal("invalid recipient", message.LastError);
+    }
+
+    [Fact]
+    public async Task An_exception_from_a_provider_is_a_temporary_failure()
+    {
+        var message = Enqueue();
+        var brevo = new ScriptedProvider("brevo") { ThrowInstead = new HttpRequestException("connection reset") };
+        var dispatcher = Create([Daily("brevo", 5)], brevo);
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Retrying, result);
+        Assert.Equal(1, message.Attempts);
+        Assert.Contains("HttpRequestException", message.LastError);
+    }
+
+    [Fact]
+    public async Task Only_successful_sends_count_against_the_quota()
+    {
+        Enqueue();
+        Enqueue();
+        var brevo = new ScriptedProvider(
+            "brevo",
+            SendResult.TransientFailure("t1"),
+            SendResult.PermanentFailure("bad"));
+        var dispatcher = Create([Daily("brevo", 1)], brevo);
+
+        await dispatcher.ProcessNextAsync(); // transient
+        await dispatcher.ProcessNextAsync(); // permanent (the other message)
+
+        // brevo's single free message is still unused, so a new message can be sent
+        var third = Enqueue();
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.Sent, result);
+        Assert.Equal(MessageStatus.Sent, third.Status);
+    }
+
+    [Fact]
+    public async Task Fails_loudly_when_rotation_selects_a_provider_with_no_adapter()
+    {
+        Enqueue();
+        var dispatcher = Create([Daily("brevo", 5)]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.ProcessNextAsync());
+    }
+}

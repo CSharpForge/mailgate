@@ -4,7 +4,7 @@ namespace Mailgate.Core.Rotation;
 /// Chooses which provider sends the next message: the first one, in priority order, that still has free quota.
 /// A provider that reports a quota error is skipped until its window resets.
 /// </summary>
-public sealed class ProviderSelector
+public sealed class ProviderSelector : IProviderSelector
 {
     private readonly IReadOnlyList<ProviderDefinition> _providers;
     private readonly IUsageStore _store;

@@ -22,6 +22,7 @@ or the code is out of date.
 | Spec | Prefix | Covers |
 |---|---|---|
 | [provider-rotation.md](provider-rotation.md) | ROT | Choosing which provider sends, free-quota windows, failover |
+| [queue.md](queue.md) | QUE | Message queue, dispatcher, retries, waiting for quota |
 
 ## Planned specs (written before their code)
 
@@ -29,7 +30,6 @@ or the code is out of date.
 |---|---|
 | API | `POST /v1/emails`, validation, per-site API keys |
 | SIT | Per-site settings: display name, Reply-To, rate limit, allowed templates |
-| QUE | Persisted queue, background worker, retry with backoff |
 | TPL | Templates and variables |
 | BRV, MLJ, MTR, RSD | Provider adapters: Brevo, Mailjet, Mailtrap, Resend |
 | HOK | Provider webhooks and delivery status |
