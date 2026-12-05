@@ -112,7 +112,7 @@ From a machine **outside** your network (a phone on mobile data is enough):
 ## Turn on the admin interface
 
 The admin interface is off until you turn it on, and it is only for you: it answers only callers on your private networks (like `/v1/*`), so keep it on the private proxy host, never on the public `hooks.` host.
-Right now it has sign-in, the audit log and a home page; sites, the message log and the suppression list are still to come (docs/specs/admin.md).
+Right now it has sign-in, the audit log and the **Sites** pages (create a site, change its settings, make a new key, disable it); the message log and the suppression list are still to come (docs/specs/admin.md).
 
 1. Set `ADMIN_ENABLED=true` in `.env` and run `docker compose up -d`.
 2. Read the one-time setup code from the log. It is random, changes every time mailgate starts, and stops working once setup is done:
@@ -143,7 +143,9 @@ docker compose logs mailgate | grep "setup code"
 
 ## Change a site
 
-Sites live in the `Sites` table of the Mailgate database, and are loaded when mailgate starts. Until the admin interface is built (docs/specs/admin.md), change them with SQL and then restart:
+The normal way is the admin interface: **Sites** lists them, "New site" makes one and shows its key once, and a site's page changes its settings, makes a new key (the old one stops at once) or disables it. Changes apply to the next request, with no restart.
+
+The SQL below is a fallback (for example when you cannot sign in). Sites live in the `Sites` table of the Mailgate database and are loaded when mailgate starts, so after a change made with SQL, restart:
 
 ```sql
 -- Add a site. The hash is the 64 characters printed by: printf %s "$key" | sha256sum   (lower case)

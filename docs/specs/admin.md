@@ -12,7 +12,7 @@ to manage sites and their keys, see the message log, see how much of each provid
 suppression list. It is never used by sites and never reachable from the public internet.
 
 > **This spec is a draft.** The requirements below are proposals to review. All the decisions it needed are made (see Decisions): UI technology, owner sign-in,
-> owner account setup, where sites live, recipients in the log, manual suppression entries and retention. Built so far: the stored sites (ADM-015 to ADM-018, ADM-070) and the owner account, sign-in, setup and audit log (ADM-001 to ADM-009, ADM-041, ADM-043, ADM-044, ADM-050 to ADM-057, ADM-071, ADM-072); the sites pages, message log, provider usage, suppression pages and retention are not.
+> owner account setup, where sites live, recipients in the log, manual suppression entries and retention. Built so far: the stored sites and the sites pages (ADM-010 to ADM-019, ADM-040, ADM-070), and the owner account, sign-in, setup and audit log (ADM-001 to ADM-009, ADM-041, ADM-043, ADM-044, ADM-050 to ADM-057, ADM-071, ADM-072); the message log, provider usage, suppression pages and retention are not.
 
 ## Requirements
 
@@ -45,17 +45,17 @@ written and the line is changed to name that test class (the spec consistency te
 
 ### Sites and keys
 
-- **ADM-010** The sites page MUST list each site's id, display name, default Reply-To, rate limit, bound networks, enabled state and when its key was last created. It MUST NOT show a key or a key hash. — tests: manual
-- **ADM-011** Creating a site MUST validate its fields by the rules of SIT-004 and ACS-013, generate a random 256-bit key, show that key exactly once, and store only its SHA-256 hash. — tests: manual
-- **ADM-012** Editing a site's display name, Reply-To, rate limit or networks MUST take effect for the next request, without restarting mailgate. — tests: manual
-- **ADM-013** Rotating a site's key MUST show the new key exactly once and MUST stop the old key from working at once. — tests: manual
-- **ADM-014** The sites page MUST let the owner disable a site and enable it again, and disabling MUST keep the site's message history. — tests: manual
+- **ADM-010** The sites page MUST list each site's id, name, default Reply-To, rate limit, bound networks, enabled state and when its key was last made. It MUST NOT show a key or a key hash. — tests: AdminSitesTests
+- **ADM-011** Creating a site MUST validate its fields (id: 1 to 100 letters, digits, dots, dashes or underscores and not already used in any letter case, also not by a disabled site; name 1 to 200 characters without control characters; Reply-To empty or one plain address; rate a whole number from 1 to 100000; at most 50 valid networks) by the rules of SIT-004, SIT-007 and ACS-013, generate a random 256-bit key, show that key exactly once, and store only its SHA-256 hash. The new key MUST work for the next request. — tests: SiteKeysTests, SiteFormValidatorTests, SiteAdminTests, SqlSiteStoreTests, AdminSitesTests
+- **ADM-012** Editing a site's name, Reply-To, rate limit or networks MUST take effect for the next request, without restarting mailgate (including a new rate limit for a site that was already sending). — tests: SiteAdminTests, AdminSitesTests
+- **ADM-013** Rotating a site's key MUST need the owner to tick a confirmation, then show the new key exactly once and stop the old key from working at once. — tests: SiteAdminTests, AdminSitesTests
+- **ADM-014** The site page MUST let the owner disable a site and enable it again, and disabling MUST keep the site's message history. — tests: SiteAdminTests, AdminSitesTests
 - **ADM-070** A disabled site's key MUST behave like an unknown key (HTTP 401) while other sites keep working, and its id and key hash MUST stay taken. — tests: StoredSitesTests, SiteDirectoryTests, ApiKeyAuthenticatorTests
 - **ADM-015** Sites MUST be stored in the database, and the database MUST be the only source of sites once the admin interface exists. — tests: StoredSitesTests, SqlSiteStoreTests
 - **ADM-016** On start, when the database holds no sites and `Mailgate:Sites` (the config file) lists some, mailgate MUST import them once, keeping their key hashes so that no site needs a new key. After that the file's `Mailgate:Sites` MUST be ignored and a warning naming the setting MUST be logged at each start while it is still present. — tests: StoredSitesTests, SiteSeederTests, SqlSiteStoreTests
-- **ADM-017** A site's id MUST NOT change after creation and MUST NOT be reused, even by a disabled site, because messages refer to it. A site MUST NOT be deleted, only disabled. — tests: SqlSiteStoreTests
+- **ADM-017** A site's id MUST NOT change after creation and MUST NOT be reused, even by a disabled site, because messages refer to it. A site MUST NOT be deleted, only disabled. — tests: SqlSiteStoreTests, SiteAdminTests, SiteFormValidatorTests
 - **ADM-018** The rules of SIT-004 (unique ids, unique 64-hex key hashes, rate limit of at least 1), SIT-007 (field lengths) and ACS-013 (valid networks) MUST hold for every stored site: a site that breaks one MUST stop the load or the first-start import, naming the site, and nothing from an import MUST be stored. — tests: ApiKeyAuthenticatorTests, SiteRecordTests, SiteDirectoryTests, SiteSeederTests, StoredSitesTests
-- **ADM-019** An edit made in the interface that breaks one of those rules MUST be refused with a message naming the field, and MUST change nothing. — tests: manual
+- **ADM-019** An edit made in the interface that breaks one of those rules MUST be refused with a message naming the field, and MUST change nothing (no change, no audit entry). — tests: SiteFormValidatorTests, SiteAdminTests, AdminSitesTests
 
 ### Message log and provider usage
 
@@ -85,7 +85,7 @@ the admin work introduces; they are specified here and move into queue.md when b
 
 ### Audit and safety
 
-- **ADM-040** Every state-changing action in the interface (site created, edited, key rotated, site disabled, suppression added, suppression removed) MUST be recorded in the audit log with time, action, target and caller address. The record MUST NOT contain a key, a hash, a password, a code or message content. — tests: manual
+- **ADM-040** Every change to a site (created, edited, key rotated, disabled, enabled) MUST be recorded in the audit log with time, action, target (the site id) and caller address, and nothing when the change was refused or did nothing. The record MUST NOT contain a key, a hash, a password, a code or message content. Suppression changes are audited by ADM-031 and ADM-032. — tests: SiteAdminTests, AdminSitesTests
 - **ADM-071** Every sign-in, failed sign-in, sign-out, failed setup attempt and the creation of the owner account MUST be recorded in the audit log with time, action and caller address (and the owner's name when it succeeded). The record and the log MUST NOT contain the name, password or code typed into a failed attempt, or any key, hash or message content. An entry MUST be cut to its column sizes and have control characters removed. — tests: AdminSignInTests, AdminSetupTests, SqlAuditLogTests, AuditEntryTests
 - **ADM-041** The audit log MUST be viewable in the admin interface and MUST NOT be editable or deletable from it. — tests: AdminSignInTests
 - **ADM-042** All admin input MUST be validated on the server and all output MUST be encoded for where it is shown. — tests: manual
@@ -99,6 +99,7 @@ the admin work introduces; they are specified here and move into queue.md when b
 - **Keys are shown once.** After creating a site or rotating its key the page shows the key a single time with a warning. Mailgate keeps only the hash and cannot show it again.
 - **Sign-in is one step.** The name, the password and the code are sent together, so every kind of failure (unknown name, wrong password, wrong code, locked account, blocked address) gets the same answer. The sign-in page never echoes the name, password or code back.
 - **Setup is two steps.** Step one (setup code, name, password) makes an account that cannot sign in and shows the authenticator key; step two (a code from the app) finishes it and shows the recovery codes. A step-two form carries a sealed, 20-minute token for the half-made account; starting again replaces any half-made account.
+- **Sites pages.** The list, "New site" and one page per site (settings, a new key behind a confirmation, disable and enable). A key is shown in the one response that makes it and on no other page. Each change reloads the key check at once, so it applies to the next request; the per-site rate limiter is keyed by site id and rate, so a new rate also takes effect at once. The last save wins (one owner).
 - **HTTPS only.** A password is typed on these pages, so plain HTTP is refused (ADM-072). In production the TLS proxy (Nginx Proxy Manager) terminates HTTPS and mailgate sees the forwarded scheme from the proxy it trusts (`TRUSTED_PROXIES`); a direct plain-HTTP request from another machine gets a 403 and a log line. The smoke test reached this: ASP.NET Core refuses to issue a form token for a Secure cookie on a plain-HTTP request, which first showed as a 500.
 - **Signing out** changes the account's security stamp, which ends every copy of the session cookie at once, and is checked on every request.
 - **One owner, so no edit conflicts.** There is one person using the interface, so there is no locking and no "someone else changed this" handling: if the same page is open in two tabs, the last save wins.
@@ -189,7 +190,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Known limitations
 
-- It is a draft: only the stored sites and the owner sign-in exist (see the banner). Until the sites pages are built, a site is changed with SQL (deploy/README.md, "Change a site") and mailgate is restarted.
+- It is a draft: only the sites, the owner sign-in and the audit log exist (see the banner). SQL on the `Sites` table (deploy/README.md) remains as a fallback, but it needs a restart because the database is only read at start and after a change made in the interface.
 - The keys behind the session and form tokens are kept in memory only (the container's disk is read-only), so a restart signs the owner out and an unfinished setup step has to be repeated.
 - An authenticator code can be used again within its short validity (about 30 seconds): Identity does not remember used codes. Recovery codes work once.
 - The authenticator key is kept in the database as Identity stores it (not encrypted by mailgate): treat the database login as private.
@@ -203,6 +204,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 ## Change log
 
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
+- 2026-12-05: Built the sites pages (build step 3): list, create, edit, new key, disable and enable, with the Core `SiteAdmin`, `SiteFormValidator` and `SiteKeys`, and the store methods in SQL Server. ADM-010 to ADM-014, ADM-017, ADM-019 and ADM-040 now name real tests; ADM-011 and ADM-013 spelled out (id rule, 50 networks, rate 1 to 100000, confirmation before a new key); ADM-040 narrowed to site changes. Fixed the site rate limiter so a changed rate applies to the next request.
 - 2026-12-05: Added ADM-072 (HTTPS only, refused cleanly otherwise) after the smoke test showed a 500 over plain HTTP in the container; ADM-007 reworded to match.
 - 2026-12-05: Built the owner account, sign-in and setup (build step 2): Identity with TOTP and recovery codes, the first-run page guarded by the setup code, sessions, CSRF, the admin content security policy, the audit log and its page, per-address and per-account failure limits. ADM-001 to ADM-009, ADM-041, ADM-043, ADM-044 and ADM-050 to ADM-057 now name real tests. ADM-040 narrowed to site and suppression actions; sign-in events moved to the new ADM-071. New `Mailgate:Admin` settings.
 - 2026-12-05: Built the stored sites (build step 1): a Sites table, the first-start seed from `Mailgate:Sites`, and a database-backed key check; their requirements now name real tests. Split ADM-014 (the interface action, still manual) from the new ADM-070 (a disabled key behaves like an unknown key), split ADM-018 from the new ADM-019 (refusing a bad edit), and added the field lengths to ADM-018.

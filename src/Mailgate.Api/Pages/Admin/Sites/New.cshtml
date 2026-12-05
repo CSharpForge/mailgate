@@ -1,0 +1,38 @@
+@page
+@model NewSiteModel
+@{
+    ViewData["Title"] = "New site";
+}
+<h1>New site</h1>
+@if (Model.Key is not null)
+{
+    <p>Site <strong>@Model.CreatedId</strong> is ready. Give the site this key now (in its <code>Mailgate__ApiKey</code> setting).
+        <strong>It is shown only once</strong>; mailgate keeps just a hash and cannot show it again.</p>
+    <p><code id="site-key">@Model.Key</code></p>
+    <p><a href="/admin/sites">Back to the sites</a></p>
+}
+else
+{
+    @if (Model.Errors.Count > 0)
+    {
+        <ul class="error" role="alert">
+        @foreach (var error in Model.Errors)
+        {
+            <li class="field-error" data-field="@error.Key">@error.Key: @error.Value</li>
+        }
+        </ul>
+    }
+    <form method="post" action="/admin/sites/new" asp-antiforgery="true">
+        <label for="Id">Id (letters, digits, dots, dashes, underscores; cannot be changed or reused)</label>
+        <input id="Id" name="Id" type="text" value="@Model.Form.Id" required />
+        <label for="DisplayName">Name (the From name of its emails)</label>
+        <input id="DisplayName" name="DisplayName" type="text" value="@Model.Form.DisplayName" required />
+        <label for="ReplyTo">Reply-To address (optional)</label>
+        <input id="ReplyTo" name="ReplyTo" type="text" value="@Model.Form.ReplyTo" />
+        <label for="RatePerMinute">Requests per minute</label>
+        <input id="RatePerMinute" name="RatePerMinute" type="text" inputmode="numeric" value="@Model.Form.RatePerMinute" required />
+        <label for="AllowedNetworks">Networks the key works from (optional; addresses or ranges, one per line)</label>
+        <textarea id="AllowedNetworks" name="AllowedNetworks" rows="3">@Model.Form.AllowedNetworks</textarea>
+        <button type="submit">Create site</button>
+    </form>
+}

@@ -1,4 +1,5 @@
 using Mailgate.Core.Admin;
+using Mailgate.Core.Sites;
 using Mailgate.Infrastructure.Data;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication;
@@ -107,6 +108,7 @@ public static class AdminSetup
         });
 
         services.AddScoped<OwnerService>();
+        services.AddSingleton<SiteAdmin>();
         services.AddHostedService<AdminStartup>();
         return services;
     }

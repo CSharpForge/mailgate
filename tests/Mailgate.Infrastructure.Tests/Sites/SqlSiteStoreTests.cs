@@ -122,6 +122,104 @@ public class SqlSiteStoreTests(SqlServerFixture fixture)
     }
 
     [Fact]
+    public async Task Adding_a_site_stores_it_with_every_field()
+    {
+        var (db, store) = await CreateAsync();
+        var site = Record("site-a", "key-a", replyTo: "reply@example.test", networks: ["10.0.0.0/8", "192.168.0.5"], rate: 7);
+
+        var result = await store.AddAsync(site);
+
+        Assert.Equal(SiteAddResult.Added, result);
+        var stored = Assert.Single(await new SqlSiteStore(db).ListAsync());
+        Assert.Equal(site with { AllowedNetworks = stored.AllowedNetworks }, stored);
+        Assert.Equal(["10.0.0.0/8", "192.168.0.5"], stored.AllowedNetworks);
+    }
+
+    [Theory]
+    [InlineData("site-a")]
+    [InlineData("SITE-A")]
+    public async Task Adding_a_site_with_a_taken_id_in_any_letter_case_stores_nothing(string id)
+    {
+        var (_, store) = await CreateAsync();
+        await store.AddAsync(Record("site-a", "key-a"));
+
+        var result = await store.AddAsync(Record(id, "key-other"));
+
+        Assert.Equal(SiteAddResult.IdTaken, result);
+        Assert.Single(await store.ListAsync());
+    }
+
+    [Fact]
+    public async Task Adding_a_site_with_a_taken_key_hash_stores_nothing()
+    {
+        var (_, store) = await CreateAsync();
+        await store.AddAsync(Record("site-a", "key-a"));
+
+        var result = await store.AddAsync(Record("site-b", "key-a") with { ApiKeySha256 = ApiKeyAuthenticator.Hash("key-a").ToUpperInvariant() });
+
+        Assert.Equal(SiteAddResult.KeyTaken, result);
+        Assert.Single(await store.ListAsync());
+    }
+
+    [Fact]
+    public async Task Updating_changes_only_the_settings_not_the_id_the_key_the_state_or_the_times()
+    {
+        var (db, store) = await CreateAsync();
+        var original = Record("site-a", "key-a", replyTo: "old@example.test", enabled: false);
+        await store.AddAsync(original);
+
+        var found = await store.UpdateAsync("SITE-A", "New name", null, 5, ["10.0.0.0/8"]);
+
+        Assert.True(found);
+        var stored = Assert.Single(await new SqlSiteStore(db).ListAsync());
+        Assert.Equal(("site-a", "New name", null, 5), (stored.Id, stored.DisplayName, stored.ReplyTo, stored.RatePerMinute));
+        Assert.Equal(["10.0.0.0/8"], stored.AllowedNetworks);
+        Assert.Equal((original.ApiKeySha256, false, original.CreatedAt, original.KeyCreatedAt), (stored.ApiKeySha256, stored.Enabled, stored.CreatedAt, stored.KeyCreatedAt));
+    }
+
+    [Fact]
+    public async Task Changing_the_key_hash_stores_it_in_lower_case_and_records_when()
+    {
+        var (db, store) = await CreateAsync();
+        await store.AddAsync(Record("site-a", "key-a"));
+        var later = Now.AddDays(3);
+
+        var found = await store.SetKeyHashAsync("site-a", ApiKeyAuthenticator.Hash("key-new").ToUpperInvariant(), later);
+
+        Assert.True(found);
+        var stored = Assert.Single(await new SqlSiteStore(db).ListAsync());
+        Assert.Equal(ApiKeyAuthenticator.Hash("key-new"), stored.ApiKeySha256);
+        Assert.Equal((Now, later), (stored.CreatedAt, stored.KeyCreatedAt));
+    }
+
+    [Fact]
+    public async Task Enabling_and_disabling_change_only_the_state()
+    {
+        var (db, store) = await CreateAsync();
+        await store.AddAsync(Record("site-a", "key-a"));
+
+        Assert.True(await store.SetEnabledAsync("site-a", false));
+        Assert.False(Assert.Single(await new SqlSiteStore(db).ListAsync()).Enabled);
+
+        Assert.True(await store.SetEnabledAsync("SITE-A", true));
+        var stored = Assert.Single(await new SqlSiteStore(db).ListAsync());
+        Assert.True(stored.Enabled);
+        Assert.Equal("Name of site-a", stored.DisplayName);
+    }
+
+    [Fact]
+    public async Task Changing_a_site_that_does_not_exist_says_so_and_changes_nothing()
+    {
+        var (_, store) = await CreateAsync();
+        await store.AddAsync(Record("site-a", "key-a"));
+
+        Assert.False(await store.UpdateAsync("nope", "x", null, 1, []));
+        Assert.False(await store.SetKeyHashAsync("nope", ApiKeyAuthenticator.Hash("x"), Now));
+        Assert.False(await store.SetEnabledAsync("nope", false));
+        Assert.Equal(Record("site-a", "key-a").DisplayName, Assert.Single(await store.ListAsync()).DisplayName);
+    }
+
+    [Fact]
     public async Task The_key_hash_is_stored_in_lower_case()
     {
         var (_, store) = await CreateAsync();

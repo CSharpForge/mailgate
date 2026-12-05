@@ -31,7 +31,8 @@ rate limit. A site is identified by its key. Only a hash of the key is stored in
 - The site's display name is the only From name mailgate will use for that site.
 - Sites live in the `Sites` table. `Mailgate:Sites` (the config file or environment) is only a **one-time seed**: on the first start with an empty table the sites in it are stored, keeping
   their key hashes so no site needs a new key; after that it is ignored, and a warning naming the setting is logged at each start while it is still present.
-- Sites are loaded when mailgate starts. Until the admin interface exists (admin.md), change a site directly in the database and restart (see deploy/README.md, "Change a site").
+- Sites are managed in the admin interface (admin.md, ADM-010 to ADM-019): create, edit, make a new key, disable and enable, each effective for the next request. The key check is loaded at start and after every change made there.
+  Changing the `Sites` table directly with SQL still works as a fallback, but needs a restart (deploy/README.md, "Change a site").
 - Sites are never deleted, only disabled (`Enabled = 0`), because messages refer to their ids.
 
 ## Security and privacy notes
@@ -50,11 +51,12 @@ SIT-006 is checked in code review: nothing logs request headers.
 
 ## Known limitations
 
-- No key rotation in the interface yet: to change a key, replace its hash in the `Sites` table and restart.
+- Keys can be replaced (admin interface, "Make a new key") but not kept side by side: the old key stops working at once.
 - No per-site allowed templates yet (templates are not built).
 
 ## Change log
 
 - 2026-12-04: Initial draft (SIT-001 to SIT-006).
 - 2026-12-05: Noted the decided move of sites into the database (admin.md ADM-015 to ADM-018).
+- 2026-12-05: Sites are managed in the admin interface (no requirement changed).
 - 2026-12-05: Sites now live in the database; `Mailgate:Sites` only seeds an empty one. Reworded SIT-001 and SIT-004, added SIT-007 to SIT-009.

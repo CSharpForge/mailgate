@@ -1,0 +1,32 @@
+@page
+@model SitesIndexModel
+@{
+    ViewData["Title"] = "Sites";
+}
+<h1>Sites</h1>
+<p><a href="/admin/sites/new">New site</a></p>
+@if (Model.Sites.Count == 0)
+{
+    <p>No sites yet.</p>
+}
+else
+{
+    <table>
+        <thead><tr><th>Id</th><th>Name</th><th>Reply-To</th><th>Per minute</th><th>Networks</th><th>State</th><th>Key made (UTC)</th></tr></thead>
+        <tbody>
+        @foreach (var site in Model.Sites)
+        {
+            <tr>
+                <td><a href="/admin/sites/edit?id=@Uri.EscapeDataString(site.Id)">@site.Id</a></td>
+                <td>@site.DisplayName</td>
+                <td>@site.ReplyTo</td>
+                <td>@site.RatePerMinute</td>
+                <td>@(site.AllowedNetworks.Count == 0 ? "anywhere allowed" : string.Join(", ", site.AllowedNetworks))</td>
+                <td>@(site.Enabled ? "Enabled" : "Disabled")</td>
+                <td>@site.KeyCreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+<p class="note">Keys are never shown again after they are made: mailgate keeps only a hash. To replace a lost key, open the site and make a new one.</p>

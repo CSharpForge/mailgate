@@ -73,7 +73,7 @@ public static class Endpoints
                 ? RateLimitPartition.GetFixedWindowLimiter(
                     "admin:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"), _ => Window(AdminRequestsPerMinute))
             : context.Items[SiteResolutionMiddleware.ItemKey] is Site site
-                ? RateLimitPartition.GetFixedWindowLimiter("site:" + site.Id, _ => Window(site.RatePerMinute))
+                ? RateLimitPartition.GetFixedWindowLimiter($"site:{site.Id}:{site.RatePerMinute}", _ => Window(site.RatePerMinute))
                 : RateLimitPartition.GetFixedWindowLimiter(
                     "anonymous:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
                     _ => Window(UnauthenticatedRequestsPerMinute)));
