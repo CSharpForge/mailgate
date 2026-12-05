@@ -1,0 +1,225 @@
+using Mailgate.Api.Tests.Data;
+using System.Net;
+using System.Text.RegularExpressions;
+using Mailgate.Core.Delivery;
+using Mailgate.Core.Queue;
+
+namespace Mailgate.Api.Tests.Admin;
+
+/// <summary>ADM-020 to ADM-022, ADM-024, ADM-042: the message log page.</summary>
+[Collection(SqlServerCollection.Name)]
+public partial class AdminMessagesTests(SqlServerFixture sql)
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private static QueuedMessage Message(string site, string to, DateTimeOffset created, string subject = "Reset your password") =>
+        QueuedMessage.Create(site, new OutgoingEmail(to, "Name", null, subject, "<p>secret html body</p>", "secret text body"), created);
+
+    private async Task<(AdminHarness Admin, HttpClient Browser)> StartAsync(params QueuedMessage[] messages)
+    {
+        var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        var browser = await admin.SignInAsync(owner, "10.0.0.5");
+        await using var ctx = admin.OpenDatabase();
+        ctx.Messages.AddRange(messages);
+        await ctx.SaveChangesAsync();
+        return (admin, browser);
+    }
+
+    private static List<string> RowIds(string html) => RowRegex().Matches(html).Select(m => m.Groups[1].Value).ToList();
+
+    [GeneratedRegex("<tr data-message=\"([0-9a-f-]{36})\"")]
+    private static partial Regex RowRegex();
+
+    [Fact]
+    public async Task The_page_needs_a_signed_in_owner()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var browser = admin.NewBrowser("10.0.0.5");
+
+        var response = await browser.GetAsync("/admin/messages");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/admin/signin", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task Lists_messages_newest_first_with_every_field_and_a_masked_recipient()
+    {
+        var sent = Message("site-a", "alice@example.test", T0);
+        sent.MarkSent("brevo", T0.AddSeconds(5), "pm-1");
+        sent.ApplyDelivery(DeliveryState.SoftBounced, "mailbox full", T0.AddMinutes(1));
+        var failed = Message("site-b", "bob@example.test", T0.AddHours(1));
+        failed.MarkFailed(5, "provider said no");
+        var (admin, browser) = await StartAsync(sent, failed);
+        using var _ = admin;
+
+        var (response, html) = await admin.GetAsync(browser, "/admin/messages");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([failed.Id.ToString(), sent.Id.ToString()], RowIds(html));
+        foreach (var expected in new[] { "site-a", "site-b", "a***@example.test", "b***@example.test", "Sent", "Failed", "brevo", "SoftBounced", "mailbox full", "provider said no", "2026-12-01 12:00", "2026-12-01 12:00:05" })
+        {
+            Assert.Contains(expected, html);
+        }
+    }
+
+    [Fact]
+    public async Task Never_shows_a_subject_a_body_or_a_full_address()
+    {
+        var (admin, browser) = await StartAsync(Message("site-a", "alice@example.test", T0));
+        using var _ = admin;
+
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages");
+
+        Assert.DoesNotContain("Reset your password", html);
+        Assert.DoesNotContain("secret", html);
+        Assert.DoesNotContain("alice@", html);
+        Assert.DoesNotContain("alice", html);
+    }
+
+    [Fact]
+    public async Task Text_stored_in_a_message_is_encoded_in_the_page()
+    {
+        var message = Message("site-a", "alice@example.test", T0);
+        message.MarkFailed(1, "<script>alert('x')</script>");
+        var (admin, browser) = await StartAsync(message);
+        using var _ = admin;
+
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages");
+
+        Assert.DoesNotContain("<script>", html);
+        Assert.Contains("&lt;script&gt;", html);
+    }
+
+    [Fact]
+    public async Task Filters_by_site_status_delivery_and_dates()
+    {
+        var a1 = Message("site-a", "a1@example.test", T0);
+        var a2 = Message("site-a", "a2@example.test", T0.AddDays(2));
+        var b1 = Message("site-b", "b1@example.test", T0.AddDays(2));
+        a1.MarkSent("brevo", T0);
+        a2.MarkSent("brevo", T0);
+        a2.ApplyDelivery(DeliveryState.Delivered, null, T0);
+        b1.MarkFailed(3, "x");
+        var (admin, browser) = await StartAsync(a1, a2, b1);
+        using var _ = admin;
+
+        async Task<List<string>> Ids(string query) => RowIds((await admin.GetAsync(browser, "/admin/messages" + query)).Html).Order().ToList();
+        List<string> Expect(params QueuedMessage[] m) => m.Select(x => x.Id.ToString()).Order().ToList();
+
+        Assert.Equal(Expect(a1, a2), await Ids("?site=site-a"));
+        Assert.Equal(Expect(b1), await Ids("?status=Failed"));
+        Assert.Equal(Expect(a2), await Ids("?delivery=Delivered"));
+        Assert.Equal(Expect(a2, b1), await Ids("?from=2026-12-03"));
+        Assert.Equal(Expect(a1), await Ids("?to=2026-12-02"));
+        Assert.Equal(Expect(a1, a2, b1), await Ids("?from=2026-12-01&to=2026-12-03"));
+        Assert.Equal(Expect(a2), await Ids("?site=site-a&status=Sent&from=2026-12-03&to=2026-12-03"));
+    }
+
+    [Theory]
+    [InlineData("status=Nonsense", "status")]
+    [InlineData("delivery=Nonsense", "delivery")]
+    [InlineData("from=yesterday", "from")]
+    [InlineData("to=2026-13-45", "to")]
+    public async Task A_filter_value_that_means_nothing_is_named_and_not_applied(string query, string field)
+    {
+        var (admin, browser) = await StartAsync(Message("site-a", "a@example.test", T0));
+        using var _ = admin;
+
+        var (response, html) = await admin.GetAsync(browser, "/admin/messages?" + query);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains($"data-field=\"{field}\"", html);
+        Assert.Single(RowIds(html));
+    }
+
+    [Fact]
+    public async Task A_complete_address_finds_its_messages()
+    {
+        var mine = Message("site-a", "Person@Example.test", T0);
+        var other = Message("site-a", "person2@example.test", T0.AddMinutes(1));
+        var (admin, browser) = await StartAsync(mine, other);
+        using var _ = admin;
+
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages?recipient=%20PERSON@example.test%20");
+
+        Assert.Equal([mine.Id.ToString()], RowIds(html));
+        Assert.DoesNotContain("data-field=\"recipient\"", html);
+    }
+
+    [Theory]
+    [InlineData("person")]
+    [InlineData("person@")]
+    [InlineData("@example.test")]
+    [InlineData("pers%")]
+    [InlineData("person@example.test, other@example.test")]
+    public async Task A_part_of_an_address_lists_nothing_and_asks_for_the_complete_address(string text)
+    {
+        var (admin, browser) = await StartAsync(Message("site-a", "person@example.test", T0));
+        using var _ = admin;
+
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages?recipient=" + Uri.EscapeDataString(text));
+
+        Assert.Empty(RowIds(html));
+        Assert.Contains("data-field=\"recipient\"", html);
+    }
+
+    [Fact]
+    public async Task A_wildcard_in_something_that_looks_like_an_address_is_just_a_character_and_matches_nothing()
+    {
+        var (admin, browser) = await StartAsync(Message("site-a", "person@example.test", T0));
+        using var _ = admin;
+
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages?recipient=" + Uri.EscapeDataString("pers*@example.test"));
+
+        Assert.Empty(RowIds(html));
+    }
+
+    [Fact]
+    public async Task Pages_hold_fifty_messages_and_the_links_keep_the_filters()
+    {
+        var messages = Enumerable.Range(0, 55).Select(i => Message("site-a", $"u{i}@example.test", T0.AddMinutes(i))).ToArray();
+        var (admin, browser) = await StartAsync(messages);
+        using var _ = admin;
+
+        var (_, first) = await admin.GetAsync(browser, "/admin/messages?site=site-a");
+        var (_, second) = await admin.GetAsync(browser, "/admin/messages?site=site-a&p=2");
+
+        Assert.Equal(50, RowIds(first).Count);
+        Assert.Equal(5, RowIds(second).Count);
+        Assert.Contains("p=2", first);
+        Assert.Contains("site=site-a", first);
+        Assert.DoesNotContain("p=3", first);
+        Assert.Contains("p=1", second);
+        Assert.Empty(RowIds(first).Intersect(RowIds(second)));
+    }
+
+    [Theory]
+    [InlineData("p=0")]
+    [InlineData("p=-4")]
+    [InlineData("p=banana")]
+    [InlineData("p=99999999999")]
+    public async Task A_page_number_that_makes_no_sense_never_breaks_the_page(string query)
+    {
+        var (admin, browser) = await StartAsync(Message("site-a", "a@example.test", T0));
+        using var _ = admin;
+
+        var (response, _) = await admin.GetAsync(browser, "/admin/messages?" + query);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_page_is_read_only_and_cannot_be_posted_to()
+    {
+        var (admin, browser) = await StartAsync(Message("site-a", "a@example.test", T0));
+        using var _ = admin;
+
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages");
+        var post = await admin.PostAsync(browser, "/admin/messages", new Dictionary<string, string>(), html);
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, post.Response.StatusCode);
+        Assert.Single(Regex.Matches(html, "<form method=\"post\""));
+    }
+}

@@ -99,6 +99,7 @@ check "plain HTTP from another machine is refused (403)" 403 "$(code $BASE/admin
 check "the sign-in page renders in the read-only container (200)" 200 "$(inside /admin/signin | status_of)"
 check "the setup page renders before an owner exists (200)" 200 "$(inside /admin/setup | status_of)"
 check "a page that needs a signed-in owner redirects to sign-in (302)" 302 "$(inside /admin/home | status_of)"
+check "the message, provider and suppression pages need a signed-in owner (302)" "302 302 302" "$(for page in /admin/messages /admin/providers /admin/suppressions; do inside $page | status_of; done | tr '\n' ' ' | sed 's/ $//')"
 check "the admin pages allow no script" true "$(inside /admin/signin | grep -i '^content-security-policy:' | grep -q "style-src 'self'" && echo true || echo false)"
 LOGS=$(compose logs mailgate 2>&1 || true)  # read once: a pipe into grep -q can fail under pipefail
 check "the one-time setup code is in the log" true "$(grep -Eq '[A-Z2-7]{4}(-[A-Z2-7]{4}){7}' <<<"$LOGS" && echo true || echo false)"

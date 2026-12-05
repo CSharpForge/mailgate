@@ -37,6 +37,9 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
 
     public ScriptedProvider Provider { get; } = new("test");
 
+    /// <summary>Names of further scripted providers to register (they must also be listed in the rotation settings).</summary>
+    public string[] ExtraProviders { get; init; } = [];
+
     /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
     public bool WorkerEnabled { get; init; }
 
@@ -140,6 +143,11 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             if (RegisterProvider)
             {
                 services.AddSingleton<IEmailProvider>(Provider);
+            }
+
+            foreach (var name in ExtraProviders)
+            {
+                services.AddSingleton<IEmailProvider>(new ScriptedProvider(name));
             }
         });
     }

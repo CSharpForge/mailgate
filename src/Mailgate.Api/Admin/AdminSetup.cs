@@ -109,6 +109,7 @@ public static class AdminSetup
 
         services.AddScoped<OwnerService>();
         services.AddSingleton<SiteAdmin>();
+        services.AddSingleton<SuppressionAdmin>();
         services.AddHostedService<AdminStartup>();
         return services;
     }
@@ -206,6 +207,10 @@ public static class AdminStyles
         .error { border-left: 4px solid #c00; padding: .25rem .75rem; margin: 1rem 0; }
         .note { color: GrayText; }
         code { font: 1.1rem ui-monospace, monospace; word-break: break-all; }
+        select { font: inherit; padding: .4rem; max-width: 28rem; }
+        textarea { font: inherit; padding: .4rem; width: 100%; max-width: 28rem; box-sizing: border-box; }
+        .notice { border-left: 4px solid #070; padding: .25rem .75rem; margin: 1rem 0; }
+        .filters { margin-bottom: 1rem; }
         table { border-collapse: collapse; width: 100%; }
         th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid GrayText; }
         ul.codes { columns: 2; list-style: none; padding: 0; font: 1.1rem ui-monospace, monospace; }

@@ -105,14 +105,14 @@ From a machine **outside** your network (a phone on mobile data is enough):
 | Logs | `docker compose logs -f mailgate` |
 | Change a setting (not a site) | edit `.env` or `config/mailgate.json`, then `docker compose up -d` |
 | Add, change, rotate or disable a site | see "Change a site" below, then `docker compose restart mailgate` |
-| Let a suppressed address be mailed again | `DELETE FROM Suppressions WHERE Address = 'user@example.com'` |
+| Let a suppressed address be mailed again | the admin interface's **Suppression** page, or `DELETE FROM Suppressions WHERE Address = 'user@example.com'` |
 | Back up | back up the `Mailgate` database like your others; the container itself holds nothing |
 | Stop receiving | `docker compose down` (queued messages stay in the database) |
 
 ## Turn on the admin interface
 
 The admin interface is off until you turn it on, and it is only for you: it answers only callers on your private networks (like `/v1/*`), so keep it on the private proxy host, never on the public `hooks.` host.
-Right now it has sign-in, the audit log and the **Sites** pages (create a site, change its settings, make a new key, disable it); the message log and the suppression list are still to come (docs/specs/admin.md).
+Right now it has sign-in, the audit log, the **Sites** pages (create a site, change its settings, make a new key, disable it), **Messages** (what happened to each message; recipients are masked, subjects and bodies never shown; find one person's messages by typing their complete address), **Providers** (how much of each free quota is used and until when a provider is out of quota) and **Suppression** (search the list, add an address, remove one). The clean-up of old messages is still to come (docs/specs/admin.md).
 
 1. Set `ADMIN_ENABLED=true` in `.env` and run `docker compose up -d`.
 2. Read the one-time setup code from the log. It is random, changes every time mailgate starts, and stops working once setup is done:

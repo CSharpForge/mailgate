@@ -23,6 +23,18 @@ public interface ISuppressionList
     Task AddAsync(string address, SuppressionReason reason, string? source, DateTimeOffset at, CancellationToken ct = default);
 }
 
+public sealed record SuppressionPage(IReadOnlyList<SuppressionEntry> Entries, int Total);
+
+/// <summary>The list as the admin interface works with it: browse, search and remove. The dispatcher and webhooks need only <see cref="ISuppressionList"/>.</summary>
+public interface ISuppressionStore : ISuppressionList
+{
+    /// <summary>Newest first. <paramref name="search"/> keeps the addresses that contain the text, ignoring case; null or blank keeps all.</summary>
+    Task<SuppressionPage> ListAsync(string? search, int skip, int take, CancellationToken ct = default);
+
+    /// <summary>Removes the address. False when it was not listed.</summary>
+    Task<bool> RemoveAsync(string address, CancellationToken ct = default);
+}
+
 public static class SuppressionAddress
 {
     /// <summary>The one form used to store and compare addresses: trimmed and lower-case. Nothing else is rewritten.</summary>

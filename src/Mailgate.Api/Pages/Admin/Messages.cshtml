@@ -1,0 +1,87 @@
+@page
+@model MessagesModel
+@{
+    ViewData["Title"] = "Messages";
+}
+<h1>Messages</h1>
+<p class="note">Newest first, times in UTC. Recipients are masked, and subjects and bodies are never shown. To find a person's messages, enter their complete address.</p>
+@if (Model.Errors.Count > 0)
+{
+    <ul class="error" role="alert">
+    @foreach (var error in Model.Errors)
+    {
+        <li class="field-error" data-field="@error.Key">@error.Key: @error.Value</li>
+    }
+    </ul>
+}
+<form method="get" action="/admin/messages" class="filters">
+    <label for="site">Site</label>
+    <select id="site" name="site">
+        <option value="">All sites</option>
+        @foreach (var id in Model.SiteIds)
+        {
+            <option value="@id" selected="@(id == Model.Filters["site"])">@id</option>
+        }
+    </select>
+    <label for="status">Status</label>
+    <select id="status" name="status">
+        <option value="">Any</option>
+        @foreach (var name in Enum.GetNames<Mailgate.Core.Queue.MessageStatus>())
+        {
+            <option value="@name" selected="@(name == Model.Filters["status"])">@name</option>
+        }
+    </select>
+    <label for="delivery">Delivery</label>
+    <select id="delivery" name="delivery">
+        <option value="">Any</option>
+        @foreach (var name in Enum.GetNames<Mailgate.Core.Delivery.DeliveryState>())
+        {
+            <option value="@name" selected="@(name == Model.Filters["delivery"])">@name</option>
+        }
+    </select>
+    <label for="from">From date (UTC, 2026-12-31)</label>
+    <input id="from" name="from" type="text" value="@Model.Filters["from"]" />
+    <label for="to">To date, included</label>
+    <input id="to" name="to" type="text" value="@Model.Filters["to"]" />
+    <label for="recipient">Recipient (the complete address)</label>
+    <input id="recipient" name="recipient" type="text" value="@Model.Filters["recipient"]" />
+    <button type="submit">Show</button>
+</form>
+@if (Model.Entries.Count == 0)
+{
+    <p>No messages.</p>
+}
+else
+{
+    <p>@Model.Total message(s). Page @Model.PageNumber.</p>
+    <table>
+        <thead><tr><th>Created</th><th>Site</th><th>To</th><th>Status</th><th>Tries</th><th>Provider</th><th>Sent</th><th>Delivery</th><th>Last error</th><th>Id</th></tr></thead>
+        <tbody>
+        @foreach (var entry in Model.Entries)
+        {
+            <tr data-message="@entry.Id">
+                <td>@entry.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td>@entry.SiteId</td>
+                <td>@entry.MaskedRecipient</td>
+                <td>@entry.Status</td>
+                <td>@entry.Attempts</td>
+                <td>@entry.Provider</td>
+                <td>@entry.SentAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td>@entry.Delivery @entry.DeliveryDetail</td>
+                <td>@entry.LastError</td>
+                <td><code>@entry.Id</code></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+<p>
+    @if (Model.PageNumber > 1)
+    {
+        <a href="@Model.PageLink(Model.PageNumber - 1)">Newer</a>
+    }
+    @if (Model.HasMore)
+    {
+        <a href="@Model.PageLink(Model.PageNumber + 1)">Older</a>
+    }
+</p>

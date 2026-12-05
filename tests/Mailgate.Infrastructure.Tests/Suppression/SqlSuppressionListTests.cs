@@ -82,4 +82,63 @@ public class SqlSuppressionListTests(SqlServerFixture fixture)
         await Assert.ThrowsAsync<ArgumentException>(() => list.AddAsync("  ", SuppressionReason.Manual, null, Now));
         Assert.Null(await list.FindAsync("  "));
     }
+
+    [Fact]
+    public async Task Listing_gives_the_newest_entries_first_in_pages_with_the_total()
+    {
+        var (_, list) = await CreateAsync();
+        for (var i = 0; i < 5; i++)
+        {
+            await list.AddAsync($"user{i}@example.test", SuppressionReason.Manual, "admin", Now.AddMinutes(i));
+        }
+
+        var first = await list.ListAsync(null, 0, 2);
+        var last = await list.ListAsync(null, 4, 2);
+
+        Assert.Equal(5, first.Total);
+        Assert.Equal(["user4@example.test", "user3@example.test"], first.Entries.Select(e => e.Address).ToList());
+        Assert.Equal(["user0@example.test"], last.Entries.Select(e => e.Address).ToList());
+        Assert.Equal((SuppressionReason.Manual, "admin", Now.AddMinutes(4)), (first.Entries[0].Reason, first.Entries[0].Source, first.Entries[0].CreatedAt));
+    }
+
+    [Fact]
+    public async Task Searching_keeps_the_addresses_that_contain_the_text_ignoring_case_and_the_total_counts_only_those()
+    {
+        var (_, list) = await CreateAsync();
+        await list.AddAsync("anna@example.test", SuppressionReason.Manual, "admin", Now);
+        await list.AddAsync("joanna@other.test", SuppressionReason.Complaint, "brevo", Now.AddMinutes(1));
+        await list.AddAsync("bob@example.test", SuppressionReason.HardBounce, "brevo", Now.AddMinutes(2));
+
+        var page = await list.ListAsync("  ANNA ", 0, 50);
+
+        Assert.Equal(2, page.Total);
+        Assert.Equal(["joanna@other.test", "anna@example.test"], page.Entries.Select(e => e.Address).ToList());
+    }
+
+    [Theory]
+    [InlineData("%")]
+    [InlineData("_")]
+    [InlineData("[a-z]")]
+    public async Task Wildcard_characters_in_a_search_are_taken_literally(string text)
+    {
+        var (_, list) = await CreateAsync();
+        await list.AddAsync("anna@example.test", SuppressionReason.Manual, "admin", Now);
+
+        var page = await list.ListAsync(text, 0, 50);
+
+        Assert.Empty(page.Entries);
+        Assert.Equal(0, page.Total);
+    }
+
+    [Fact]
+    public async Task Removing_deletes_the_entry_so_the_address_may_be_mailed_again_and_says_whether_it_was_there()
+    {
+        var (db, list) = await CreateAsync();
+        await list.AddAsync("anna@example.test", SuppressionReason.Complaint, "brevo", Now);
+
+        Assert.True(await list.RemoveAsync("ANNA@example.test "));
+        Assert.Null(await new SqlSuppressionList(db).FindAsync("anna@example.test"));
+        Assert.False(await list.RemoveAsync("anna@example.test"));
+        Assert.False(await list.RemoveAsync("never@example.test"));
+    }
 }

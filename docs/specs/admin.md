@@ -59,17 +59,17 @@ written and the line is changed to name that test class (the spec consistency te
 
 ### Message log and provider usage
 
-- **ADM-020** The message log MUST list messages newest first, in pages, each with id, site, status, attempts, provider, created time, sent time, delivery state, delivery detail and last error. — tests: manual
-- **ADM-021** The log MUST be filterable by site, status, delivery state and date range. — tests: manual
-- **ADM-022** The log MUST NOT show any message body or subject. It MUST show a recipient only masked: the first character of the part before the `@`, then `***`, then the domain in full (`a***@example.com`). — tests: manual
-- **ADM-024** The log MUST be searchable by recipient only with a full address, matched exactly after trimming and ignoring case (as SUP-001). It MUST NOT offer partial, prefix or wildcard recipient search, which would let someone list addresses by guessing. — tests: manual
-- **ADM-023** A providers page MUST show, per provider in priority order, the messages sent in the current quota window, its limit, its window end, and whether it is marked exhausted and until when. It MUST be read-only. — tests: manual
+- **ADM-020** The message log MUST list messages newest first, in pages, each with id, site, status, attempts, provider, created time, sent time, delivery state, delivery detail and last error. — tests: SqlMessageLogTests, AdminMessagesTests
+- **ADM-021** The log MUST be filterable by site, status, delivery state and date range. — tests: SqlMessageLogTests, AdminMessagesTests
+- **ADM-022** The log MUST NOT show any message body or subject. It MUST show a recipient only masked: the first character of the part before the `@`, then `***`, then the domain in full (`a***@example.com`). — tests: RecipientMaskTests, MessageLogEntryTests, SqlMessageLogTests, AdminMessagesTests
+- **ADM-024** The log MUST be searchable by recipient only with a full address, matched exactly after trimming and ignoring case (as SUP-001). It MUST NOT offer partial, prefix or wildcard recipient search, which would let someone list addresses by guessing. — tests: SqlMessageLogTests, AdminMessagesTests
+- **ADM-023** A providers page MUST show, per provider in priority order, the messages sent in the current quota window, its limit, its window end, and whether it is marked exhausted and until when. It MUST be read-only. — tests: ProviderOverviewTests, AdminProvidersTests
 
 ### Suppression list
 
-- **ADM-030** The suppression page MUST list entries with address, reason, source and time, newest first, in pages, and MUST allow searching by address. — tests: manual
-- **ADM-031** Removing an entry MUST need an explicit confirmation naming the address, MUST take effect for the next send, and MUST be recorded in the audit log. — tests: manual
-- **ADM-032** Adding an entry by hand MUST validate the address by the rules API-004 applies to `to`, MUST record the reason Manual and the source admin, MUST keep an existing entry unchanged (SUP-003), and MUST be recorded in the audit log. — tests: manual
+- **ADM-030** The suppression page MUST list entries with address, reason, source and time, newest first, in pages, and MUST allow searching by address. — tests: SqlSuppressionListTests, AdminSuppressionTests
+- **ADM-031** Removing an entry MUST need an explicit confirmation naming the address, MUST take effect for the next send, and MUST be recorded in the audit log. — tests: SuppressionAdminTests, SqlSuppressionListTests, AdminSuppressionTests
+- **ADM-032** Adding an entry by hand MUST validate the address by the rules API-004 applies to `to`, MUST record the reason Manual and the source admin, MUST keep an existing entry unchanged (SUP-003), and MUST be recorded in the audit log. — tests: SuppressionAdminTests, AdminSuppressionTests
 
 ### Retention
 
@@ -88,7 +88,7 @@ the admin work introduces; they are specified here and move into queue.md when b
 - **ADM-040** Every change to a site (created, edited, key rotated, disabled, enabled) MUST be recorded in the audit log with time, action, target (the site id) and caller address, and nothing when the change was refused or did nothing. The record MUST NOT contain a key, a hash, a password, a code or message content. Suppression changes are audited by ADM-031 and ADM-032. — tests: SiteAdminTests, AdminSitesTests
 - **ADM-071** Every sign-in, failed sign-in, sign-out, failed setup attempt and the creation of the owner account MUST be recorded in the audit log with time, action and caller address (and the owner's name when it succeeded). The record and the log MUST NOT contain the name, password or code typed into a failed attempt, or any key, hash or message content. An entry MUST be cut to its column sizes and have control characters removed. — tests: AdminSignInTests, AdminSetupTests, SqlAuditLogTests, AuditEntryTests
 - **ADM-041** The audit log MUST be viewable in the admin interface and MUST NOT be editable or deletable from it. — tests: AdminSignInTests
-- **ADM-042** All admin input MUST be validated on the server and all output MUST be encoded for where it is shown. — tests: manual
+- **ADM-042** All admin input MUST be validated on the server and all output MUST be encoded for where it is shown. — tests: AdminMessagesTests, AdminSuppressionTests, AdminSitesTests, AdminSetupTests, AdminSignInTests
 - **ADM-043** Enabling the admin interface MUST NOT change the behaviour of `/v1/*`, `/webhooks/*` or `/healthz`. — tests: AdminAccessTests
 - **ADM-044** Every admin page and action MUST work with JavaScript disabled, and no admin page MUST load any script, font or other resource from another host. — tests: AdminAccessTests, AdminSetupTests
 
@@ -190,7 +190,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Known limitations
 
-- It is a draft: only the sites, the owner sign-in and the audit log exist (see the banner). SQL on the `Sites` table (deploy/README.md) remains as a fallback, but it needs a restart because the database is only read at start and after a change made in the interface.
+- It is a draft: the sites, the owner sign-in, the audit log, the message log, the provider usage and the suppression pages exist; the retention job (ADM-060 to ADM-065) does not (see the banner). SQL on the `Sites` table (deploy/README.md) remains as a fallback, but it needs a restart because the database is only read at start and after a change made in the interface.
 - The keys behind the session and form tokens are kept in memory only (the container's disk is read-only), so a restart signs the owner out and an unfinished setup step has to be repeated.
 - An authenticator code can be used again within its short validity (about 30 seconds): Identity does not remember used codes. Recovery codes work once.
 - The authenticator key is kept in the database as Identity stores it (not encrypted by mailgate): treat the database login as private.
@@ -198,11 +198,13 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 - One owner only: no roles, no extra users, no per-site logins.
 - It does not edit provider order, quotas or credentials; those stay in configuration (restart needed).
 - It cannot resend, cancel or edit a queued message.
-- It does not show message content, and never shows a full recipient address (it can only find one you type in full).
+- It does not show message content, and never shows a full recipient address in the message log (it can only find one you type in full). The suppression list and the audit log do show the full address of an entry, because that is what they are about.
+- The message log lists only messages that still exist: until the retention job is built nothing is deleted, and afterwards a message disappears from the log after 90 days.
 - Cleaned-up messages cannot be recovered: after 7 days the content is gone, after 90 days the message is gone.
 
 ## Change log
 
+- 2026-12-05: Built the message log, the providers page and the suppression pages (build step 4): `IMessageLog`, `ProviderOverview`, `ISuppressionStore` and `SuppressionAdmin` in Core, `SqlMessageLog` and the suppression list's browse, search and remove in SQL Server, and the pages `/admin/messages`, `/admin/providers`, `/admin/suppressions` and `/admin/suppressions/remove`. ADM-020 to ADM-024, ADM-030 to ADM-032 and ADM-042 now name real tests. Details settled while building: a date filter is a whole UTC day and the end date is included; a recipient search that is not a complete address lists nothing and says so; a wildcard in a complete-looking address is only a character; a provider whose allowance is used up counts as out of quota until its window ends; the suppression search is a partial, case-insensitive match (the full addresses are on that page anyway); removing needs a ticked confirmation naming the address; the audit entries `suppression.added` and `suppression.removed` hold the address as their target.
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
 - 2026-12-05: Built the sites pages (build step 3): list, create, edit, new key, disable and enable, with the Core `SiteAdmin`, `SiteFormValidator` and `SiteKeys`, and the store methods in SQL Server. ADM-010 to ADM-014, ADM-017, ADM-019 and ADM-040 now name real tests; ADM-011 and ADM-013 spelled out (id rule, 50 networks, rate 1 to 100000, confirmation before a new key); ADM-040 narrowed to site changes. Fixed the site rate limiter so a changed rate applies to the next request.
 - 2026-12-05: Added ADM-072 (HTTPS only, refused cleanly otherwise) after the smoke test showed a 500 over plain HTTP in the container; ADM-007 reworded to match.

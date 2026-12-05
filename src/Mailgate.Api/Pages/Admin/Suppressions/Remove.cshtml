@@ -1,0 +1,22 @@
+@page
+@model RemoveSuppressionModel
+@{
+    ViewData["Title"] = "Remove from the suppression list";
+}
+<h1>Remove from the suppression list</h1>
+<p>Address: <strong>@Model.Entry.Address</strong> (@Model.Entry.Reason, from @(Model.Entry.Source ?? "unknown"), added @Model.Entry.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC).</p>
+<p>Once removed, mailgate sends to this address again from the next message on. If it bounced or complained, the provider may count that against you.</p>
+@if (Model.Errors.Count > 0)
+{
+    <ul class="error" role="alert">
+    @foreach (var error in Model.Errors)
+    {
+        <li class="field-error" data-field="@error.Key">@error.Key: @error.Value</li>
+    }
+    </ul>
+}
+<form method="post" action="/admin/suppressions/remove?address=@Uri.EscapeDataString(Model.Entry.Address)" asp-antiforgery="true">
+    <label><input type="checkbox" name="Confirm" value="yes" /> Yes, remove @Model.Entry.Address</label>
+    <button type="submit">Remove</button>
+</form>
+<p><a href="/admin/suppressions">Back to the list</a></p>

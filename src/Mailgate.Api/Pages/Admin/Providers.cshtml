@@ -1,0 +1,30 @@
+@page
+@model ProvidersModel
+@{
+    ViewData["Title"] = "Providers";
+}
+<h1>Providers</h1>
+<p class="note">In the order mailgate tries them. Times are UTC. This page only shows; the limits are settings (<code>Mailgate:Rotation:Providers</code>).</p>
+@if (Model.Providers.Count == 0)
+{
+    <p>No providers are configured.</p>
+}
+else
+{
+    <table>
+        <thead><tr><th>Provider</th><th>Window</th><th>Sent in this window</th><th>Limit</th><th>Window ends</th><th>Out of quota until</th></tr></thead>
+        <tbody>
+        @foreach (var provider in Model.Providers)
+        {
+            <tr data-provider="@provider.Name" data-state="@(provider.IsExhausted ? "exhausted" : "available")">
+                <td>@provider.Name</td>
+                <td>@provider.Window</td>
+                <td data-column="used">@provider.Used</td>
+                <td data-column="limit">@provider.Limit</td>
+                <td>@provider.WindowEnd.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                <td>@(provider.ExhaustedUntil is { } until ? until.UtcDateTime.ToString("yyyy-MM-dd HH:mm") : "-")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
