@@ -26,6 +26,8 @@ or the code is out of date.
 | [delivery.md](delivery.md) | DLV | Provider message ids and delivery state per message |
 | [suppression.md](suppression.md) | SUP | Addresses that must never be mailed (bounces, spam complaints, unsubscribes) |
 | [webhooks.md](webhooks.md) | HOK | Provider delivery reports: verification, parsing, effects |
+| [client.md](client.md) | CLN | .NET client: sending, safe retries, setup |
+| [client-identity.md](client-identity.md) | IDN | ASP.NET Core Identity email sender on top of the client |
 | [worker.md](worker.md) | WRK | Background loop that sends queued messages, startup checks |
 | [sites.md](sites.md) | SIT | Sites, API keys, per-site rate limits |
 | [send-api.md](send-api.md) | API | `POST /v1/emails`, `GET /v1/emails/{id}`, validation |

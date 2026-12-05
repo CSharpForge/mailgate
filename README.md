@@ -52,6 +52,57 @@ Create a site key and its hash (give the site the key, put only the hash in conf
 key=$(openssl rand -hex 32); echo "$key"; printf %s "$key" | sha256sum
 ```
 
+## Connecting a .NET site
+
+Two small libraries live in this repository: `Mailgate.Client` (a typed client with safe retries) and `Mailgate.Client.Identity`
+(makes ASP.NET Core Identity send its emails through mailgate). Both target .NET 10.
+
+1. Give your site the library. Build the packages once and add the folder as a package source (nothing is published publicly):
+
+   ```bash
+   dotnet pack src/Mailgate.Client -c Release -o ~/mailgate-packages -p:Version=0.1.0
+   dotnet pack src/Mailgate.Client.Identity -c Release -o ~/mailgate-packages -p:Version=0.1.0
+   dotnet nuget add source ~/mailgate-packages --name mailgate
+   dotnet add package Mailgate.Client.Identity   # also brings Mailgate.Client; use Mailgate.Client alone if the site has no Identity
+   ```
+
+2. In `Program.cs`:
+
+   ```csharp
+   builder.Services.AddMailgateClient(builder.Configuration);  // reads Mailgate:BaseAddress and Mailgate:ApiKey
+   builder.Services.AddMailgateEmailSender();                  // only for Identity sites; call it after AddIdentity/AddDefaultIdentity
+   ```
+
+3. Settings: `Mailgate__BaseAddress=https://mail.example.com/` and `Mailgate__ApiKey=<the site's key>` (environment variables or
+   `dotnet user-secrets`; the key is a secret). Missing or wrong settings stop the site at start-up with a message naming them.
+
+Sending from your own code:
+
+```csharp
+public class ContactController(IMailgateClient mail) : Controller
+{
+    public async Task<IActionResult> Send(ContactForm form)
+    {
+        var result = await mail.SendAsync(new MailgateMessage("owner@example.com", "Contact form", TextBody: form.Message, ReplyTo: form.Email));
+        return result switch
+        {
+            MailgateSendResult.Accepted => Ok(),
+            MailgateSendResult.Suppressed => Ok(),            // that address bounced or opted out
+            MailgateSendResult.Invalid invalid => BadRequest(invalid.Errors),
+            _ => StatusCode(500),
+        };
+    }
+}
+```
+
+- `Accepted` means mailgate queued it; `GetStatusAsync(id)` tells you later whether it was sent and delivered.
+- Temporary failures (mailgate restarting, a lost answer) are retried automatically and safely: every attempt carries the same
+  idempotency key, so a message is never sent twice. Misconfiguration or a long outage throws `MailgateException`.
+- A site already using Identity's `IEmailSender` (like Fortlens) only needs the two lines above; its account emails then go through
+  mailgate, with the same suppression, rotation and delivery tracking as everything else.
+
+Details: [docs/specs/client.md](docs/specs/client.md), [docs/specs/client-identity.md](docs/specs/client-identity.md).
+
 ## Webhooks and suppression
 
 Providers tell mailgate what happened to each message (delivered, bounced, spam complaint, unsubscribed). Mailgate records the

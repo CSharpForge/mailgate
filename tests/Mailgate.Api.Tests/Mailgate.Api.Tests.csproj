@@ -26,6 +26,8 @@
     <ProjectReference Include="..\..\src\Mailgate.Core\Mailgate.Core.csproj" />
     <ProjectReference Include="..\..\src\Mailgate.Infrastructure\Mailgate.Infrastructure.csproj" />
     <ProjectReference Include="..\Mailgate.TestSupport\Mailgate.TestSupport.csproj" />
+    <ProjectReference Include="..\..\src\Mailgate.Client\Mailgate.Client.csproj" />
+    <ProjectReference Include="..\..\src\Mailgate.Client.Identity\Mailgate.Client.Identity.csproj" />
   </ItemGroup>
 
 </Project>
