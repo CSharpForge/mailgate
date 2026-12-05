@@ -11,8 +11,8 @@ message, and deleting rows to un-suppress an address. The admin interface is a s
 to manage sites and their keys, see the message log, see how much of each provider's free quota is used, and manage the
 suppression list. It is never used by sites and never reachable from the public internet.
 
-> **This spec is a draft.** The requirements below are proposals to review. The UI technology is decided (see Decisions); four
-> other decisions are still open (see Open questions). Nothing here is built.
+> **This spec is a draft.** The requirements below are proposals to review. The UI technology, the owner sign-in and the owner account setup
+> are decided (see Decisions); three other decisions are still open (see Open questions). Nothing here is built.
 
 ## Requirements
 
@@ -35,6 +35,8 @@ written and the line is changed to name that test class (the spec consistency te
 
 - **ADM-050** While the admin interface is enabled and no owner account exists, a setup page MUST let the first visitor create the owner account. Once an owner account exists, the setup page MUST NOT exist (it MUST answer like an unknown path) and no other path MUST create an account. — tests: manual
 - **ADM-051** The setup page MUST be subject to the network check of ADM-002, and two setups at the same moment MUST end with exactly one owner account. — tests: manual
+- **ADM-056** When mailgate starts with the admin interface enabled and no owner account, it MUST generate a random one-time setup code of at least 128 bits, write it to the log once, and keep it in memory only (never in the database or a file). The setup page MUST refuse every setup that does not carry that code, and a restart before setup finishes MUST replace the code with a new one. — tests: manual
+- **ADM-057** The setup code MUST be compared in constant time, wrong codes MUST be limited and logged like failed sign-ins (ADM-006) without the code that was typed, and once the owner account exists the code MUST stop working and MUST NOT be written to any log again. — tests: manual
 - **ADM-052** Setup MUST show the authenticator secret key as text (no script, no QR code) and MUST NOT make the account usable until the owner has entered a valid code from the authenticator app. A setup left unfinished MUST NOT leave a usable account and MUST be restartable. — tests: manual
 - **ADM-053** Setup MUST show ten single-use recovery codes exactly once, after the first valid code. — tests: manual
 - **ADM-054** Creating the owner account MUST be recorded in the audit log (ADM-040) with the caller's address. — tests: manual
@@ -84,8 +86,10 @@ The admin interface is the most powerful door in mailgate (it can create keys an
 (ADM-002), then password and second factor (ADM-004 to ADM-006), then a session with CSRF protection (ADM-007, ADM-008). It adds a place where the owner types a
 password, so the proxy must serve it over TLS only and the cookie is Secure.
 
-The weakest moment is the setup window: from the time the admin interface is enabled until the owner finishes setup, the setup page is open to anyone the network check lets in. Enable the
-interface, finish setup straight away, and do it from a private network. After a host-side reset (ADM-055) the same window opens again.
+The weakest moment is the setup window: from the time the admin interface is enabled until the owner finishes setup, the setup page can be reached by anyone the network check lets in. It
+does nothing without the setup code (ADM-056), which only someone who can read the host's logs has, but finish setup straight away and from a private network all the same. After a
+host-side reset (ADM-055) the same window opens again, with a new code. The setup code in the log is the one place a secret is deliberately logged (see Decisions); it is random, in memory
+only, and dead once setup is done (ADM-057).
 
 What it stores: the owner's password hash, the second factor's secret, the audit log and (if site settings move to the database, see Open questions) site settings and key hashes.
 What it deliberately never stores, logs or shows: plain keys after creation, passwords, one-time codes, message subjects and bodies.
@@ -120,7 +124,11 @@ are done by hand in Chrome against a local instance. Until then every requiremen
 - **2026-12-05, creating the owner account: a first-run setup page, chosen by the owner** (the recommendation was a one-off host command, which has no page for anyone to reach first).
   The risk of this choice is that whoever reaches the setup page first becomes the owner. It is limited by: the admin interface is off by default, so the owner turns it on on purpose
   (ADM-001); the setup page obeys the network check (ADM-051); it vanishes for good once an owner exists (ADM-050); and the account is not usable until a valid authenticator code is
-  entered (ADM-052). Open question 6 proposes one more safeguard.
+  entered (ADM-052).
+- **2026-12-05, a setup code guards the first-run page: yes, chosen by the owner** (the recommended safeguard). Mailgate writes a one-time code to its log at startup and the setup page
+  needs it (ADM-056, ADM-057), so only someone who can read the host's logs (`docker compose logs mailgate`) can become the owner, even if the page is reached by the wrong person.
+  This is a deliberate, narrow exception to the rule of never logging secrets (CLAUDE.md rule 6): the code is random, lives in memory only, is logged once per start, is worthless
+  once setup is done, and is the only way to hand a one-time secret to the host's owner without a file or an environment variable.
 
 ## Open questions
 
@@ -133,9 +141,6 @@ These need the owner's decision before the requirements can be accepted and test
    The draft says not at all; showing them means storing or reading content that the rest of mailgate avoids exposing.
 5. **Adding and retaining.** Whether the owner may add a suppression entry by hand (a reason of "manual") and whether old messages should be purged after some time (nothing purges them today,
    so the log and the database grow without limit).
-6. **A setup code for the first-run page.** Recommended extra safeguard: when mailgate starts with the admin interface enabled and no owner, it writes a one-time setup code to its
-   log (`docker compose logs mailgate`), and the setup page asks for it. Only someone who can read the host's logs can then become the owner, even if the page is reached by the wrong
-   person. It costs one extra line to copy during setup. Not in the requirements until the owner decides.
 
 ## Known limitations
 
@@ -148,5 +153,6 @@ These need the owner's decision before the requirements can be accepted and test
 ## Change log
 
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
+- 2026-12-05: Setup code decided: the first-run page needs a one-time code written to the log (ADM-056, ADM-057); open question 6 closed.
 - 2026-12-05: Owner sign-in decided: ASP.NET Core Identity with TOTP; owner account created on a first-run setup page (with the risk and safeguards recorded). Revised ADM-004 and ADM-005; added ADM-050 to ADM-055; added open question 6 (setup code).
 - 2026-12-05: UI technology decided: server-rendered Razor Pages. Tightened ADM-008 and ADM-009, added ADM-044 (no JavaScript, no external resources), added the Decisions section.
