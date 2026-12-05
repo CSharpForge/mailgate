@@ -216,4 +216,20 @@ public class ApiStartupTests
 
         Assert.NotNull(client);
     }
+
+    [Theory]
+    [InlineData("Mailgate:Access:AllowedNetworks", "not-an-address")]
+    [InlineData("Mailgate:Access:AllowedNetworks", "10.0.0.0/33")]
+    [InlineData("Mailgate:Access:TrustedProxies", "nope")]
+    public void An_invalid_network_setting_refuses_to_start_and_names_the_setting_and_the_entry(string setting, string entry)
+    {
+        var factory = new MailgateFactory();
+        factory.ExtraSettings[$"{setting}:0"] = entry;
+
+        var error = StartFails(factory);
+
+        var text = AllMessages(error);
+        Assert.Contains(setting, text);
+        Assert.Contains(entry, text);
+    }
 }

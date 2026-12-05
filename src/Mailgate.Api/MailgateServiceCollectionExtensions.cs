@@ -24,6 +24,15 @@ public static class MailgateServiceCollectionExtensions
     public static IServiceCollection AddMailgate(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<MailgateOptions>(configuration.GetSection("Mailgate"));
+
+        // Read and checked right away: a bad network entry must stop start-up before anything is served.
+        var access = AccessPolicy.FromConfiguration(configuration);
+        services.AddSingleton(access);
+        if (access.TrustedProxies.Networks.Count > 0)
+        {
+            AccessControlSetup.ConfigureForwardedHeaders(services, access);
+        }
+
         services.AddSingleton(TimeProvider.System);
 
         services.AddDbContextFactory<MailgateDbContext>((sp, options) =>

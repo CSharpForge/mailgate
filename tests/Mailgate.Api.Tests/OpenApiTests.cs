@@ -9,7 +9,11 @@ public class OpenApiTests : IDisposable
     private readonly MailgateFactory _factory = new();
     private readonly HttpClient _client;
 
-    public OpenApiTests() => _client = _factory.CreateClient();
+    public OpenApiTests()
+    {
+        _factory.ExtraSettings["Mailgate:OpenApi:Enabled"] = "true";
+        _client = _factory.CreateClient();
+    }
 
     public void Dispose()
     {

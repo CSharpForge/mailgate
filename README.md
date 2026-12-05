@@ -52,6 +52,25 @@ Create a site key and its hash (give the site the key, put only the hash in conf
 key=$(openssl rand -hex 32); echo "$key"; printf %s "$key" | sha256sum
 ```
 
+## Security: one owner
+
+Mailgate is built for one owner and their own sites, so it is closed by default. Details and tests: [docs/specs/access.md](docs/specs/access.md).
+
+- **Only your networks can use the API.** Anything outside `Mailgate:Access:AllowedNetworks` gets an empty `403`, before any key is looked at. The default is
+  this machine and private networks (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, IPv6 local ranges). A site on another network
+  (a VPS, say) needs its address added, for example `Mailgate__Access__AllowedNetworks__0=203.0.113.0/24`. Listing `0.0.0.0/0` opens it to the world
+  (it logs a warning); do not.
+- **Behind Nginx Proxy Manager, tell mailgate who the proxy is.** Every request then arrives from the proxy's private address, which would look
+  "local". Set `Mailgate__Access__TrustedProxies__0=<the proxy's address or range>` (for a Docker network, its subnet such as `172.18.0.0/16`) so mailgate uses
+  the real caller's address from `X-Forwarded-For`. A request carrying forwarding headers from anyone else, or a forwarding chain longer than the proxy's own
+  entry, is refused instead of guessed at.
+- **Only `/webhooks/*` should face the internet**, because the email providers call it. Each call must carry its provider's secret or signature. In the proxy,
+  publish only that path to the public; keep `/v1/*` reachable from your own networks.
+- **API keys** are random 256-bit values, one per site, stored only as hashes, and rate limited per site. Generate with `openssl rand -hex 32`.
+- **The OpenAPI description is off** unless `Mailgate:OpenApi:Enabled` is true. Responses carry no-store and anti-sniffing headers, and no `Server` header.
+- **Keep secrets out of the repository**: provider keys, webhook secrets, site keys and the connection string go in environment variables or user-secrets.
+- Not built yet: an admin interface. When it comes, it needs a single owner account with a strong password and a second factor, behind the same network check.
+
 ## Connecting a .NET site
 
 Two small libraries live in this repository: `Mailgate.Client` (a typed client with safe retries) and `Mailgate.Client.Identity`
@@ -119,7 +138,7 @@ MAILGATE_URL=https://mail.example.com/ MAILGATE_KEY=<the site's key> python3 doc
 
 Both were run against the real service (real database, real HTTP): send, status, idempotent replay, field errors and a wrong key.
 For other languages, the OpenAPI description is committed at [`docs/openapi/mailgate.v1.json`](docs/openapi/mailgate.v1.json) (and served at
-`/openapi/v1.json`), so tools such as OpenAPI Generator can build a typed client from it. I have not tried any particular generator.
+`/openapi/v1.json` when `Mailgate:OpenApi:Enabled` is true), so tools such as OpenAPI Generator can build a typed client from it. I have not tried any particular generator.
 
 ## Webhooks and suppression
 

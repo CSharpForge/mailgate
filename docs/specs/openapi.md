@@ -11,7 +11,7 @@ description of the endpoints sites use, from which many tools generate typed cli
 
 ## Requirements
 
-- **OAS-001** The API MUST serve its OpenAPI 3 description as JSON at `/openapi/v1.json`, without an API key. — tests: OpenApiTests
+- **OAS-001** When `Mailgate:OpenApi:Enabled` is true (it is false by default, see access.md ACS-008) the API MUST serve its OpenAPI 3 description as JSON at `/openapi/v1.json`, without an API key, and MUST answer 404 when it is not enabled. — tests: OpenApiTests
 - **OAS-002** The description MUST cover exactly `POST /v1/emails` and `GET /v1/emails/{id}`; webhook endpoints MUST NOT appear. — tests: OpenApiTests
 - **OAS-003** `POST /v1/emails` MUST be described with its request body (`to`, `subject`, `htmlBody`, `textBody`, `replyTo`), the optional `Idempotency-Key` header and the answers 202, 400, 401, 422 and 429. — tests: OpenApiTests
 - **OAS-004** `GET /v1/emails/{id}` MUST be described with the answers 200 (including the delivery fields), 401, 404 and 429. — tests: OpenApiTests
@@ -33,7 +33,7 @@ The description contains no secrets: it names the `X-Api-Key` header but no keys
 
 ## Configuration
 
-None. The path is fixed.
+`Mailgate:OpenApi:Enabled` (default false). The path is fixed. Only allowed networks can reach it (access.md).
 
 ## Verification
 
@@ -49,3 +49,4 @@ and compare it with the committed copy.
 ## Change log
 
 - 2026-12-04: Initial spec and implementation (OAS-001 to OAS-008).
+- 2026-12-04: Served only when enabled (default off) for the single-owner lock-down (OAS-001).

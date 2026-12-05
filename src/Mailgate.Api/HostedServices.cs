@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Mailgate.Api;
 
 /// <summary>Refuses to start with a configuration that could never send, so mistakes show up at startup, not as lost mail.</summary>
-public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOptions> options, ILogger<StartupChecks> logger) : IHostedService
+public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOptions> options, AccessPolicy access, ILogger<StartupChecks> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -24,6 +24,12 @@ public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOp
         {
             throw new InvalidOperationException(
                 $"Provider '{provider.Name}' is configured for rotation but no adapter is registered for it.");
+        }
+
+        if (access.Allowed.OpensToEveryone)
+        {
+            logger.LogWarning(
+                "The API is open to every network (Mailgate:Access:AllowedNetworks includes everything). Only the API keys protect it.");
         }
 
         // Building the receivers validates the webhook secrets; a provider without one cannot report bounces.

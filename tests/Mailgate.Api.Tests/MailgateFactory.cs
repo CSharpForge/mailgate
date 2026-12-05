@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Mailgate.Api.Tests;
 
@@ -33,6 +34,9 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     public bool UseInMemoryStores { get; init; } = true;
 
     public bool DeliveryStoreFails { get; init; }
+
+    /// <summary>Every log line written by the application.</summary>
+    public CapturingLoggerProvider Logs { get; } = new();
 
     public string? SiteAHash { get; init; }
 
@@ -82,6 +86,8 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, SimulatedCallerStartupFilter>();
+            services.AddLogging(logging => logging.AddProvider(Logs));
             if (UseInMemoryStores)
             {
                 services.AddSingleton<IMessageEnqueuer>(Queue);

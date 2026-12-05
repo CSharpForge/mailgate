@@ -20,6 +20,10 @@ public sealed class MailgateOptions
 
     public WebhookSettings Webhooks { get; set; } = new();
 
+    public AccessSettings Access { get; set; } = new();
+
+    public OpenApiSettings OpenApi { get; set; } = new();
+
     public RotationOptions Rotation { get; set; } = new();
 
     public RetryOptions Retry { get; set; } = new();
@@ -131,4 +135,20 @@ public sealed class SigningSecretSettings
 {
     /// <summary>Secret. The signing secret the provider shows for the webhook (Resend: whsec_...).</summary>
     public string SigningSecret { get; set; } = string.Empty;
+}
+
+/// <summary>Who may reach the site API. Read by <see cref="AccessPolicy"/> at start-up; see docs/specs/access.md.</summary>
+public sealed class AccessSettings
+{
+    /// <summary>CIDR ranges or addresses. Empty means loopback, link-local and private networks only.</summary>
+    public List<string> AllowedNetworks { get; set; } = [];
+
+    /// <summary>The reverse proxy in front of mailgate (addresses or ranges). Empty means forwarding headers are refused.</summary>
+    public List<string> TrustedProxies { get; set; } = [];
+}
+
+public sealed class OpenApiSettings
+{
+    /// <summary>Publish the OpenAPI description at /openapi/v1.json. Off by default.</summary>
+    public bool Enabled { get; set; }
 }
