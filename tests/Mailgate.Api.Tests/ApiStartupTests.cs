@@ -192,4 +192,28 @@ public class ApiStartupTests
 
         Assert.NotNull(client);
     }
+
+    [Theory]
+    [InlineData("plainsecret")]
+    [InlineData("whsec_not base64!!")]
+    public void An_invalid_resend_signing_secret_refuses_to_start_and_names_the_setting(string secret)
+    {
+        using var factory = ProviderFactory("resend", omit: null);
+        factory.ExtraSettings["Mailgate:Webhooks:Resend:SigningSecret"] = secret;
+
+        var error = StartFails(factory);
+
+        Assert.Contains("Mailgate:Webhooks:Resend:SigningSecret", AllMessages(error));
+    }
+
+    [Fact]
+    public void A_valid_resend_signing_secret_starts()
+    {
+        using var factory = ProviderFactory("resend", omit: null);
+        factory.ExtraSettings["Mailgate:Webhooks:Resend:SigningSecret"] = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+
+        using var client = factory.CreateClient();
+
+        Assert.NotNull(client);
+    }
 }

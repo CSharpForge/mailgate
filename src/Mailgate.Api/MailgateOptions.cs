@@ -18,6 +18,8 @@ public sealed class MailgateOptions
 
     public ResendSettings Resend { get; set; } = new();
 
+    public WebhookSettings Webhooks { get; set; } = new();
+
     public RotationOptions Rotation { get; set; } = new();
 
     public RetryOptions Retry { get; set; } = new();
@@ -105,4 +107,28 @@ public sealed class ResendSettings
 {
     /// <summary>Secret. Environment variable Mailgate__Resend__ApiKey or user-secrets.</summary>
     public string ApiKey { get; set; } = string.Empty;
+}
+
+/// <summary>Secrets that prove a webhook call really came from the provider. A provider without one has no webhook endpoint.</summary>
+public sealed class WebhookSettings
+{
+    public SharedSecretSettings Brevo { get; set; } = new();
+
+    public SharedSecretSettings Mailjet { get; set; } = new();
+
+    public SigningSecretSettings Mailtrap { get; set; } = new();
+
+    public SigningSecretSettings Resend { get; set; } = new();
+}
+
+public sealed class SharedSecretSettings
+{
+    /// <summary>Secret. Environment variable such as Mailgate__Webhooks__Brevo__Secret, or user-secrets.</summary>
+    public string Secret { get; set; } = string.Empty;
+}
+
+public sealed class SigningSecretSettings
+{
+    /// <summary>Secret. The signing secret the provider shows for the webhook (Resend: whsec_...).</summary>
+    public string SigningSecret { get; set; } = string.Empty;
 }

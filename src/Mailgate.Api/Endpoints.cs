@@ -1,6 +1,8 @@
 using System.Threading.RateLimiting;
 using Mailgate.Core.Sites;
 using Mailgate.Core.Submission;
+using Mailgate.Core.Webhooks;
+using System.Text;
 
 namespace Mailgate.Api;
 
@@ -38,11 +40,15 @@ public sealed class SiteResolutionMiddleware(RequestDelegate next)
 public static class Endpoints
 {
     private const int UnauthenticatedRequestsPerMinute = 30;
+    private const int WebhookRequestsPerMinute = 300;
 
     /// <summary>One window per site (its own limit); callers without a valid key share a small window per address.</summary>
     public static PartitionedRateLimiter<HttpContext> CreateRateLimiter() =>
         PartitionedRateLimiter.Create<HttpContext, string>(context =>
-            context.Items[SiteResolutionMiddleware.ItemKey] is Site site
+            context.Request.Path.StartsWithSegments("/webhooks")
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    "webhook:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"), _ => Window(WebhookRequestsPerMinute))
+            : context.Items[SiteResolutionMiddleware.ItemKey] is Site site
                 ? RateLimitPartition.GetFixedWindowLimiter("site:" + site.Id, _ => Window(site.RatePerMinute))
                 : RateLimitPartition.GetFixedWindowLimiter(
                     "anonymous:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
@@ -93,6 +99,54 @@ public static class Endpoints
                     status.Delivery?.ToString(),
                     status.DeliveryDetail,
                     status.DeliveryUpdatedAt));
+        });
+
+        return app;
+    }
+
+    /// <summary>
+    /// Where providers report what happened to a message. No API key: each provider is verified by its own receiver
+    /// (shared secret or signature). Providers retry anything that is not 200, so a server error is deliberate when storage fails.
+    /// </summary>
+    public static IEndpointRouteBuilder MapWebhookEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/webhooks/{provider}", async (
+            string provider,
+            HttpContext http,
+            IEnumerable<IWebhookReceiver> receivers,
+            DeliveryEventProcessor processor,
+            TimeProvider time,
+            ILoggerFactory loggers,
+            CancellationToken ct) =>
+        {
+            var receiver = receivers.FirstOrDefault(r => string.Equals(r.Provider, provider, StringComparison.OrdinalIgnoreCase));
+            if (receiver is null)
+            {
+                return Results.NotFound();
+            }
+
+            var logger = loggers.CreateLogger("Mailgate.Webhooks");
+            using var reader = new StreamReader(http.Request.Body, Encoding.UTF8);
+            var body = await reader.ReadToEndAsync(ct);
+            var headers = http.Request.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+
+            switch (receiver.Receive(new WebhookRequest(headers, body, time.GetUtcNow())))
+            {
+                case WebhookOutcome.Events events:
+                    var summary = await processor.ProcessAsync(events.Items, ct);
+                    logger.LogInformation(
+                        "Webhook {Provider}: {Events} events, {Matched} matched a message, {Suppressed} addresses suppressed",
+                        receiver.Provider, summary.Events, summary.Matched, summary.Suppressed);
+                    return Results.Ok(new { events = summary.Events });
+
+                case WebhookOutcome.Malformed:
+                    logger.LogWarning("Webhook {Provider}: the body could not be read", receiver.Provider);
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The webhook body could not be read.");
+
+                default:
+                    logger.LogWarning("Webhook {Provider}: verification failed", receiver.Provider);
+                    return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Verification failed.");
+            }
         });
 
         return app;

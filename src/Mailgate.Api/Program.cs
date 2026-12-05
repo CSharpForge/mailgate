@@ -6,6 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 1024 * 1024);
 
 builder.Services.AddMailgate(builder.Configuration);
+builder.Services.AddProblemDetails();
 builder.Services.AddRateLimiter(limiter =>
 {
     limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -14,9 +15,12 @@ builder.Services.AddRateLimiter(limiter =>
 
 var app = builder.Build();
 
+// Unhandled errors become a plain 500 (providers retry webhooks on it); details are never sent to the caller.
+app.UseExceptionHandler();
 app.UseMiddleware<SiteResolutionMiddleware>();
 app.UseRateLimiter();
 app.MapEmailEndpoints();
+app.MapWebhookEndpoints();
 
 app.Run();
 

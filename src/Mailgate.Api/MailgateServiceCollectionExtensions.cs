@@ -6,6 +6,7 @@ using Mailgate.Core.Delivery;
 using Mailgate.Infrastructure.Data;
 using Mailgate.Infrastructure.Delivery;
 using Mailgate.Core.Suppression;
+using Mailgate.Core.Webhooks;
 using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Suppression;
 using Mailgate.Infrastructure.Providers.Mailjet;
@@ -67,6 +68,8 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<ISuppressionList>()));
 
         AddProviderAdapters(services, configuration);
+        AddWebhookReceivers(services, configuration);
+        services.AddSingleton<DeliveryEventProcessor>();
 
         // Order matters: checks first, then migrations, then the worker.
         services.AddHostedService<StartupChecks>();
@@ -118,6 +121,29 @@ public static class MailgateServiceCollectionExtensions
                 return new ResendOptions { ApiKey = o.Resend.ApiKey, SenderAddress = o.Sender.Address };
             });
         }
+    }
+
+    /// <summary>
+    /// A webhook receiver exists for each provider that is in the rotation list AND has a webhook secret. Without a secret there is
+    /// no safe way to accept its calls, so that provider simply has no webhook endpoint (startup warns).
+    /// </summary>
+    private static void AddWebhookReceivers(IServiceCollection services, IConfiguration configuration)
+    {
+        var rotation = configuration.GetSection("Mailgate:Rotation:Providers").Get<List<ProviderOptions>>() ?? [];
+
+        void Add(string provider, string settingPath, Func<MailgateOptions, string> secret, Func<string, IWebhookReceiver> create)
+        {
+            var listed = rotation.Any(p => string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase));
+            if (listed && !string.IsNullOrWhiteSpace(configuration[settingPath]))
+            {
+                services.AddSingleton(sp => create(secret(Options(sp))));
+            }
+        }
+
+        Add(BrevoProvider.ProviderName, "Mailgate:Webhooks:Brevo:Secret", o => o.Webhooks.Brevo.Secret, s => new BrevoWebhookReceiver(s));
+        Add(MailjetProvider.ProviderName, "Mailgate:Webhooks:Mailjet:Secret", o => o.Webhooks.Mailjet.Secret, s => new MailjetWebhookReceiver(s));
+        Add(MailtrapProvider.ProviderName, "Mailgate:Webhooks:Mailtrap:SigningSecret", o => o.Webhooks.Mailtrap.SigningSecret, s => new MailtrapWebhookReceiver(s));
+        Add(ResendProvider.ProviderName, "Mailgate:Webhooks:Resend:SigningSecret", o => o.Webhooks.Resend.SigningSecret, s => new ResendWebhookReceiver(s));
     }
 
     /// <summary>One HTTP adapter: its own HttpClient (fixed HTTPS base address, 30 s timeout, rotating connections) and options.</summary>

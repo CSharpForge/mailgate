@@ -7,6 +7,9 @@ public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMe
 {
     private readonly object _gate = new();
 
+    /// <summary>Lock shared with other in-memory doubles that touch the same messages.</summary>
+    public object Gate => _gate;
+
     /// <summary>The stored messages. Read it after the activity has settled.</summary>
     public List<QueuedMessage> Messages { get; } = [];
 

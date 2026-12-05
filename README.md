@@ -52,6 +52,29 @@ Create a site key and its hash (give the site the key, put only the hash in conf
 key=$(openssl rand -hex 32); echo "$key"; printf %s "$key" | sha256sum
 ```
 
+## Webhooks and suppression
+
+Providers tell mailgate what happened to each message (delivered, bounced, spam complaint, unsubscribed). Mailgate records the
+state on the message (visible as `delivery` in the status endpoint) and adds addresses that hard-bounced, were invalid,
+complained or unsubscribed to a suppression list shared by all sites. Mailgate never sends to a suppressed address, and a
+request for one gets `422`.
+
+Each provider you use needs a webhook pointing at your mailgate host, plus a matching secret in mailgate's settings. Without a
+secret that provider has no webhook endpoint (and startup warns that its bounces are not tracked).
+
+| Provider | Webhook URL | Secret setting | How the provider proves the call |
+|---|---|---|---|
+| Brevo | `https://<host>/webhooks/brevo` | `Mailgate:Webhooks:Brevo:Secret` | Not signed. Add the header `X-Webhook-Token: <secret>` to the webhook (Brevo's API `headers` field). |
+| Mailjet | `https://<host>/webhooks/mailjet` | `Mailgate:Webhooks:Mailjet:Secret` | Not signed. Use Basic authentication in the callback URL (`https://mailgate:<secret>@<host>/webhooks/mailjet`). |
+| Mailtrap | `https://<host>/webhooks/mailtrap` | `Mailgate:Webhooks:Mailtrap:SigningSecret` | HMAC signature; paste the webhook's signing secret. |
+| Resend | `https://<host>/webhooks/resend` | `Mailgate:Webhooks:Resend:SigningSecret` | Svix signature; paste the `whsec_...` secret. |
+
+Set secrets as environment variables (for example `Mailgate__Webhooks__Resend__SigningSecret`) or with `dotnet user-secrets`.
+Generate a shared secret for Brevo or Mailjet with `openssl rand -hex 32`. Details and limits: [docs/specs/webhooks.md](docs/specs/webhooks.md),
+[docs/specs/suppression.md](docs/specs/suppression.md), [docs/specs/delivery.md](docs/specs/delivery.md).
+
+To let a suppressed address be mailed again (a false positive), delete its row: `DELETE FROM Suppressions WHERE Address = 'user@example.com'`.
+
 ## API
 
 ```bash
@@ -61,7 +84,7 @@ curl -X POST https://mail.example.test/v1/emails \
 # 202 {"id":"...","status":"Queued"}
 
 curl https://mail.example.test/v1/emails/<id> -H "X-Api-Key: $KEY"
-# 200 {"id":"...","status":"Sent","attempts":0,"provider":"brevo",...}
+# 200 {"id":"...","status":"Sent","attempts":0,"provider":"brevo","delivery":"Delivered",...}
 ```
 
 See [docs/specs/send-api.md](docs/specs/send-api.md).

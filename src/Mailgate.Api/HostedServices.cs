@@ -1,6 +1,7 @@
 using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Sites;
+using Mailgate.Core.Webhooks;
 using Mailgate.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Mailgate.Api;
 
 /// <summary>Refuses to start with a configuration that could never send, so mistakes show up at startup, not as lost mail.</summary>
-public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOptions> options) : IHostedService
+public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOptions> options, ILogger<StartupChecks> logger) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -23,6 +24,15 @@ public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOp
         {
             throw new InvalidOperationException(
                 $"Provider '{provider.Name}' is configured for rotation but no adapter is registered for it.");
+        }
+
+        // Building the receivers validates the webhook secrets; a provider without one cannot report bounces.
+        var receivers = services.GetServices<IWebhookReceiver>().Select(r => r.Provider).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var provider in configured.Where(p => !receivers.Contains(p.Name)))
+        {
+            logger.LogWarning(
+                "No webhook secret is set for provider '{Provider}': its bounces, complaints and unsubscribes will not be tracked.",
+                provider.Name);
         }
 
         // Building these validates site ids, key hashes, rate limits, quotas and duplicate provider names.

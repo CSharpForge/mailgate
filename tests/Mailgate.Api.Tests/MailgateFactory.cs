@@ -32,6 +32,8 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
 
     public bool UseInMemoryStores { get; init; } = true;
 
+    public bool DeliveryStoreFails { get; init; }
+
     public string? SiteAHash { get; init; }
 
     public Dictionary<string, string> ExtraSettings { get; } = new();
@@ -87,6 +89,9 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<IMessageReader>(Queue);
                 services.AddSingleton<IUsageStore>(Usage);
                 services.AddSingleton<Mailgate.Core.Suppression.ISuppressionList>(Suppressions);
+                services.AddSingleton<Mailgate.Core.Delivery.IDeliveryStore>(
+                    DeliveryStoreFails ? new FailingDeliveryStore() : new InMemoryDeliveryStore(Queue));
+                services.AddSingleton<Mailgate.Core.Webhooks.IWebhookReceiver>(new FakeWebhookReceiver());
             }
 
             if (RegisterProvider)
