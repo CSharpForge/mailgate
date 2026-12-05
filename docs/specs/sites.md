@@ -27,6 +27,8 @@ rate limit. A site is identified by its key. Only a hash of the key is stored in
 - Hash comparison is constant-time.
 - The site's display name is the only From name mailgate will use for that site.
 - Sites are read from configuration at startup. Changing them needs a restart. An admin UI is a planned feature.
+- **Planned change (decided, not built):** when the admin interface is built, sites move into the database and `Mailgate:Sites` becomes a one-time seed (see admin.md ADM-015 to ADM-018).
+  The requirements above stay in force and are re-tested against the stored sites; this spec is updated in the same commits as that code.
 
 ## Security and privacy notes
 
@@ -50,3 +52,4 @@ SIT-006 is checked in code review: nothing logs request headers.
 ## Change log
 
 - 2026-12-04: Initial draft (SIT-001 to SIT-006).
+- 2026-12-05: Noted the decided move of sites into the database (admin.md ADM-015 to ADM-018). No requirement changed.

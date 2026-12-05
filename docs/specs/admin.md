@@ -12,7 +12,7 @@ to manage sites and their keys, see the message log, see how much of each provid
 suppression list. It is never used by sites and never reachable from the public internet.
 
 > **This spec is a draft.** The requirements below are proposals to review. The UI technology, the owner sign-in and the owner account setup
-> are decided (see Decisions); three other decisions are still open (see Open questions). Nothing here is built.
+> where sites live are decided (see Decisions); two other decisions are still open (see Open questions). Nothing here is built.
 
 ## Requirements
 
@@ -46,9 +46,13 @@ written and the line is changed to name that test class (the spec consistency te
 
 - **ADM-010** The sites page MUST list each site's id, display name, default Reply-To, rate limit, bound networks, enabled state and when its key was last created. It MUST NOT show a key or a key hash. — tests: manual
 - **ADM-011** Creating a site MUST validate its fields by the rules of SIT-004 and ACS-013, generate a random 256-bit key, show that key exactly once, and store only its SHA-256 hash. — tests: manual
-- **ADM-012** Editing a site's display name, Reply-To, rate limit or networks MUST take effect without restarting mailgate. — tests: manual
+- **ADM-012** Editing a site's display name, Reply-To, rate limit or networks MUST take effect for the next request, without restarting mailgate. — tests: manual
 - **ADM-013** Rotating a site's key MUST show the new key exactly once and MUST stop the old key from working at once. — tests: manual
 - **ADM-014** Disabling a site MUST make its key behave like an unknown key (HTTP 401) and MUST keep its message history. — tests: manual
+- **ADM-015** Sites MUST be stored in the database, and the database MUST be the only source of sites once the admin interface exists. — tests: manual
+- **ADM-016** On start, when the database holds no sites and `Mailgate:Sites` (the config file) lists some, mailgate MUST import them once, keeping their key hashes so that no site needs a new key. After that the file's `Mailgate:Sites` MUST be ignored and a warning naming the setting MUST be logged at each start while it is still present. — tests: manual
+- **ADM-017** A site's id MUST NOT change after creation and MUST NOT be reused, even by a disabled site, because messages refer to it. A site MUST NOT be deleted, only disabled. — tests: manual
+- **ADM-018** The rules of SIT-004 (unique ids, unique 64-hex key hashes, rate limit of at least 1) and ACS-013 (valid networks) MUST hold for every stored site, and an edit that breaks one MUST be refused with a message naming the field. — tests: manual
 
 ### Message log and provider usage
 
@@ -75,6 +79,8 @@ written and the line is changed to name that test class (the spec consistency te
 - **Where it is served.** Under its own path prefix (for example `/admin`), so the proxy can keep it off the public webhook host. The deployment guide
   already publishes only `/webhooks/` to the internet, so the admin interface is private by that rule as well as by ADM-002.
 - **Keys are shown once.** After creating a site or rotating its key the page shows the key a single time with a warning. Mailgate keeps only the hash and cannot show it again.
+- **One owner, so no edit conflicts.** There is one person using the interface, so there is no locking and no "someone else changed this" handling: if the same page is open in two tabs, the last save wins.
+  The one concurrency rule that stays is ADM-051 (two setups at once give one account), because that guards against an outsider racing the owner, not against a second user.
 - **Messages in flight.** Rotating or disabling a key never touches messages already accepted; they are still sent.
 - **Locked out.** If the owner loses the password or second factor, recovery is done outside the interface (a documented command or setting on the host), never through a
   "forgot password" email, because mailgate is the mail system and there must be no recovery path that anyone but the host's owner can reach.
@@ -97,6 +103,7 @@ What it deliberately never stores, logs or shows: plain keys after creation, pas
 ## Configuration
 
 - `Mailgate:Admin:Enabled`: default false (ADM-001).
+- `Mailgate:Sites` (config file or environment): becomes a one-time seed for an empty database (ADM-016) and is ignored afterwards. Provider order, quotas and credentials stay in configuration.
 - Further settings (session idle time, lockout rules, how the owner account is created) depend on the open questions and are listed here once decided.
 
 ## Verification
@@ -125,6 +132,16 @@ are done by hand in Chrome against a local instance. Until then every requiremen
   The risk of this choice is that whoever reaches the setup page first becomes the owner. It is limited by: the admin interface is off by default, so the owner turns it on on purpose
   (ADM-001); the setup page obeys the network check (ADM-051); it vanishes for good once an owner exists (ADM-050); and the account is not usable until a valid authenticator code is
   entered (ADM-052).
+- **2026-12-05, where sites live: in the database, with the config file as a one-time seed, chosen by the owner** (the recommended option). Today sites are read from `config/mailgate.json`
+  at startup and the file is mounted read-only (sites.md, operations.md), so any change means editing a file and restarting. The alternatives were keeping the file as the only source (the
+  interface would only list sites and generate keys) and merging both (two places to look and a rule for clashing ids). Consequences, all made in the same commits as the code:
+  - A Sites table (a new migration) and a small Core interface for reading and changing sites. `ApiKeyAuthenticator`, which today is built once from a fixed list, must read current sites.
+    The existing rules (SIT-001 to SIT-005, ACS-011 to ACS-013) stay and are re-tested against the stored sites.
+  - `sites.md` (SIT), `operations.md` (OPS), the example config, the smoke test and the deploy guide change: `Sites` in the file is optional and only seeds (ADM-016).
+  - Messages already store only the site's id, with no link to the sites list, so history stays valid whatever happens to a site. That is why ids are permanent and sites are only ever
+    disabled (ADM-017).
+  - Sites are backed up with the database, and a site change is no longer visible in the config file. The audit log (ADM-040) is the record of changes.
+  - Anyone who can write to the database can add a site key hash. They could already read and change the queue, so this is no new reach, but it is another reason to keep the database login private.
 - **2026-12-05, a setup code guards the first-run page: yes, chosen by the owner** (the recommended safeguard). Mailgate writes a one-time code to its log at startup and the setup page
   needs it (ADM-056, ADM-057), so only someone who can read the host's logs (`docker compose logs mailgate`) can become the owner, even if the page is reached by the wrong person.
   This is a deliberate, narrow exception to the rule of never logging secrets (CLAUDE.md rule 6): the code is random, lives in memory only, is logged once per start, is worthless
@@ -134,9 +151,6 @@ are done by hand in Chrome against a local instance. Until then every requiremen
 
 These need the owner's decision before the requirements can be accepted and tests written.
 
-2. **Where sites live.** Sites are read from `config/mailgate.json` at startup (sites.md). Editing them in the interface (ADM-012, ADM-013) means either moving them into the database
-   (the interface edits them; the file only seeds the first start) or keeping the file as the source and making the interface read-only for sites. The recommendation is the database,
-   which changes `sites.md` (SIT) and the OPS configuration, and is done in the same commits as the code.
 4. **Recipients in the log.** The status API deliberately never returns recipients (API-006, API-009). The log could show them masked (`a***@example.com`), in full, or not at all.
    The draft says not at all; showing them means storing or reading content that the rest of mailgate avoids exposing.
 5. **Adding and retaining.** Whether the owner may add a suppression entry by hand (a reason of "manual") and whether old messages should be purged after some time (nothing purges them today,
@@ -153,6 +167,7 @@ These need the owner's decision before the requirements can be accepted and test
 ## Change log
 
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
+- 2026-12-05: Where sites live decided: the database, with the config file as a one-time seed. Added ADM-015 to ADM-018, tightened ADM-012, updated Configuration; open question 2 closed.
 - 2026-12-05: Setup code decided: the first-run page needs a one-time code written to the log (ADM-056, ADM-057); open question 6 closed.
 - 2026-12-05: Owner sign-in decided: ASP.NET Core Identity with TOTP; owner account created on a first-run setup page (with the risk and safeguards recorded). Revised ADM-004 and ADM-005; added ADM-050 to ADM-055; added open question 6 (setup code).
 - 2026-12-05: UI technology decided: server-rendered Razor Pages. Tightened ADM-008 and ADM-009, added ADM-044 (no JavaScript, no external resources), added the Decisions section.
