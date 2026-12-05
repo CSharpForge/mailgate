@@ -30,8 +30,25 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
     {
         await using var ctx = factory.CreateDbContext();
         ctx.Messages.Add(message);
-        await ctx.SaveChangesAsync(ct);
+        try
+        {
+            await ctx.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (message.IdempotencyKey is not null && IsUniqueViolation(ex))
+        {
+            throw new DuplicateIdempotencyKeyException(message.SiteId, message.IdempotencyKey);
+        }
     }
+
+    public async Task<QueuedMessage?> FindByIdempotencyKeyAsync(string siteId, string key, CancellationToken ct = default)
+    {
+        await using var ctx = factory.CreateDbContext();
+        return await ctx.Messages.AsNoTracking().SingleOrDefaultAsync(m => m.SiteId == siteId && m.IdempotencyKey == key, ct);
+    }
+
+    // SQL Server error numbers for a duplicate key in a unique index (2601) or unique constraint (2627).
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 };
 
     public async Task<QueuedMessage?> GetAsync(Guid id, CancellationToken ct = default)
     {

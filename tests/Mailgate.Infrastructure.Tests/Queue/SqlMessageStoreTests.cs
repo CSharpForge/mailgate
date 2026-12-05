@@ -223,4 +223,54 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         Assert.Null(await store.ClaimNextAsync(Now.AddDays(1)));
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkSuppressedAsync(Guid.NewGuid(), "x"));
     }
+
+    [Fact]
+    public async Task A_message_is_found_by_site_and_idempotency_key_and_the_pair_is_unique()
+    {
+        var (_, store) = await CreateAsync();
+        var first = QueuedMessage.Create("site-a", new OutgoingEmail("u@example.test", "A", null, "Hi", null, "Hi"), Now, idempotencyKey: "key-1");
+        await store.EnqueueAsync(first);
+
+        Assert.Equal(first.Id, (await store.FindByIdempotencyKeyAsync("site-a", "key-1"))?.Id);
+        Assert.Null(await store.FindByIdempotencyKeyAsync("site-b", "key-1"));
+        Assert.Null(await store.FindByIdempotencyKeyAsync("site-a", "key-2"));
+
+        var second = QueuedMessage.Create("site-a", new OutgoingEmail("u@example.test", "A", null, "Hi", null, "Hi"), Now, idempotencyKey: "key-1");
+        await Assert.ThrowsAsync<DuplicateIdempotencyKeyException>(() => store.EnqueueAsync(second));
+
+        var otherSite = QueuedMessage.Create("site-b", new OutgoingEmail("u@example.test", "B", null, "Hi", null, "Hi"), Now, idempotencyKey: "key-1");
+        await store.EnqueueAsync(otherSite);
+    }
+
+    [Fact]
+    public async Task Messages_without_a_key_never_collide()
+    {
+        var (_, store) = await CreateAsync();
+
+        await store.EnqueueAsync(NewMessage(Now));
+        await store.EnqueueAsync(NewMessage(Now));
+    }
+
+    [Fact]
+    public async Task Many_requests_with_the_same_new_key_at_once_leave_exactly_one_message()
+    {
+        var (db, store) = await CreateAsync();
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => Task.Run(async () =>
+        {
+            try
+            {
+                await store.EnqueueAsync(QueuedMessage.Create("site-a", new OutgoingEmail("u@example.test", "A", null, "Hi", null, "Hi"), Now, idempotencyKey: "same"));
+                return true;
+            }
+            catch (DuplicateIdempotencyKeyException)
+            {
+                return false;
+            }
+        })));
+
+        Assert.Equal(1, results.Count(r => r));
+        await using var ctx = db.CreateDbContext();
+        Assert.Equal(1, await ctx.Messages.CountAsync(m => m.IdempotencyKey == "same"));
+    }
 }

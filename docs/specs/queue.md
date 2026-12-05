@@ -38,6 +38,7 @@ Persistence (SQL Server):
 - **QUE-024** Marking a message sent, rescheduling it or failing it MUST be saved, with provider, attempts, next attempt time and error as given. — tests: SqlMessageStoreTests
 - **QUE-025** Recording an outcome for a message that does not exist MUST fail. — tests: SqlMessageStoreTests
 - **QUE-026** A message MUST be readable by its id, and an unknown id MUST give nothing. — tests: SqlMessageStoreTests
+- **QUE-029** A message MUST be findable by site and idempotency key, and a second message with the same site and key MUST be refused by the store with a duplicate-key error. — tests: SqlMessageStoreTests
 - **QUE-028** A message MUST be markable as Suppressed with a reason, and a Suppressed message MUST NOT be claimed again. — tests: SqlMessageStoreTests
 - **QUE-027** Marking a message sent MUST also save the provider message id when there is one. — tests: SqlMessageStoreTests
 
@@ -79,6 +80,7 @@ SQL Server persistence is verified by integration tests against a real SQL Serve
 - 2026-12-04: Initial draft with dispatcher and retry policy requirements (QUE-001 to QUE-013).
 - 2026-12-04: Added SQL Server persistence requirements (QUE-020 to QUE-025).
 - 2026-12-04: Added read by id (QUE-026) for the status endpoint.
+- 2026-12-04: Added QUE-029 (idempotency key lookup and uniqueness).
 - 2026-12-04: Added QUE-028 (Suppressed status; see suppression.md).
 - 2026-12-04: Added QUE-027 (provider message id on sent).
 - 2026-12-04: QUE-008 now covers provider timeouts (they were rethrown as cancellations before).

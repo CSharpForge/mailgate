@@ -47,6 +47,10 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("DeliveryUpdatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -78,6 +82,10 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Provider", "ProviderMessageId");
+
+                    b.HasIndex("SiteId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
 
                     b.HasIndex("Status", "NextAttemptAt");
 

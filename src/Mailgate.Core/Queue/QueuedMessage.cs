@@ -43,7 +43,15 @@ public sealed class QueuedMessage
 
     public DateTimeOffset? DeliveryUpdatedAt { get; private set; }
 
-    public static QueuedMessage Create(string siteId, OutgoingEmail email, DateTimeOffset now, DateTimeOffset? dueAt = null)
+    /// <summary>Chosen by the site; a site's key is unique, so a repeated request finds the original message.</summary>
+    public string? IdempotencyKey { get; private set; }
+
+    public static QueuedMessage Create(
+        string siteId,
+        OutgoingEmail email,
+        DateTimeOffset now,
+        DateTimeOffset? dueAt = null,
+        string? idempotencyKey = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(siteId);
         ArgumentNullException.ThrowIfNull(email);
@@ -56,6 +64,7 @@ public sealed class QueuedMessage
             Status = MessageStatus.Queued,
             CreatedAt = now,
             NextAttemptAt = dueAt ?? now,
+            IdempotencyKey = idempotencyKey,
         };
     }
 

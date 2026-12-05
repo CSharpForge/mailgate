@@ -4,4 +4,7 @@ namespace Mailgate.Core.Queue;
 public interface IMessageReader
 {
     Task<QueuedMessage?> GetAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>The site's message that was submitted with this idempotency key, if any.</summary>
+    Task<QueuedMessage?> FindByIdempotencyKeyAsync(string siteId, string key, CancellationToken ct = default);
 }

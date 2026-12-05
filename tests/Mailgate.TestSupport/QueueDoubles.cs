@@ -17,6 +17,11 @@ public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMe
     {
         lock (_gate)
         {
+            if (message.IdempotencyKey is not null && Messages.Any(m => m.SiteId == message.SiteId && m.IdempotencyKey == message.IdempotencyKey))
+            {
+                throw new DuplicateIdempotencyKeyException(message.SiteId, message.IdempotencyKey);
+            }
+
             Messages.Add(message);
         }
 
@@ -41,6 +46,14 @@ public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMe
         lock (_gate)
         {
             return Task.FromResult(Messages.FirstOrDefault(m => m.Id == id));
+        }
+    }
+
+    public Task<QueuedMessage?> FindByIdempotencyKeyAsync(string siteId, string key, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(Messages.FirstOrDefault(m => m.SiteId == siteId && m.IdempotencyKey == key));
         }
     }
 

@@ -129,4 +129,80 @@ public class EmailSubmissionServiceTests
 
         Assert.IsType<SubmissionResult.Rejected>(result);
     }
+
+    [Fact]
+    public async Task A_second_request_with_the_same_key_returns_the_original_id_and_queues_nothing_more()
+    {
+        var first = (SubmissionResult.Accepted)await _service.SubmitAsync(SiteA, Request(), "key-1");
+
+        var again = await _service.SubmitAsync(SiteA, Request() with { Subject = "A different subject" }, "key-1");
+
+        var replay = Assert.IsType<SubmissionResult.Replayed>(again);
+        Assert.Equal(first.Id, replay.Id);
+        Assert.Single(_queue.Messages);
+    }
+
+    [Fact]
+    public async Task The_same_key_from_another_site_is_a_different_message()
+    {
+        await _service.SubmitAsync(SiteA, Request(), "key-1");
+
+        var other = await _service.SubmitAsync(SiteB, Request(), "key-1");
+
+        Assert.IsType<SubmissionResult.Accepted>(other);
+        Assert.Equal(2, _queue.Messages.Count);
+    }
+
+    [Fact]
+    public async Task Requests_without_a_key_are_never_treated_as_repeats()
+    {
+        await _service.SubmitAsync(SiteA, Request());
+        await _service.SubmitAsync(SiteA, Request());
+
+        Assert.Equal(2, _queue.Messages.Count);
+    }
+
+    [Fact]
+    public async Task A_replay_wins_over_a_later_suppression_of_the_address()
+    {
+        var first = (SubmissionResult.Accepted)await _service.SubmitAsync(SiteA, Request(), "key-1");
+        await _suppressed.AddAsync("user@example.test", Core.Suppression.SuppressionReason.HardBounce, null, Now);
+
+        var again = await _service.SubmitAsync(SiteA, Request(), "key-1");
+
+        Assert.Equal(first.Id, Assert.IsType<SubmissionResult.Replayed>(again).Id);
+    }
+
+    [Fact]
+    public async Task A_request_that_loses_a_race_for_the_same_key_gets_the_winners_id()
+    {
+        var racing = new RacingEnqueuer(_queue);
+        var service = new EmailSubmissionService(racing, _queue, new FakeTime(Now), _suppressed);
+
+        var result = await service.SubmitAsync(SiteA, Request(), "key-1");
+
+        var replay = Assert.IsType<SubmissionResult.Replayed>(result);
+        Assert.Equal(_queue.Messages.Single().Id, replay.Id);
+    }
+
+    [Fact]
+    public async Task An_invalid_key_is_rejected_and_nothing_is_queued()
+    {
+        var result = await _service.SubmitAsync(SiteA, Request(), "bad key");
+
+        var rejected = Assert.IsType<SubmissionResult.Rejected>(result);
+        Assert.Contains("idempotencyKey", rejected.Errors.Keys);
+        Assert.Empty(_queue.Messages);
+    }
+
+    /// <summary>Stores the "winner" first, then reports a duplicate, as the database does when two requests race.</summary>
+    private sealed class RacingEnqueuer(InMemoryWorkQueue queue) : IMessageEnqueuer
+    {
+        public async Task EnqueueAsync(QueuedMessage message, CancellationToken ct = default)
+        {
+            var winner = QueuedMessage.Create(message.SiteId, message.Email, Now, idempotencyKey: message.IdempotencyKey);
+            await queue.EnqueueAsync(winner, ct);
+            throw new DuplicateIdempotencyKeyException(message.SiteId, message.IdempotencyKey!);
+        }
+    }
 }

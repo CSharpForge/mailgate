@@ -70,10 +70,12 @@ public static class Endpoints
 
         v1.MapPost("/emails", async (HttpContext http, SendEmailRequest body, EmailSubmissionService service, CancellationToken ct) =>
         {
-            var result = await service.SubmitAsync(CurrentSite(http), body, ct);
+            var idempotencyKey = http.Request.Headers["Idempotency-Key"].FirstOrDefault();
+            var result = await service.SubmitAsync(CurrentSite(http), body, idempotencyKey, ct);
             return result switch
             {
                 SubmissionResult.Accepted accepted => Results.Accepted($"/v1/emails/{accepted.Id}", new AcceptedResponse(accepted.Id, "Queued")),
+                SubmissionResult.Replayed replayed => ReplayedResponse(http, replayed),
                 SubmissionResult.Suppressed suppressed => Results.Problem(
                     statusCode: StatusCodes.Status422UnprocessableEntity,
                     title: "The recipient is suppressed and will not be mailed.",
@@ -150,6 +152,12 @@ public static class Endpoints
         });
 
         return app;
+    }
+
+    private static IResult ReplayedResponse(HttpContext http, SubmissionResult.Replayed replayed)
+    {
+        http.Response.Headers["Idempotent-Replayed"] = "true";
+        return Results.Accepted($"/v1/emails/{replayed.Id}", new AcceptedResponse(replayed.Id, "Queued"));
     }
 
     private static Site CurrentSite(HttpContext http) => (Site)http.Items[SiteResolutionMiddleware.ItemKey]!;

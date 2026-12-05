@@ -19,6 +19,9 @@ The HTTP interface that sites use to hand mailgate a message and to check what h
 - **API-007** `GET /v1/emails/{id}` for an unknown message or another site's message MUST answer 404. — tests: SendApiTests, EmailSubmissionServiceTests
 - **API-008** A request `replyTo` MUST replace the site's default Reply-To. — tests: EmailSubmissionServiceTests
 - **API-009** The service MUST hold no message content in its responses other than the id and status fields above. — tests: SendApiTests
+- **API-012** `POST /v1/emails` MAY carry an `Idempotency-Key` header (1 to 128 visible ASCII characters, scoped to the calling site). A request whose key the site has already used MUST return 202 with the original message id and the header `Idempotent-Replayed: true`, and MUST queue nothing. — tests: SendApiTests, EmailSubmissionServiceTests
+- **API-013** An invalid `Idempotency-Key` MUST get 400 naming `idempotencyKey`. — tests: SendApiTests, IdempotencyKeysTests
+- **API-014** Two requests with the same new key at the same moment MUST end with one queued message, both answers carrying its id. — tests: SqlMessageStoreTests, EmailSubmissionServiceTests
 - **API-011** A request to a suppressed recipient MUST get 422 with the reason (see suppression.md SUP-007). — tests: SendApiTests
 - **API-010** The status response MUST include `delivery` and `deliveryDetail` (null until a provider reports something). — tests: SendApiTests
 
@@ -27,6 +30,7 @@ The HTTP interface that sites use to hand mailgate a message and to check what h
 - 202 means "accepted into the queue", not "delivered". Poll the GET endpoint or wait for webhooks (later feature).
 - A site exceeding its per-minute rate gets 429 (see sites.md SIT-005).
 - Error bodies use the standard problem-details format; the 400 body contains an `errors` object keyed by field name.
+- A replay returns the original message whatever the new body says (the body is not compared). Use a new key for a new message.
 - One recipient per request. Send several requests for several recipients.
 
 ## Security and privacy notes
@@ -49,5 +53,6 @@ Unit tests for validation and submission. `SendApiTests` run the real pipeline t
 ## Change log
 
 - 2026-12-04: Initial draft (API-001 to API-009).
+- 2026-12-04: Added API-012 to API-014 (idempotency key, so clients can retry safely).
 - 2026-12-04: Added API-011 (suppressed recipients).
 - 2026-12-04: Added API-010 (delivery fields in the status response).

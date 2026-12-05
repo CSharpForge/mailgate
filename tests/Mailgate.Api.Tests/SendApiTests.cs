@@ -210,4 +210,60 @@ public class SendApiTests : IDisposable
         Assert.Equal("Complaint", json.GetProperty("reason").GetString());
         Assert.Empty(_factory.Queue.Messages);
     }
+
+    private Task<HttpResponseMessage> PostWithKeyAsync(object body, string? idempotencyKey, string apiKey = MailgateFactory.KeyA)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/v1/emails") { Content = JsonContent.Create(body) };
+        request.Headers.Add("X-Api-Key", apiKey);
+        if (idempotencyKey is not null)
+        {
+            request.Headers.Add("Idempotency-Key", idempotencyKey);
+        }
+
+        return _client.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task Repeating_a_request_with_the_same_idempotency_key_returns_the_original_message_and_queues_nothing_more()
+    {
+        var first = await PostWithKeyAsync(ValidBody(), "key-1");
+        var again = await PostWithKeyAsync(ValidBody("Changed"), "key-1");
+
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, again.StatusCode);
+        Assert.False(first.Headers.Contains("Idempotent-Replayed"));
+        Assert.Equal("true", Assert.Single(again.Headers.GetValues("Idempotent-Replayed")));
+        Assert.Equal((await JsonAsync(first)).GetProperty("id").GetGuid(), (await JsonAsync(again)).GetProperty("id").GetGuid());
+        Assert.Single(_factory.Queue.Messages);
+    }
+
+    [Fact]
+    public async Task Different_keys_and_different_sites_are_separate_messages()
+    {
+        await PostWithKeyAsync(ValidBody(), "key-1");
+        await PostWithKeyAsync(ValidBody(), "key-2");
+        await PostWithKeyAsync(ValidBody(), "key-1", MailgateFactory.KeyB);
+
+        Assert.Equal(3, _factory.Queue.Messages.Count);
+    }
+
+    [Theory]
+    [InlineData("has space")]
+    [InlineData("caf\u00e9")]
+    public async Task An_invalid_idempotency_key_gets_400_and_queues_nothing(string key)
+    {
+        var response = await PostWithKeyAsync(ValidBody(), key);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await JsonAsync(response)).GetProperty("errors").TryGetProperty("idempotencyKey", out _));
+        Assert.Empty(_factory.Queue.Messages);
+    }
+
+    [Fact]
+    public async Task An_over_long_idempotency_key_gets_400()
+    {
+        var response = await PostWithKeyAsync(ValidBody(), new string('k', 129));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }

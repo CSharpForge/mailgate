@@ -31,6 +31,8 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             message.Property(m => m.Delivery).HasConversion<string>().HasMaxLength(16);
             message.Property(m => m.DeliveryDetail).HasMaxLength(QueuedMessage.MaxDeliveryDetail);
             message.HasIndex(m => new { m.Provider, m.ProviderMessageId });
+            message.Property(m => m.IdempotencyKey).HasMaxLength(128);
+            message.HasIndex(m => new { m.SiteId, m.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
             message.Property<DateTimeOffset?>(ClaimedAt);
             message.HasIndex(m => new { m.Status, m.NextAttemptAt });
 

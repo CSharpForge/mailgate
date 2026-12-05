@@ -12,6 +12,9 @@ public abstract record SubmissionResult
     public sealed record Rejected(IReadOnlyDictionary<string, string> Errors) : SubmissionResult;
 
     public sealed record Suppressed(SuppressionReason Reason) : SubmissionResult;
+
+    /// <summary>The site already submitted this idempotency key; this is the original message.</summary>
+    public sealed record Replayed(Guid Id) : SubmissionResult;
 }
 
 /// <summary>What a site may learn about its message. Deliberately has no recipient, subject or body.</summary>
@@ -33,9 +36,27 @@ public sealed class EmailSubmissionService(
     TimeProvider time,
     ISuppressionList suppression)
 {
-    public async Task<SubmissionResult> SubmitAsync(Site site, SendEmailRequest request, CancellationToken ct = default)
+    public async Task<SubmissionResult> SubmitAsync(
+        Site site,
+        SendEmailRequest request,
+        string? idempotencyKey = null,
+        CancellationToken ct = default)
     {
-        var errors = EmailRequestValidator.Validate(request);
+        var errors = new Dictionary<string, string>(EmailRequestValidator.Validate(request));
+
+        if (idempotencyKey is not null)
+        {
+            if (!IdempotencyKeys.IsValid(idempotencyKey))
+            {
+                errors["idempotencyKey"] = $"Must be 1 to {IdempotencyKeys.MaxLength} visible ASCII characters, with no spaces.";
+            }
+            else if (await reader.FindByIdempotencyKeyAsync(site.Id, idempotencyKey, ct) is { } original)
+            {
+                // A repeat of an earlier request: answer with the original, whatever has changed since (suppression, body).
+                return new SubmissionResult.Replayed(original.Id);
+            }
+        }
+
         if (errors.Count > 0)
         {
             return new SubmissionResult.Rejected(errors);
@@ -56,8 +77,18 @@ public sealed class EmailSubmissionService(
             request.HtmlBody,
             request.TextBody);
 
-        var message = QueuedMessage.Create(site.Id, email, time.GetUtcNow());
-        await enqueuer.EnqueueAsync(message, ct);
+        var message = QueuedMessage.Create(site.Id, email, time.GetUtcNow(), idempotencyKey: idempotencyKey);
+        try
+        {
+            await enqueuer.EnqueueAsync(message, ct);
+        }
+        catch (DuplicateIdempotencyKeyException) when (idempotencyKey is not null)
+        {
+            // Another request with the same key got in first; both callers end up with that one message.
+            var winner = await reader.FindByIdempotencyKeyAsync(site.Id, idempotencyKey, ct) ?? throw new InvalidOperationException("The message that won the idempotency race could not be found.");
+            return new SubmissionResult.Replayed(winner.Id);
+        }
+
         return new SubmissionResult.Accepted(message.Id);
     }
 
