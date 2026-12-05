@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Builds the real image and runs it with a throwaway SQL Server, then checks it works and is locked down.
+# Uses its own compose project, port and temporary files; everything is removed at the end. Needs: docker, curl, openssl.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+PROJECT=mailgate-smoke
+PORT=18090
+IMAGE=mailgate:smoke
+WORK=$(mktemp -d)
+FAILED=0
+
+compose() { docker compose --project-name "$PROJECT" --env-file "$WORK/.env" "$@"; }
+
+cleanup() {
+  compose --profile local-db down --volumes --remove-orphans >/dev/null 2>&1 || true
+  docker image rm "$IMAGE" >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+check() { # check "description" expected actual
+  if [ "$2" = "$3" ]; then echo "  ok   $1"; else echo "  FAIL $1 (expected $2, got $3)"; FAILED=1; fi
+}
+
+KEY=$(openssl rand -hex 32)
+HASH=$(printf %s "$KEY" | sha256sum | cut -d' ' -f1)
+SA_PASSWORD="Aa1!$(openssl rand -hex 12)"
+
+mkdir -p "$WORK/config"
+chmod 755 "$WORK" "$WORK/config"
+cat > "$WORK/config/mailgate.json" <<JSON
+{
+  "Mailgate": {
+    "Rotation": { "Providers": [ { "Name": "brevo", "Limit": 300, "Window": "Daily" } ] },
+    "Worker": { "Enabled": false },
+    "Sites": [ { "Id": "smoke", "DisplayName": "Smoke Site", "ApiKeySha256": "$HASH", "RatePerMinute": 60 } ]
+  }
+}
+JSON
+chmod 644 "$WORK/config/mailgate.json"
+cat > "$WORK/.env" <<ENV
+MAILGATE_DB_CONNECTION=Server=db;Database=mailgate;User Id=sa;Password=$SA_PASSWORD;TrustServerCertificate=true
+SENDER_ADDRESS=no-reply@mail.example.test
+TRUSTED_PROXIES=172.28.0.0/16
+BREVO_API_KEY=not-a-real-key-for-the-smoke-test
+MSSQL_SA_PASSWORD=$SA_PASSWORD
+MAILGATE_BIND=127.0.0.1:$PORT
+MAILGATE_IMAGE=$IMAGE
+MAILGATE_CONFIG_DIR=$WORK/config
+ENV
+
+echo "Building the image and starting the stack (first run pulls base images)..."
+compose --profile local-db up -d --build >/dev/null
+
+echo "Waiting for the container to report healthy..."
+for _ in $(seq 1 90); do
+  STATUS=$(docker inspect --format '{{.State.Health.Status}}' "${PROJECT}-mailgate-1" 2>/dev/null || echo starting)
+  [ "$STATUS" = healthy ] && break
+  sleep 2
+done
+check "container becomes healthy (health check uses /healthz)" healthy "$STATUS"
+if [ "$STATUS" != healthy ]; then compose logs mailgate | tail -20; exit 1; fi
+
+BASE=http://127.0.0.1:$PORT
+ID=00000000-0000-0000-0000-000000000000
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+
+echo "Behaviour:"
+check "GET /healthz answers 200" 200 "$(code $BASE/healthz)"
+SEND=$(curl -s -w '\n%{http_code}' -X POST $BASE/v1/emails -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' -H 'Idempotency-Key: smoke-1' \
+  -d '{"to":"user@example.test","subject":"Smoke test","textBody":"Hello"}')
+check "POST /v1/emails with the site key answers 202" 202 "$(echo "$SEND" | tail -1)"
+MSG=$(echo "$SEND" | head -1 | sed -E 's/.*"id":"([^"]+)".*/\1/')
+STATUS_BODY=$(curl -s $BASE/v1/emails/$MSG -H "X-Api-Key: $KEY")
+check "GET /v1/emails/{id} reports it queued (worker is off in this test)" true "$(echo "$STATUS_BODY" | grep -q '"status":"Queued"' && echo true || echo false)"
+REPLAY=$(curl -s -D - -o /dev/null -X POST $BASE/v1/emails -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' -H 'Idempotency-Key: smoke-1' \
+  -d '{"to":"user@example.test","subject":"Smoke test","textBody":"Hello"}' | tr -d '\r' | grep -i '^idempotent-replayed' | tr -d ' ')
+check "repeating the idempotency key replays the first message" "idempotent-replayed:true" "$(echo "$REPLAY" | tr 'A-Z' 'a-z')"
+
+echo "Lock-down:"
+check "no API key answers 401" 401 "$(code $BASE/v1/emails/$ID)"
+check "a wrong API key answers 401" 401 "$(code $BASE/v1/emails/$ID -H 'X-Api-Key: wrong')"
+check "a forwarding header from an untrusted sender answers 403" 403 "$(code $BASE/v1/emails/$ID -H "X-Api-Key: $KEY" -H 'X-Forwarded-For: 192.168.1.5')"
+check "the OpenAPI description is off by default (404)" 404 "$(code $BASE/openapi/v1.json)"
+check "a webhook for a provider without a secret answers 404" 404 "$(code -X POST $BASE/webhooks/brevo)"
+check "no Server header is sent" "" "$(curl -sI $BASE/healthz | tr -d '\r' | grep -i '^server:' || true)"
+check "security headers are present" true "$(curl -sI $BASE/healthz | tr -d '\r' | grep -qi '^x-content-type-options: nosniff' && echo true || echo false)"
+
+echo "Container:"
+check "runs as a non-root user" true "$(docker run --rm --entrypoint id "$IMAGE" -u | grep -qvx 0 && echo true || echo false)"
+check "root filesystem is read-only" true "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "${PROJECT}-mailgate-1")"
+check "all capabilities are dropped" "[ALL]" "$(docker inspect --format '{{.HostConfig.CapDrop}}' "${PROJECT}-mailgate-1")"
+check "no-new-privileges is set" true "$(docker inspect --format '{{.HostConfig.SecurityOpt}}' "${PROJECT}-mailgate-1" | grep -q 'no-new-privileges' && echo true || echo false)"
+check "the image holds no .env or config file" "" "$(docker run --rm --entrypoint sh "$IMAGE" -c 'ls -A /app /config 2>/dev/null | grep -E "^(\.env|mailgate\.json)$"' || true)"
+check "the port is published on the chosen address only" "127.0.0.1" "$(docker port "${PROJECT}-mailgate-1" 8080/tcp | head -1 | cut -d: -f1)"
+
+echo
+if [ "$FAILED" = 0 ]; then echo "All checks passed."; else echo "Some checks FAILED."; compose logs mailgate | tail -15; exit 1; fi

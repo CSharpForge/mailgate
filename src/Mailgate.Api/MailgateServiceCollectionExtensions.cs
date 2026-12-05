@@ -2,6 +2,7 @@ using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Sites;
 using Mailgate.Core.Submission;
+using Mailgate.Core.Access;
 using Mailgate.Core.Delivery;
 using Mailgate.Infrastructure.Data;
 using Mailgate.Infrastructure.Delivery;
@@ -47,6 +48,7 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton<IUsageStore, SqlUsageStore>();
         services.AddSingleton<IDeliveryStore, SqlDeliveryStore>();
         services.AddSingleton<ISuppressionList, SqlSuppressionList>();
+        services.AddSingleton<IReadinessCheck, SqlReadinessCheck>();
 
         services.AddSingleton<IProviderSelector>(sp => new ProviderSelector(
             Options(sp).Rotation.Providers.Select(p => new ProviderDefinition(p.Name, new QuotaPolicy(p.Limit, p.Window))).ToList(),
@@ -68,7 +70,15 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<ISuppressionList>()));
 
         services.AddSingleton(sp => new ApiKeyAuthenticator(
-            Options(sp).Sites.Select(s => new Site(s.Id, s.DisplayName, s.ReplyTo, s.ApiKeySha256, s.RatePerMinute))));
+            Options(sp).Sites.Select(s => new Site(
+                s.Id,
+                s.DisplayName,
+                s.ReplyTo,
+                s.ApiKeySha256,
+                s.RatePerMinute,
+                s.AllowedNetworks.Count == 0
+                    ? null
+                    : NetworkAllowList.Parse(s.AllowedNetworks, $"Mailgate:Sites:{s.Id}:AllowedNetworks")))));
 
         services.AddSingleton(sp => new EmailSubmissionService(
             sp.GetRequiredService<IMessageEnqueuer>(),

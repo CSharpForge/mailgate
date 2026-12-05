@@ -1,0 +1,121 @@
+# Deploying mailgate
+
+mailgate runs as one container next to your other apps on the Docker host, behind Nginx Proxy Manager (NPM), with its database on your
+SQL Server. This guide is the whole procedure. Nothing in this repository deploys anything by itself.
+
+> **Who can reach it.** The site API (`/v1/*`) is for your own sites only: keep it on the private network (LAN or VPN), and bind each site's key to that site's address.
+> Only `/webhooks/*` has to be reachable from the internet, because the email providers call it, and each call must carry the provider's secret or signature.
+> Details and tests: [docs/specs/access.md](../docs/specs/access.md).
+
+## 0. Try it first (any machine with Docker)
+
+```bash
+./deploy/smoke-test.sh
+```
+
+It builds the image, starts it with a throwaway database, checks 18 things (works, locked down, hardened container) and removes everything.
+
+## 1. The database
+
+On your SQL Server create an empty database and a login that owns it (mailgate creates its own tables when it starts):
+
+```sql
+CREATE DATABASE Mailgate;
+CREATE LOGIN mailgate WITH PASSWORD = '<a long random password>';
+USE Mailgate;
+CREATE USER mailgate FOR LOGIN mailgate;
+ALTER ROLE db_owner ADD MEMBER mailgate;
+```
+
+## 2. Configuration
+
+Two places, by what they hold:
+
+| File | Holds | Secret? |
+|---|---|---|
+| `config/mailgate.json` (copy `deploy/mailgate.example.json`) | provider order and daily quotas, the sites, their key hashes and their networks | no (hashes only) |
+| `.env` (copy `.env.example`) | database password, provider keys, webhook secrets, proxy address | **yes**, never commit it |
+
+1. **Sites.** For each site make a key and its hash. Give the site the key, put only the hash in `config/mailgate.json`:
+   ```bash
+   key=$(openssl rand -hex 32); echo "key:  $key"; printf %s "$key" | sha256sum
+   ```
+   Add `"AllowedNetworks": ["<the site's server address>"]` to the site, so the key is useless from anywhere else.
+2. **Providers.** Keep only the providers you have accounts for in `Rotation.Providers` (in the order to use them) and set their credentials in `.env`. Check each daily quota on the provider's own page.
+3. **From address** (`SENDER_ADDRESS`): an address on your shared sending domain, verified at each provider.
+
+## 3. Start it
+
+```bash
+docker compose up -d --build
+docker compose ps          # mailgate should become "healthy"
+docker compose logs mailgate
+```
+
+It refuses to start, naming the setting, if something required is missing or invalid (database, provider keys, networks). A warning in the log says which
+providers have no webhook secret (their bounces are then not tracked).
+
+## 4. Put it behind Nginx Proxy Manager
+
+mailgate listens on plain HTTP; NPM adds TLS. Two proxy hosts are recommended so the public one can only reach the webhook path:
+
+1. **Private host for your sites**, for example `mail.<your domain>` (a name that resolves only inside your network, or a public name whose NPM *Access List* allows
+   only your LAN). Forward to `http://<docker host LAN address>:8090` (set `MAILGATE_BIND=<docker host LAN address>:8090` in `.env`). Do not publish it to the internet.
+2. **Public host for the providers**, for example `hooks.<your domain>`, forwarding to the same address, with this under *Advanced* so that **only** the webhook path gets through:
+   ```nginx
+   location = / { return 404; }
+   location /webhooks/ {
+       proxy_pass http://<docker host LAN address>:8090;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $remote_addr;   # replace any chain a caller sent: mailgate refuses longer chains
+       proxy_set_header X-Forwarded-Proto $scheme;
+   }
+   location / { return 404; }
+   ```
+   (This snippet is written from nginx's documentation and was not run on your NPM; check it with a request after applying it, see step 6.)
+3. **Tell mailgate who the proxy is.** The first request through NPM is refused (403) because mailgate does not yet trust NPM. The log line names the address:
+   ```bash
+   docker compose logs mailgate | grep "Access refused"
+   # Access refused: a forwarding header from a sender that is not a trusted proxy (caller 172.18.0.5)
+   ```
+   Put that address (or its network, for example `172.18.0.0/16`) in `TRUSTED_PROXIES` in `.env` and run `docker compose up -d`.
+
+DNS and certificates for the hostnames are created the usual way (tell me the exact record before it is added, per your rules). Webhook URLs to give each provider: `https://hooks.<your domain>/webhooks/brevo`, `/mailjet`, `/mailtrap`, `/resend`
+(setup details per provider: the README's "Webhooks and suppression").
+
+## 5. Point a site at it
+
+In the site: `Mailgate__BaseAddress=https://mail.<your domain>/` and `Mailgate__ApiKey=<that site's key>` (README: "Connecting a site").
+The site's server must be inside `AllowedNetworks` (or the default private ranges) and, if you bound the key, in that site's `AllowedNetworks`.
+
+## 6. Check that it is locked
+
+From a machine **outside** your network (a phone on mobile data is enough):
+
+- `https://mail.<your domain>/v1/emails/00000000-0000-0000-0000-000000000000` must not answer (no page, or 403): the private host is not reachable from outside.
+- `https://hooks.<your domain>/v1/emails/00000000-0000-0000-0000-000000000000` must answer **404** (only `/webhooks/` is forwarded).
+- `https://hooks.<your domain>/webhooks/brevo` with no secret must answer **401** (or 404 if that provider has no secret).
+
+## Everyday
+
+| Task | How |
+|---|---|
+| Update | `git pull && docker compose up -d --build` |
+| Logs | `docker compose logs -f mailgate` |
+| Change a setting or a site | edit `.env` or `config/mailgate.json`, then `docker compose up -d` |
+| Rotate a site's key | new key + hash, replace the hash in `config/mailgate.json`, `docker compose up -d`, update the site's `Mailgate__ApiKey` |
+| Let a suppressed address be mailed again | `DELETE FROM Suppressions WHERE Address = 'user@example.com'` |
+| Back up | back up the `Mailgate` database like your others; the container itself holds nothing |
+| Stop receiving | `docker compose down` (queued messages stay in the database) |
+
+## If it will not start or is unhealthy
+
+| Symptom | Cause |
+|---|---|
+| `required variable ... is missing` from compose | a required value is missing in `.env` |
+| `No providers are configured` | `config/mailgate.json` missing, not mounted, or has no `Rotation.Providers` |
+| `... Mailgate:Brevo:ApiKey` (or another provider's setting) | that provider is listed but its credential or `SENDER_ADDRESS` is empty |
+| `contains an invalid network` | a typo in `ALLOWED_NETWORKS`, `TRUSTED_PROXIES` or a site's `AllowedNetworks` |
+| container restarts, log shows a SQL error | database not reachable, or the login cannot create tables |
+| healthy but sites get 403 | the site's server is outside `ALLOWED_NETWORKS` (or behind the proxy without `TRUSTED_PROXIES`) |
+| a site gets 401 with the right key | the key's hash is not in the config file, or the key is bound to another address (the log says which) |

@@ -26,6 +26,7 @@ or the code is out of date.
 | [delivery.md](delivery.md) | DLV | Provider message ids and delivery state per message |
 | [suppression.md](suppression.md) | SUP | Addresses that must never be mailed (bounces, spam complaints, unsubscribes) |
 | [webhooks.md](webhooks.md) | HOK | Provider delivery reports: verification, parsing, effects |
+| [operations.md](operations.md) | OPS | Container, compose, configuration file, health check |
 | [access.md](access.md) | ACS | Single-owner lock-down: allowed networks, trusted proxy, security headers |
 | [openapi.md](openapi.md) | OAS | Machine-readable API description for clients in any language |
 | [client.md](client.md) | CLN | .NET client: sending, safe retries, setup |
@@ -44,4 +45,3 @@ or the code is out of date.
 |---|---|
 | ADM | Admin UI for sites and message log (UI technology to be agreed) |
 | TPL | Templates and variables |
-| OPS | Configuration, Docker, deployment |

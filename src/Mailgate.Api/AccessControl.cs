@@ -15,12 +15,23 @@ public sealed class AccessPolicy(NetworkAllowList allowed, NetworkAllowList trus
         const string allowedSetting = "Mailgate:Access:AllowedNetworks";
         const string proxiesSetting = "Mailgate:Access:TrustedProxies";
 
-        var allowed = configuration.GetSection(allowedSetting).Get<string[]>() ?? [];
-        var proxies = configuration.GetSection(proxiesSetting).Get<string[]>() ?? [];
+        var allowed = ReadList(configuration, allowedSetting);
+        var proxies = ReadList(configuration, proxiesSetting);
 
         return new AccessPolicy(
             allowed.Length == 0 ? NetworkAllowList.PrivateAndLoopback : NetworkAllowList.Parse(allowed, allowedSetting),
             NetworkAllowList.Parse(proxies, proxiesSetting));
+    }
+
+    /// <summary>
+    /// A list setting may be given as indexed entries (Setting:0, Setting:1) or as one value separated by commas, semicolons or spaces,
+    /// which is what an environment variable usually is. An empty value means "not set".
+    /// </summary>
+    private static string[] ReadList(IConfiguration configuration, string setting)
+    {
+        var section = configuration.GetSection(setting);
+        var single = (section.Value ?? string.Empty).Split([',', ';', ' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return [.. single, .. section.GetChildren().Select(child => child.Value ?? string.Empty)];
     }
 }
 

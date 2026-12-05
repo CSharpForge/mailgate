@@ -52,6 +52,18 @@ Create a site key and its hash (give the site the key, put only the hash in conf
 key=$(openssl rand -hex 32); echo "$key"; printf %s "$key" | sha256sum
 ```
 
+## Running it (Docker)
+
+One container plus your SQL Server. `./deploy/smoke-test.sh` builds the image and checks 18 things end to end with a throwaway database. The full
+procedure (database, configuration, Nginx Proxy Manager, DNS, checks from outside) is in [deploy/README.md](deploy/README.md); the short version:
+
+```bash
+cp .env.example .env && cp deploy/mailgate.example.json config/mailgate.json   # fill both in
+docker compose up -d --build
+```
+
+Spec: [docs/specs/operations.md](docs/specs/operations.md).
+
 ## Security: one owner
 
 Mailgate is built for one owner and their own sites, so it is closed by default. Details and tests: [docs/specs/access.md](docs/specs/access.md).
@@ -67,6 +79,8 @@ Mailgate is built for one owner and their own sites, so it is closed by default.
 - **Only `/webhooks/*` should face the internet**, because the email providers call it. Each call must carry its provider's secret or signature. In the proxy,
   publish only that path to the public; keep `/v1/*` reachable from your own networks.
 - **API keys** are random 256-bit values, one per site, stored only as hashes, and rate limited per site. Generate with `openssl rand -hex 32`.
+- **Bind each key to its site's address** (`AllowedNetworks` on the site, in `config/mailgate.json`): a leaked key is then useless from anywhere else, and the wrong-place
+  attempt looks exactly like an unknown key, plus a log line naming the site and the address.
 - **The OpenAPI description is off** unless `Mailgate:OpenApi:Enabled` is true. Responses carry no-store and anti-sniffing headers, and no `Server` header.
 - **Keep secrets out of the repository**: provider keys, webhook secrets, site keys and the connection string go in environment variables or user-secrets.
 - Not built yet: an admin interface. When it comes, it needs a single owner account with a strong password and a second factor, behind the same network check.

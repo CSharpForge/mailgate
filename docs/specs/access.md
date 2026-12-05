@@ -21,6 +21,9 @@ documentation is off, nothing is advertised, and a misconfigured reverse proxy c
 - **ACS-007** Opening the API to all networks (a range of `0.0.0.0/0` or `::/0`) MUST be possible only by listing it explicitly, and MUST log a warning at start-up. — tests: NetworkAllowListTests
 - **ACS-008** The OpenAPI description MUST be served only when `Mailgate:OpenApi:Enabled` is true (default false), and then only to allowed networks. — tests: OpenApiTests, AccessControlTests
 - **ACS-009** Every response MUST carry `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and a `Content-Security-Policy` that allows nothing, and MUST NOT carry a `Server` header. — tests: AccessControlTests
+- **ACS-011** A site MAY be bound to its own networks with `Mailgate:Sites:N:AllowedNetworks` (addresses or CIDR ranges). A request with that site's key from anywhere else MUST be treated exactly like an unknown key (HTTP 401, nothing revealed) and MUST count as an unauthenticated request for rate limiting. — tests: SiteNetworkBindingTests
+- **ACS-012** Such a refusal MUST be logged with the site id and the caller's address (never the key), so a leaked key being tried is visible. — tests: SiteNetworkBindingTests
+- **ACS-013** An invalid entry in a site's networks MUST stop the application from starting, naming the site and the entry. — tests: SiteNetworkBindingTests
 - **ACS-010** A refused request MUST be logged with the caller's address and the reason, and MUST NOT log headers, keys or bodies. — tests: AccessControlTests
 
 ## Behaviour and edge cases
@@ -35,6 +38,8 @@ documentation is off, nothing is advertised, and a misconfigured reverse proxy c
 - Because the check runs for every path, unknown paths also answer 403 to outsiders, not 404.
 
 ## Security and privacy notes
+
+Who can reach what: the site API (`/v1/*`) never needs to be public. Keep it on the private network (LAN or VPN) and bind each key to its site's own address (ACS-011), so a leaked key is useless anywhere else. Only `/webhooks/*` must be reachable from the internet, because the email providers call it; an attacker can do nothing there without a provider's secret or signature, and is rate limited per address.
 
 Defence in depth: this network check comes in addition to the per-site API keys (stored hashed), per-site rate limits and the
 webhook verification. Do not expose mailgate directly to the internet: put it behind the reverse proxy, publish only `/webhooks/*` to the
@@ -61,3 +66,4 @@ public, and keep everything else on the private network (the proxy can enforce t
 ## Change log
 
 - 2026-12-04: Initial spec and implementation (ACS-001 to ACS-010).
+- 2026-12-04: Added per-site network binding (ACS-011 to ACS-013).

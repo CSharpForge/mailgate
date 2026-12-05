@@ -4,6 +4,7 @@ using Mailgate.Core.Sites;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -35,12 +36,18 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
 
     public bool DeliveryStoreFails { get; init; }
 
+    /// <summary>What the health check sees when it asks the database.</summary>
+    public bool DatabaseHealthy { get; init; } = true;
+
     /// <summary>Every log line written by the application.</summary>
     public CapturingLoggerProvider Logs { get; } = new();
 
     public string? SiteAHash { get; init; }
 
     public Dictionary<string, string> ExtraSettings { get; } = new();
+
+    /// <summary>Settings added after everything else, like environment variables or user-secrets (they override a config file).</summary>
+    public Dictionary<string, string> LateSettings { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -84,6 +91,8 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             builder.UseSetting(key, value);
         }
 
+        builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(LateSettings.Select(kv => new KeyValuePair<string, string?>(kv.Key, kv.Value))));
+
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, SimulatedCallerStartupFilter>();
@@ -98,6 +107,7 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<Mailgate.Core.Delivery.IDeliveryStore>(
                     DeliveryStoreFails ? new FailingDeliveryStore() : new InMemoryDeliveryStore(Queue));
                 services.AddSingleton<Mailgate.Core.Webhooks.IWebhookReceiver>(new FakeWebhookReceiver());
+                services.AddSingleton<IReadinessCheck>(new FakeReadinessCheck(DatabaseHealthy));
             }
 
             if (RegisterProvider)

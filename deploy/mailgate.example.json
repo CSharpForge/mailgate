@@ -1,0 +1,22 @@
+{
+  "Mailgate": {
+    "Rotation": {
+      "Providers": [
+        { "Name": "brevo",    "Limit": 300, "Window": "Daily" },
+        { "Name": "mailjet",  "Limit": 200, "Window": "Daily" },
+        { "Name": "mailtrap", "Limit": 150, "Window": "Daily" },
+        { "Name": "resend",   "Limit": 100, "Window": "Daily" }
+      ]
+    },
+    "Sites": [
+      {
+        "Id": "my-site",
+        "DisplayName": "My Site",
+        "ReplyTo": "owner@example.com",
+        "ApiKeySha256": "PUT-THE-SHA256-OF-THIS-SITES-KEY-HERE",
+        "RatePerMinute": 60,
+        "AllowedNetworks": [ "192.168.0.50" ]
+      }
+    ]
+  }
+}

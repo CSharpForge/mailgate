@@ -45,4 +45,10 @@ internal sealed class FailingDeliveryStore : IDeliveryStore
 {
     public Task<DeliveryApplyResult> ApplyAsync(string provider, string providerMessageId, DeliveryState state, string? detail, DateTimeOffset at, CancellationToken ct = default) =>
         throw new InvalidOperationException("database is down");
+
+}
+
+internal sealed class FakeReadinessCheck(bool healthy) : IReadinessCheck
+{
+    public Task<bool> IsReadyAsync(CancellationToken ct = default) => Task.FromResult(healthy);
 }

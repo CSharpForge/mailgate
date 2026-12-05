@@ -298,4 +298,44 @@ public class AccessControlTests
 
         Assert.DoesNotContain(factory.Logs.Lines, l => l.Contains("every network", StringComparison.OrdinalIgnoreCase));
     }
+
+    [Theory]
+    [InlineData("203.0.113.0/24,198.51.100.0/24")]
+    [InlineData("203.0.113.0/24;198.51.100.0/24")]
+    [InlineData("203.0.113.0/24 198.51.100.0/24")]
+    [InlineData("  203.0.113.0/24 ,  198.51.100.0/24  ")]
+    public async Task Networks_can_be_given_as_one_separated_value_like_an_environment_variable(string value)
+    {
+        using var factory = new MailgateFactory();
+        factory.ExtraSettings["Mailgate:Access:AllowedNetworks"] = value;
+        using var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, AnyMessage, "203.0.113.40")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, AnyMessage, "198.51.100.40")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(client, HttpMethod.Get, AnyMessage, Insider)).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_empty_value_means_not_set_so_the_defaults_and_no_trusted_proxy_apply()
+    {
+        using var factory = new MailgateFactory();
+        factory.ExtraSettings["Mailgate:Access:AllowedNetworks"] = "";
+        factory.ExtraSettings["Mailgate:Access:TrustedProxies"] = "  ";
+        using var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, AnyMessage, Insider)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(client, HttpMethod.Get, AnyMessage, Insider, MailgateFactory.KeyA, ("X-Forwarded-For", "192.168.1.50"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_trusted_proxy_can_be_given_as_one_separated_value_too()
+    {
+        using var factory = new MailgateFactory();
+        factory.ExtraSettings["Mailgate:Access:TrustedProxies"] = "172.18.0.2, 172.19.0.0/16";
+        using var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, AnyMessage, "172.19.4.4", MailgateFactory.KeyA, ("X-Forwarded-For", "192.168.1.50"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, AnyMessage, "172.18.0.2", MailgateFactory.KeyA, ("X-Forwarded-For", "192.168.1.50"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(client, HttpMethod.Get, AnyMessage, "172.20.0.2", MailgateFactory.KeyA, ("X-Forwarded-For", "192.168.1.50"))).StatusCode);
+    }
 }

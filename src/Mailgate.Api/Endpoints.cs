@@ -24,7 +24,7 @@ public sealed record StatusResponse(
     DateTimeOffset? DeliveryUpdatedAt);
 
 /// <summary>Finds the calling site from its X-Api-Key header. It only identifies; endpoints decide what to do without a site.</summary>
-public sealed class SiteResolutionMiddleware(RequestDelegate next)
+public sealed class SiteResolutionMiddleware(RequestDelegate next, ILogger<SiteResolutionMiddleware> logger)
 {
     public const string HeaderName = "X-Api-Key";
     public const string ItemKey = "mailgate.site";
@@ -32,6 +32,17 @@ public sealed class SiteResolutionMiddleware(RequestDelegate next)
     public Task InvokeAsync(HttpContext context, ApiKeyAuthenticator authenticator)
     {
         var site = authenticator.Authenticate(context.Request.Headers[HeaderName].FirstOrDefault());
+        if (site is not null && !IsAllowedFromHere(site, context))
+        {
+            // A real key, used from the wrong place: answer exactly like an unknown key (401) so nothing is revealed,
+            // and say so in the log (site and address only, never the key).
+            logger.LogWarning(
+                "A key for site {Site} was refused: caller {Address} is not in that site's allowed networks",
+                site.Id,
+                context.Connection.RemoteIpAddress?.ToString() ?? "local");
+            site = null;
+        }
+
         if (site is not null)
         {
             context.Items[ItemKey] = site;
@@ -39,6 +50,11 @@ public sealed class SiteResolutionMiddleware(RequestDelegate next)
 
         return next(context);
     }
+
+    /// <summary>A site with no network list works from anywhere the global rules allow. One with a list needs a caller inside it.</summary>
+    private static bool IsAllowedFromHere(Site site, HttpContext context) =>
+        site.AllowedNetworks is null
+        || (context.Connection.RemoteIpAddress is { } address && site.AllowedNetworks.Contains(address));
 }
 
 public static class Endpoints

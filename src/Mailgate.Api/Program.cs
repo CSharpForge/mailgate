@@ -2,6 +2,10 @@ using Mailgate.Api;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Optional JSON file with the non-secret structure (provider order and quotas, sites and their key hashes). Environment variables,
+// user-secrets and the command line still override it, because it is placed right after the appsettings files.
+MailgateConfigurationFile.Add(builder.Configuration);
+
 // Defence in depth: the validator caps bodies at 256 KB; this stops oversized requests before they are read.
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
@@ -40,6 +44,7 @@ if (app.Configuration.GetValue<bool>("Mailgate:OpenApi:Enabled"))
 }
 
 app.MapEmailEndpoints();
+app.MapHealthEndpoint();
 app.MapWebhookEndpoints();
 
 app.Run();

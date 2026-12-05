@@ -79,6 +79,9 @@ public sealed class SiteOptions
     public string ApiKeySha256 { get; set; } = string.Empty;
 
     public int RatePerMinute { get; set; } = 60;
+
+    /// <summary>Optional: the key only works from these addresses or ranges (this site's own server).</summary>
+    public List<string> AllowedNetworks { get; set; } = [];
 }
 
 public sealed class SenderOptions

@@ -1,0 +1,69 @@
+# mailgate. SQL Server is expected to exist already (see deploy/README.md), or start a throwaway one with:
+#   docker compose --profile local-db up -d
+name: mailgate
+
+services:
+  mailgate:
+    build: { context: ., dockerfile: Dockerfile }
+    image: ${MAILGATE_IMAGE:-mailgate:local}
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Default: ${MAILGATE_DB_CONNECTION:?set MAILGATE_DB_CONNECTION in .env}
+      # The From address, on your shared sending domain (verified at each provider).
+      Mailgate__Sender__Address: ${SENDER_ADDRESS:?set SENDER_ADDRESS in .env}
+      # Who may use the API (comma separated). Empty = this machine and private networks only.
+      Mailgate__Access__AllowedNetworks: ${ALLOWED_NETWORKS:-}
+      # The reverse proxy in front of mailgate, as mailgate sees it. Required: without it, proxied requests are refused.
+      Mailgate__Access__TrustedProxies: ${TRUSTED_PROXIES:?set TRUSTED_PROXIES in .env (the reverse proxy's address, see deploy/README.md)}
+      Mailgate__OpenApi__Enabled: ${OPENAPI_ENABLED:-false}
+      # Provider credentials. Only the providers listed in config/mailgate.json need values.
+      Mailgate__Brevo__ApiKey: ${BREVO_API_KEY:-}
+      Mailgate__Mailjet__ApiKey: ${MAILJET_API_KEY:-}
+      Mailgate__Mailjet__SecretKey: ${MAILJET_SECRET_KEY:-}
+      Mailgate__Mailtrap__ApiToken: ${MAILTRAP_API_TOKEN:-}
+      Mailgate__Resend__ApiKey: ${RESEND_API_KEY:-}
+      # Webhook secrets. A provider without one has no webhook endpoint (bounces are then not tracked).
+      Mailgate__Webhooks__Brevo__Secret: ${BREVO_WEBHOOK_SECRET:-}
+      Mailgate__Webhooks__Mailjet__Secret: ${MAILJET_WEBHOOK_SECRET:-}
+      Mailgate__Webhooks__Mailtrap__SigningSecret: ${MAILTRAP_WEBHOOK_SIGNING_SECRET:-}
+      Mailgate__Webhooks__Resend__SigningSecret: ${RESEND_WEBHOOK_SIGNING_SECRET:-}
+    volumes:
+      # Provider order and quotas, sites and their key hashes (no secrets). Read-only.
+      - ${MAILGATE_CONFIG_DIR:-./config}:/config:ro
+    ports:
+      # Published on this address only. Behind Nginx Proxy Manager, use this host's LAN address so the proxy can reach it.
+      - "${MAILGATE_BIND:-127.0.0.1:8090}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /healthz HTTP/1.0\\r\\nHost: x\\r\\n\\r\\n\" >&3 && head -n1 <&3 | grep -q 200'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    depends_on:
+      db: { condition: service_healthy, required: false }
+
+  db:
+    profiles: [local-db]
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}   # only used with --profile local-db; SQL Server refuses to start without a strong one
+    volumes: [mssql:/var/opt/mssql]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  mssql: {}
