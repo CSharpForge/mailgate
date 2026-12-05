@@ -3,7 +3,7 @@ using Mailgate.Core.Queue;
 namespace Mailgate.TestSupport;
 
 /// <summary>A work queue that keeps messages in a list. Claims the oldest due message, like the real store must. Thread-safe.</summary>
-public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMessageReader
+public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMessageReader, IMessageRetention
 {
     private readonly object _gate = new();
 
@@ -63,11 +63,35 @@ public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMe
     public Task RescheduleAsync(Guid id, DateTimeOffset nextAttemptAt, int attempts, string? error, CancellationToken ct = default) =>
         Update(id, m => m.Reschedule(nextAttemptAt, attempts, error));
 
-    public Task MarkSuppressedAsync(Guid id, string detail, CancellationToken ct = default) =>
-        Update(id, m => m.MarkSuppressed(detail));
+    public Task MarkSuppressedAsync(Guid id, string detail, DateTimeOffset at, CancellationToken ct = default) =>
+        Update(id, m => m.MarkSuppressed(detail, at));
 
-    public Task MarkFailedAsync(Guid id, int attempts, string error, CancellationToken ct = default) =>
-        Update(id, m => m.MarkFailed(attempts, error));
+    public Task MarkFailedAsync(Guid id, int attempts, string error, DateTimeOffset at, CancellationToken ct = default) =>
+        Update(id, m => m.MarkFailed(attempts, error, at));
+
+    /// <summary>When set, the clean-up fails with this exception (to test that a failure is survived).</summary>
+    public Exception? FailRetentionWith { get; set; }
+
+    public Task<int> EraseContentAsync(DateTimeOffset finishedAtOrBefore, CancellationToken ct = default)
+    {
+        if (FailRetentionWith is not null)
+        {
+            throw FailRetentionWith;
+        }
+
+        lock (_gate)
+        {
+            return Task.FromResult(Messages.Count(m => m.IsFinished && m.FinishedAt <= finishedAtOrBefore && m.EraseContent()));
+        }
+    }
+
+    public Task<int> DeleteAsync(DateTimeOffset finishedAtOrBefore, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(Messages.RemoveAll(m => m.IsFinished && m.FinishedAt <= finishedAtOrBefore));
+        }
+    }
 
     private Task Update(Guid id, Action<QueuedMessage> change)
     {

@@ -47,6 +47,9 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("DeliveryUpdatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
@@ -80,6 +83,8 @@ namespace Mailgate.Infrastructure.Data.Migrations
                         .HasColumnType("nvarchar(16)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FinishedAt");
 
                     b.HasIndex("Provider", "ProviderMessageId");
 

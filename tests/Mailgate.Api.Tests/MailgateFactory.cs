@@ -131,6 +131,7 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<IMessageEnqueuer>(Queue);
                 services.AddSingleton<IMessageWorkQueue>(Queue);
                 services.AddSingleton<IMessageReader>(Queue);
+                services.AddSingleton<IMessageRetention>(Queue);
                 services.AddSingleton<IUsageStore>(Usage);
                 services.AddSingleton<ISiteStore>(SiteStore);
                 services.AddSingleton<Mailgate.Core.Suppression.ISuppressionList>(Suppressions);

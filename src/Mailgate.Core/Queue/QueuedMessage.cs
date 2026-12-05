@@ -43,6 +43,9 @@ public sealed class QueuedMessage
 
     public DateTimeOffset? DeliveryUpdatedAt { get; private set; }
 
+    /// <summary>When the message reached a final state (Sent, Failed or Suppressed); null while it is Queued or Sending. Retention counts from here.</summary>
+    public DateTimeOffset? FinishedAt { get; private set; }
+
     /// <summary>Chosen by the site; a site's key is unique, so a repeated request finds the original message.</summary>
     public string? IdempotencyKey { get; private set; }
 
@@ -75,6 +78,7 @@ public sealed class QueuedMessage
         Status = MessageStatus.Sent;
         Provider = provider;
         SentAt = at;
+        FinishedAt = at;
         LastError = null;
         ProviderMessageId = ProviderMessageIds.Normalize(providerMessageId);
     }
@@ -95,6 +99,21 @@ public sealed class QueuedMessage
 
     public const int MaxDeliveryDetail = 500;
 
+    /// <summary>Blanks the subject and both bodies, keeping the recipient and everything else. False when there was nothing left to blank.</summary>
+    public bool EraseContent()
+    {
+        if (Email.Subject.Length == 0 && Email.HtmlBody is null && Email.TextBody is null)
+        {
+            return false;
+        }
+
+        Email = Email with { Subject = string.Empty, HtmlBody = null, TextBody = null };
+        return true;
+    }
+
+    /// <summary>Sent, Failed or Suppressed: nothing more will happen to the message except provider delivery reports.</summary>
+    public bool IsFinished => Status is MessageStatus.Sent or MessageStatus.Failed or MessageStatus.Suppressed;
+
     public void Reschedule(DateTimeOffset nextAttemptAt, int attempts, string? error)
     {
         Status = MessageStatus.Queued;
@@ -103,15 +122,17 @@ public sealed class QueuedMessage
         LastError = error;
     }
 
-    public void MarkSuppressed(string detail)
+    public void MarkSuppressed(string detail, DateTimeOffset at)
     {
         Status = MessageStatus.Suppressed;
+        FinishedAt = at;
         LastError = detail;
     }
 
-    public void MarkFailed(int attempts, string error)
+    public void MarkFailed(int attempts, string error, DateTimeOffset at)
     {
         Status = MessageStatus.Failed;
+        FinishedAt = at;
         Attempts = attempts;
         LastError = error;
     }

@@ -44,6 +44,7 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             message.HasIndex(m => new { m.SiteId, m.IdempotencyKey }).IsUnique().HasFilter("[IdempotencyKey] IS NOT NULL");
             message.Property<DateTimeOffset?>(ClaimedAt);
             message.HasIndex(m => new { m.Status, m.NextAttemptAt });
+            message.HasIndex(m => m.FinishedAt);
 
             message.OwnsOne(m => m.Email, email =>
             {

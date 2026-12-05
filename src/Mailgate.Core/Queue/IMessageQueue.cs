@@ -16,8 +16,8 @@ public interface IMessageWorkQueue
 
     Task RescheduleAsync(Guid id, DateTimeOffset nextAttemptAt, int attempts, string? error, CancellationToken ct = default);
 
-    Task MarkFailedAsync(Guid id, int attempts, string error, CancellationToken ct = default);
+    Task MarkFailedAsync(Guid id, int attempts, string error, DateTimeOffset at, CancellationToken ct = default);
 
     /// <summary>The recipient is suppressed: end the message without sending.</summary>
-    Task MarkSuppressedAsync(Guid id, string detail, CancellationToken ct = default);
+    Task MarkSuppressedAsync(Guid id, string detail, DateTimeOffset at, CancellationToken ct = default);
 }

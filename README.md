@@ -2,13 +2,13 @@
 
 A small, self-hosted email gateway. Your sites send mail through one HTTP API; mailgate handles queueing, retries, templates, delivery events and suppression, and hands each message to an email provider.
 
-> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence and the send API are implemented. The Brevo, Mailjet, Mailtrap and Resend adapters are implemented (none has been tried against a live account yet), and the service refuses to start unless every provider in the rotation list has an adapter and credentials. See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
+> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Mailtrap and Resend adapters are implemented (none has been tried against a live account yet), and the service refuses to start unless every provider in the rotation list has an adapter and credentials. See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
 
 ## Why
 
 Running several sites means every site needs email. Wiring each one to a provider duplicates API keys, bounce handling and templates, and ties every site to that provider. mailgate puts one service in the middle so sites only know mailgate.
 
-## Planned features
+## Features
 
 - `POST /v1/emails` with an API key per site
 - Per-site allowed sender domains, rate limits and templates
@@ -17,7 +17,7 @@ Running several sites means every site needs email. Wiring each one to a provide
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
-- Minimal log view per site
+- A private admin interface: sites and keys, message log, provider usage, suppression list (off by default)
 
 ## Planned stack
 
@@ -84,7 +84,7 @@ Mailgate is built for one owner and their own sites, so it is closed by default.
   attempt looks exactly like an unknown key, plus a log line naming the site and the address.
 - **The OpenAPI description is off** unless `Mailgate:OpenApi:Enabled` is true. Responses carry no-store and anti-sniffing headers, and no `Server` header.
 - **Keep secrets out of the repository**: provider keys, webhook secrets, site keys and the connection string go in environment variables or user-secrets.
-- **Admin interface** (off by default; spec: [docs/specs/admin.md](docs/specs/admin.md)): a single owner account with a password of at least 14 characters and an authenticator-app code, created on a first-run page guarded by a one-time code in the log, behind the same network check, with CSRF protection, a script-free page policy and an audit log. It has sign-in, the audit log, the Sites pages (create, edit, new key, disable), the message log (masked recipients, filters, exact-address search), the providers page (free-quota use) and the suppression list (search, add, remove); the clean-up of old messages is still to come. See [deploy/README.md](deploy/README.md), "Turn on the admin interface".
+- **Admin interface** (off by default; spec: [docs/specs/admin.md](docs/specs/admin.md)): a single owner account with a password of at least 14 characters and an authenticator-app code, created on a first-run page guarded by a one-time code in the log, behind the same network check, with CSRF protection, a script-free page policy and an audit log. It has sign-in, the audit log, the Sites pages (create, edit, new key, disable), the message log (masked recipients, filters, exact-address search), the providers page (free-quota use) and the suppression list (search, add, remove); old messages are cleaned up automatically: the subject and bodies are erased 7 days after a message finishes and the message is deleted after 90 days (`Mailgate:Retention`). See [deploy/README.md](deploy/README.md), "Turn on the admin interface".
 
 ## Connecting a .NET site
 

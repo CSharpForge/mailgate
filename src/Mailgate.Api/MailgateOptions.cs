@@ -32,6 +32,8 @@ public sealed class MailgateOptions
 
     public WorkerOptions Worker { get; set; } = new();
 
+    public RetentionOptions Retention { get; set; } = new();
+
     public List<SiteOptions> Sites { get; set; } = [];
 }
 
@@ -68,6 +70,35 @@ public sealed class AdminOptions
         if (value < 1)
         {
             throw new InvalidOperationException($"Mailgate:Admin:{name} must be at least 1.");
+        }
+    }
+}
+
+/// <summary>How long finished messages are kept (docs/specs/admin.md, ADM-061, ADM-062, ADM-064).</summary>
+public sealed class RetentionOptions
+{
+    /// <summary>Days after a message finishes (Sent, Failed or Suppressed) before its subject and bodies are erased.</summary>
+    public int ContentDays { get; set; } = 7;
+
+    /// <summary>Days after a message finishes before the whole message is deleted.</summary>
+    public int RowDays { get; set; } = 90;
+
+    /// <summary>Stops the start, naming the setting, when a period is below 1 or the message is kept for less time than its content.</summary>
+    public void Validate()
+    {
+        if (ContentDays < 1)
+        {
+            throw new InvalidOperationException("Mailgate:Retention:ContentDays must be at least 1.");
+        }
+
+        if (RowDays < 1)
+        {
+            throw new InvalidOperationException("Mailgate:Retention:RowDays must be at least 1.");
+        }
+
+        if (RowDays < ContentDays)
+        {
+            throw new InvalidOperationException("Mailgate:Retention:RowDays must not be less than Mailgate:Retention:ContentDays.");
         }
     }
 }

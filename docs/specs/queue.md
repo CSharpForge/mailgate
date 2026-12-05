@@ -40,6 +40,7 @@ Persistence (SQL Server):
 - **QUE-026** A message MUST be readable by its id, and an unknown id MUST give nothing. — tests: SqlMessageStoreTests
 - **QUE-029** A message MUST be findable by site and idempotency key, and a second message with the same site and key MUST be refused by the store with a duplicate-key error. — tests: SqlMessageStoreTests
 - **QUE-028** A message MUST be markable as Suppressed with a reason, and a Suppressed message MUST NOT be claimed again. — tests: SqlMessageStoreTests
+- **QUE-030** A message MUST record when it reached a final state (Sent, Failed or Suppressed), as given by the caller, and MUST NOT have such a time while Queued or Sending; a provider's later delivery report MUST NOT change it. The clean-up in admin.md (ADM-060 to ADM-065) counts from this time. — tests: QueuedMessageFinishTests, SqlMessageStoreTests, SqlMessageRetentionTests
 - **QUE-027** Marking a message sent MUST also save the provider message id when there is one. — tests: SqlMessageStoreTests
 
 ## Behaviour and edge cases
@@ -84,3 +85,4 @@ SQL Server persistence is verified by integration tests against a real SQL Serve
 - 2026-12-04: Added QUE-028 (Suppressed status; see suppression.md).
 - 2026-12-04: Added QUE-027 (provider message id on sent).
 - 2026-12-04: QUE-008 now covers provider timeouts (they were rethrown as cancellations before).
+- 2026-12-05: Added QUE-030 (the time a message finished) for the retention job; marking a message Failed or Suppressed now takes that time.

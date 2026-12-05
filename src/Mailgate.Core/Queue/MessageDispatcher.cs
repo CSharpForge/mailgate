@@ -61,7 +61,7 @@ public sealed class MessageDispatcher : IMessageDispatcher
         var suppressed = await _suppression.FindAsync(message.Email.To, ct);
         if (suppressed is not null)
         {
-            await _queue.MarkSuppressedAsync(message.Id, $"Recipient is suppressed ({suppressed.Reason}).", ct);
+            await _queue.MarkSuppressedAsync(message.Id, $"Recipient is suppressed ({suppressed.Reason}).", _time.GetUtcNow(), ct);
             return DispatchResult.Suppressed;
         }
 
@@ -100,7 +100,7 @@ public sealed class MessageDispatcher : IMessageDispatcher
                     return await RetryOrFailAsync(message, result.Detail, ct);
 
                 default:
-                    await _queue.MarkFailedAsync(message.Id, message.Attempts + 1, result.Detail ?? "Rejected by the provider.", ct);
+                    await _queue.MarkFailedAsync(message.Id, message.Attempts + 1, result.Detail ?? "Rejected by the provider.", _time.GetUtcNow(), ct);
                     return DispatchResult.Failed;
             }
         }
@@ -127,7 +127,7 @@ public sealed class MessageDispatcher : IMessageDispatcher
 
         if (_retry.IsExhausted(attempts))
         {
-            await _queue.MarkFailedAsync(message.Id, attempts, error, ct);
+            await _queue.MarkFailedAsync(message.Id, attempts, error, _time.GetUtcNow(), ct);
             return DispatchResult.Failed;
         }
 

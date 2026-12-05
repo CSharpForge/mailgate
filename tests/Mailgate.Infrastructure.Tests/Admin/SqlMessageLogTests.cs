@@ -64,7 +64,7 @@ public class SqlMessageLogTests(SqlServerFixture fixture)
         sent.MarkSent("brevo", T0.AddSeconds(5), "pm-1");
         sent.ApplyDelivery(DeliveryState.SoftBounced, "mailbox full", T0.AddMinutes(1));
         var failed = Message("site-b", "bob@example.test", T0.AddMinutes(1));
-        failed.MarkFailed(5, "provider said no");
+        failed.MarkFailed(5, "provider said no", T0);
         await SaveAsync(db, sent, failed);
 
         var page = await log.QueryAsync(new MessageLogQuery(), 0, 50);
@@ -89,7 +89,7 @@ public class SqlMessageLogTests(SqlServerFixture fixture)
         a1.MarkSent("brevo", T0);
         a2.MarkSent("brevo", T0);
         a2.ApplyDelivery(DeliveryState.Delivered, null, T0);
-        b1.MarkFailed(3, "x");
+        b1.MarkFailed(3, "x", T0);
         await SaveAsync(db, a1, a2, b1);
 
         async Task<List<Guid>> Ids(MessageLogQuery q) => (await log.QueryAsync(q, 0, 50)).Entries.Select(e => e.Id).Order().ToList();

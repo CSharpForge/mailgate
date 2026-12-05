@@ -84,6 +84,7 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
             m => m.SetProperty(x => x.Status, MessageStatus.Sent)
                 .SetProperty(x => x.Provider, provider)
                 .SetProperty(x => x.SentAt, at)
+                .SetProperty(x => x.FinishedAt, at)
                 .SetProperty(x => x.ProviderMessageId, ProviderMessageIds.Normalize(providerMessageId))
                 .SetProperty(x => x.LastError, (string?)null),
             ct);
@@ -97,17 +98,19 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
                 .SetProperty(x => x.LastError, Truncate(error)),
             ct);
 
-    public Task MarkSuppressedAsync(Guid id, string detail, CancellationToken ct = default) =>
+    public Task MarkSuppressedAsync(Guid id, string detail, DateTimeOffset at, CancellationToken ct = default) =>
         UpdateAsync(
             id,
             m => m.SetProperty(x => x.Status, MessageStatus.Suppressed)
+                .SetProperty(x => x.FinishedAt, at)
                 .SetProperty(x => x.LastError, Truncate(detail)),
             ct);
 
-    public Task MarkFailedAsync(Guid id, int attempts, string error, CancellationToken ct = default) =>
+    public Task MarkFailedAsync(Guid id, int attempts, string error, DateTimeOffset at, CancellationToken ct = default) =>
         UpdateAsync(
             id,
             m => m.SetProperty(x => x.Status, MessageStatus.Failed)
+                .SetProperty(x => x.FinishedAt, at)
                 .SetProperty(x => x.Attempts, attempts)
                 .SetProperty(x => x.LastError, Truncate(error)),
             ct);

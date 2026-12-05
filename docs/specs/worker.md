@@ -37,7 +37,7 @@ Errors passed to the error handler are logged with the exception type and messag
 
 `Mailgate:Worker:Enabled` (default true), `Mailgate:Worker:IdleDelaySeconds` (5), `Mailgate:Worker:ErrorDelaySeconds` (10),
 `Mailgate:Worker:LeaseTimeoutMinutes` (5), `Mailgate:Retry:BaseDelaySeconds` (60), `Mailgate:Retry:MaxDelaySeconds` (3600),
-`Mailgate:Retry:MaxAttempts` (8), `Mailgate:ApplyMigrations` (true), `ConnectionStrings:Default` (SQL Server).
+`Mailgate:Retry:MaxAttempts` (8), `Mailgate:Retention:ContentDays` (7) and `Mailgate:Retention:RowDays` (90) (see admin.md), `Mailgate:ApplyMigrations` (true), `ConnectionStrings:Default` (SQL Server).
 
 ## Verification
 

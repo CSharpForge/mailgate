@@ -46,6 +46,7 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton<IMessageEnqueuer>(sp => sp.GetRequiredService<SqlMessageStore>());
         services.AddSingleton<IMessageWorkQueue>(sp => sp.GetRequiredService<SqlMessageStore>());
         services.AddSingleton<IMessageReader>(sp => sp.GetRequiredService<SqlMessageStore>());
+        services.AddSingleton<IMessageRetention, SqlMessageRetention>();
         services.AddSingleton<IUsageStore, SqlUsageStore>();
         services.AddSingleton<IDeliveryStore, SqlDeliveryStore>();
         services.AddSingleton<SqlSuppressionList>();
@@ -97,6 +98,7 @@ public static class MailgateServiceCollectionExtensions
         services.AddHostedService<MigrationService>();
         services.AddHostedService<SitesStartup>();
         services.AddHostedService<DispatchHostedService>();
+        services.AddHostedService<RetentionHostedService>();
 
         return services;
     }

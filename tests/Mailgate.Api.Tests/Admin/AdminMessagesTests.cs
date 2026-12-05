@@ -50,7 +50,7 @@ public partial class AdminMessagesTests(SqlServerFixture sql)
         sent.MarkSent("brevo", T0.AddSeconds(5), "pm-1");
         sent.ApplyDelivery(DeliveryState.SoftBounced, "mailbox full", T0.AddMinutes(1));
         var failed = Message("site-b", "bob@example.test", T0.AddHours(1));
-        failed.MarkFailed(5, "provider said no");
+        failed.MarkFailed(5, "provider said no", T0);
         var (admin, browser) = await StartAsync(sent, failed);
         using var _ = admin;
 
@@ -82,7 +82,7 @@ public partial class AdminMessagesTests(SqlServerFixture sql)
     public async Task Text_stored_in_a_message_is_encoded_in_the_page()
     {
         var message = Message("site-a", "alice@example.test", T0);
-        message.MarkFailed(1, "<script>alert('x')</script>");
+        message.MarkFailed(1, "<script>alert('x')</script>", T0);
         var (admin, browser) = await StartAsync(message);
         using var _ = admin;
 
@@ -101,7 +101,7 @@ public partial class AdminMessagesTests(SqlServerFixture sql)
         a1.MarkSent("brevo", T0);
         a2.MarkSent("brevo", T0);
         a2.ApplyDelivery(DeliveryState.Delivered, null, T0);
-        b1.MarkFailed(3, "x");
+        b1.MarkFailed(3, "x", T0);
         var (admin, browser) = await StartAsync(a1, a2, b1);
         using var _ = admin;
 

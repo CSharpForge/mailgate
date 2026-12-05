@@ -157,7 +157,7 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         await store.EnqueueAsync(message);
         await store.ClaimNextAsync(Now);
 
-        await store.MarkFailedAsync(message.Id, 3, "invalid recipient");
+        await store.MarkFailedAsync(message.Id, 3, "invalid recipient", Now);
 
         var read = await ReadAsync(db, message.Id);
         Assert.Equal(MessageStatus.Failed, read.Status);
@@ -174,7 +174,7 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkSentAsync(unknown, "brevo", Now));
         await Assert.ThrowsAsync<InvalidOperationException>(() => store.RescheduleAsync(unknown, Now, 1, null));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkFailedAsync(unknown, 1, "x"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkFailedAsync(unknown, 1, "x", Now));
     }
 
     [Fact]
@@ -215,13 +215,13 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         await store.EnqueueAsync(message);
         await store.ClaimNextAsync(Now);
 
-        await store.MarkSuppressedAsync(message.Id, "Recipient is suppressed (HardBounce).");
+        await store.MarkSuppressedAsync(message.Id, "Recipient is suppressed (HardBounce).", Now);
 
         var read = await ReadAsync(db, message.Id);
         Assert.Equal(MessageStatus.Suppressed, read.Status);
         Assert.Equal("Recipient is suppressed (HardBounce).", read.LastError);
         Assert.Null(await store.ClaimNextAsync(Now.AddDays(1)));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkSuppressedAsync(Guid.NewGuid(), "x"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.MarkSuppressedAsync(Guid.NewGuid(), "x", Now));
     }
 
     [Fact]
@@ -272,5 +272,29 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         Assert.Equal(1, results.Count(r => r));
         await using var ctx = db.CreateDbContext();
         Assert.Equal(1, await ctx.Messages.CountAsync(m => m.IdempotencyKey == "same"));
+    }
+
+    [Fact]
+    public async Task Sent_failed_and_suppressed_messages_record_when_they_finished_and_others_do_not()
+    {
+        var (db, store) = await CreateAsync();
+        var sent = NewMessage(Now);
+        var failed = NewMessage(Now);
+        var suppressed = NewMessage(Now);
+        var rescheduled = NewMessage(Now);
+        foreach (var message in new[] { sent, failed, suppressed, rescheduled })
+        {
+            await store.EnqueueAsync(message);
+        }
+
+        await store.MarkSentAsync(sent.Id, "brevo", Now.AddMinutes(1));
+        await store.MarkFailedAsync(failed.Id, 3, "x", Now.AddMinutes(2));
+        await store.MarkSuppressedAsync(suppressed.Id, "listed", Now.AddMinutes(3));
+        await store.RescheduleAsync(rescheduled.Id, Now.AddHours(1), 1, "temporary");
+
+        Assert.Equal(Now.AddMinutes(1), (await ReadAsync(db, sent.Id)).FinishedAt);
+        Assert.Equal(Now.AddMinutes(2), (await ReadAsync(db, failed.Id)).FinishedAt);
+        Assert.Equal(Now.AddMinutes(3), (await ReadAsync(db, suppressed.Id)).FinishedAt);
+        Assert.Null((await ReadAsync(db, rescheduled.Id)).FinishedAt);
     }
 }

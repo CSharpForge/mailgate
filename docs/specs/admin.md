@@ -1,6 +1,6 @@
 # Spec: Admin interface
 
-Status: Draft
+Status: Implemented
 ID prefix: ADM
 Owner area: server-rendered pages (ASP.NET Core Razor Pages, see Decisions) in the mailgate process; sites, message-log and suppression reads and writes go through Mailgate.Core interfaces, so Core gains no framework dependency
 
@@ -11,8 +11,8 @@ message, and deleting rows to un-suppress an address. The admin interface is a s
 to manage sites and their keys, see the message log, see how much of each provider's free quota is used, and manage the
 suppression list. It is never used by sites and never reachable from the public internet.
 
-> **This spec is a draft.** The requirements below are proposals to review. All the decisions it needed are made (see Decisions): UI technology, owner sign-in,
-> owner account setup, where sites live, recipients in the log, manual suppression entries and retention. Built so far: the stored sites and the sites pages (ADM-010 to ADM-019, ADM-040, ADM-070), and the owner account, sign-in, setup and audit log (ADM-001 to ADM-009, ADM-041, ADM-043, ADM-044, ADM-050 to ADM-057, ADM-071, ADM-072); the message log, provider usage, suppression pages and retention are not.
+> **Implemented.** Every decision this spec needed was made by the owner (see Decisions): UI technology, owner sign-in, owner account setup, where sites live,
+> recipients in the log, manual suppression entries and retention. All requirements below have tests, except those marked `manual`.
 
 ## Requirements
 
@@ -73,15 +73,15 @@ written and the line is changed to name that test class (the spec consistency te
 
 ### Retention
 
-Stored messages hold the recipient, subject and full bodies (which can include password-reset and confirmation links), and nothing removes them today. These requirements are queue behaviour that
-the admin work introduces; they are specified here and move into queue.md when built.
+Stored messages hold the recipient, subject and full bodies (which can include password-reset and confirmation links), so a job erases and then deletes them. These requirements are
+queue behaviour that the admin work introduced; they stay here with their IDs, and queue.md has the matching storage requirement (QUE-030, the time a message finished). The job counts from that time.
 
-- **ADM-060** A background job MUST clean up stored messages once at start and then at least once a day. — tests: manual
-- **ADM-061** For a message that has reached a final state (Sent, Failed or Suppressed), the job MUST blank its subject, HTML body and text body once `ContentDays` (default 7) have passed since it reached that state. The recipient, status, provider and delivery information MUST be kept. — tests: manual
-- **ADM-062** The job MUST delete the whole message once `RowDays` (default 90) have passed since it reached its final state. — tests: manual
-- **ADM-063** The job MUST NOT change or delete a message that is Queued or Sending, whatever its age. — tests: manual
-- **ADM-064** `Mailgate:Retention:ContentDays` and `Mailgate:Retention:RowDays` MUST each be at least 1, and `RowDays` MUST NOT be less than `ContentDays`; otherwise startup MUST fail with a message naming the setting. — tests: manual
-- **ADM-065** The job MUST log only how many messages it blanked and deleted, never a recipient, subject or body. — tests: manual
+- **ADM-060** A background job MUST clean up stored messages once at start and then at least once a day. — tests: RetentionLoopTests, RetentionTests
+- **ADM-061** For a message that has reached a final state (Sent, Failed or Suppressed), the job MUST blank its subject, HTML body and text body once `ContentDays` (default 7) have passed since it reached that state. The recipient, status, provider and delivery information MUST be kept. — tests: RetentionTests, SqlMessageRetentionTests
+- **ADM-062** The job MUST delete the whole message once `RowDays` (default 90) have passed since it reached its final state. — tests: RetentionTests, SqlMessageRetentionTests
+- **ADM-063** The job MUST NOT change or delete a message that is Queued or Sending, whatever its age. — tests: RetentionTests, SqlMessageRetentionTests
+- **ADM-064** `Mailgate:Retention:ContentDays` and `Mailgate:Retention:RowDays` MUST each be at least 1, and `RowDays` MUST NOT be less than `ContentDays`; otherwise startup MUST fail with a message naming the setting. — tests: RetentionTests
+- **ADM-065** The job MUST log only how many messages it blanked and deleted, never a recipient, subject or body. — tests: RetentionTests
 
 ### Audit and safety
 
@@ -190,7 +190,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Known limitations
 
-- It is a draft: the sites, the owner sign-in, the audit log, the message log, the provider usage and the suppression pages exist; the retention job (ADM-060 to ADM-065) does not (see the banner). SQL on the `Sites` table (deploy/README.md) remains as a fallback, but it needs a restart because the database is only read at start and after a change made in the interface.
+- SQL on the `Sites` table (deploy/README.md) remains as a fallback, but it needs a restart because the database is only read at start and after a change made in the interface.
 - The keys behind the session and form tokens are kept in memory only (the container's disk is read-only), so a restart signs the owner out and an unfinished setup step has to be repeated.
 - An authenticator code can be used again within its short validity (about 30 seconds): Identity does not remember used codes. Recovery codes work once.
 - The authenticator key is kept in the database as Identity stores it (not encrypted by mailgate): treat the database login as private.
@@ -199,11 +199,14 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 - It does not edit provider order, quotas or credentials; those stay in configuration (restart needed).
 - It cannot resend, cancel or edit a queued message.
 - It does not show message content, and never shows a full recipient address in the message log (it can only find one you type in full). The suppression list and the audit log do show the full address of an entry, because that is what they are about.
-- The message log lists only messages that still exist: until the retention job is built nothing is deleted, and afterwards a message disappears from the log after 90 days.
+- The message log lists only messages that still exist: a message disappears from the log (and its status from the API, which then answers 404) after `RowDays` (90).
+- The job counts from the time a message reached its final state. Messages that finished before the job existed were given that time from their sent or created time when the database was upgraded, so the first run may erase or delete old ones at once. Delivery reports that arrive after a message is deleted find nothing and are ignored.
+- The job deletes in single statements, which is fine for the volume a few sites produce; a very large backlog would make the first run slow.
 - Cleaned-up messages cannot be recovered: after 7 days the content is gone, after 90 days the message is gone.
 
 ## Change log
 
+- 2026-12-05: Built the retention job (build step 5): a `FinishedAt` column on messages (migration `MessageFinishedAt`, which fills it for messages that had already finished), `RetentionJob`, `RetentionLoop` and `RetentionHostedService`, the SQL clean-up, and the `Mailgate:Retention` settings with validation at start. ADM-060 to ADM-065 now name real tests; added QUE-030 to queue.md. The job deletes first and blanks second, retries a failed run after an hour, and logs counts only. All of this spec is now built.
 - 2026-12-05: Built the message log, the providers page and the suppression pages (build step 4): `IMessageLog`, `ProviderOverview`, `ISuppressionStore` and `SuppressionAdmin` in Core, `SqlMessageLog` and the suppression list's browse, search and remove in SQL Server, and the pages `/admin/messages`, `/admin/providers`, `/admin/suppressions` and `/admin/suppressions/remove`. ADM-020 to ADM-024, ADM-030 to ADM-032 and ADM-042 now name real tests. Details settled while building: a date filter is a whole UTC day and the end date is included; a recipient search that is not a complete address lists nothing and says so; a wildcard in a complete-looking address is only a character; a provider whose allowance is used up counts as out of quota until its window ends; the suppression search is a partial, case-insensitive match (the full addresses are on that page anyway); removing needs a ticked confirmation naming the address; the audit entries `suppression.added` and `suppression.removed` hold the address as their target.
 - 2026-12-05: Initial draft (ADM-001 to ADM-043), with five open questions. No code yet.
 - 2026-12-05: Built the sites pages (build step 3): list, create, edit, new key, disable and enable, with the Core `SiteAdmin`, `SiteFormValidator` and `SiteKeys`, and the store methods in SQL Server. ADM-010 to ADM-014, ADM-017, ADM-019 and ADM-040 now name real tests; ADM-011 and ADM-013 spelled out (id rule, 50 networks, rate 1 to 100000, confirmation before a new key); ADM-040 narrowed to site changes. Fixed the site rate limiter so a changed rate applies to the next request.

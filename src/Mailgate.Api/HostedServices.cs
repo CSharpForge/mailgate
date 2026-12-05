@@ -13,6 +13,8 @@ public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOp
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        options.Value.Retention.Validate();
+
         var configured = options.Value.Rotation.Providers;
         if (configured.Count == 0)
         {
@@ -129,6 +131,38 @@ public sealed class DispatchHostedService(
             new TaskDelayer(),
             // Type and message only: never log message content.
             ex => logger.LogError("Dispatch failed: {ExceptionType}: {Reason}", ex.GetType().Name, ex.Message));
+
+        await loop.RunAsync(stoppingToken);
+    }
+}
+
+/// <summary>
+/// Cleans up old messages once at start and then once a day (ADM-060): content is erased after Mailgate:Retention:ContentDays and the
+/// message is deleted after RowDays. It logs counts only, and a failed run is logged and tried again an hour later.
+/// </summary>
+public sealed class RetentionHostedService(
+    IServiceProvider services,
+    IOptions<MailgateOptions> options,
+    TimeProvider time,
+    ILogger<RetentionHostedService> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var retention = options.Value.Retention;
+        var job = new RetentionJob(
+            services.GetRequiredService<IMessageRetention>(),
+            TimeSpan.FromDays(retention.ContentDays),
+            TimeSpan.FromDays(retention.RowDays),
+            time);
+
+        var loop = new RetentionLoop(
+            job,
+            TimeSpan.FromDays(1),
+            TimeSpan.FromHours(1),
+            new TaskDelayer(),
+            result => logger.LogInformation("Retention: erased the content of {Blanked} messages and deleted {Deleted} messages", result.Blanked, result.Deleted),
+            // Type and message only: never log message content.
+            ex => logger.LogError("Retention failed: {ExceptionType}: {Reason}", ex.GetType().Name, ex.Message));
 
         await loop.RunAsync(stoppingToken);
     }
