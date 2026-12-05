@@ -13,7 +13,8 @@ Running several sites means every site needs email. Wiring each one to a provide
 - `POST /v1/emails` with an API key per site
 - Per-site allowed sender domains, rate limits and templates
 - Persisted queue with background sending and retry with backoff
-- Provider adapters behind one interface (Brevo first; others later)
+- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Mailtrap, Resend first)
+- Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
 - Minimal log view per site
