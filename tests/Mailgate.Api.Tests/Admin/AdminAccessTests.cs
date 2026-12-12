@@ -5,7 +5,7 @@ using Mailgate.Api.Tests.Data;
 
 namespace Mailgate.Api.Tests.Admin;
 
-/// <summary>ADM-001, ADM-002, ADM-003, ADM-009, ADM-043 and ADM-044: who can reach the admin interface and what it sends back.</summary>
+/// <summary>ADM-001, ADM-002, ADM-003, ADM-009, ADM-043, ADM-044, ADM-072 and ADM-073: who can reach the admin interface and what it sends back.</summary>
 [Collection(SqlServerCollection.Name)]
 public partial class AdminAccessTests(SqlServerFixture sql)
 {
@@ -321,5 +321,26 @@ public partial class AdminAccessTests(SqlServerFixture sql)
         Assert.Equal(HttpStatusCode.NotFound, webhook.StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         Assert.Equal("default-src 'none'; frame-ancestors 'none'", accepted.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    [Fact]
+    public async Task The_bare_address_opens_the_admin_interface()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+
+        var response = await admin.NewBrowser("192.168.0.20", https: false).GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/admin", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task The_bare_address_is_still_behind_the_network_check_and_unknown_with_the_admin_interface_off()
+    {
+        using var on = await AdminHarness.StartAsync(sql);
+        using var off = await AdminHarness.StartAsync(sql, adminEnabled: false);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await on.NewBrowser("203.0.113.7").GetAsync("/")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await off.NewBrowser().GetAsync("/")).StatusCode);
     }
 }

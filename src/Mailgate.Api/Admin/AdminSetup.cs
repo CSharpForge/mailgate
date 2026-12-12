@@ -116,6 +116,8 @@ public static class AdminSetup
 
     public static void MapMailgateAdmin(this IEndpointRouteBuilder app)
     {
+        // The bare address opens the admin interface instead of an empty 404 (ADM-073). The network check still runs first.
+        app.MapGet("/", () => Results.Redirect(PathBase)).AllowAnonymous().ExcludeFromDescription();
         app.MapGet("/admin/admin.css", () => Results.Text(AdminStyles.Css, "text/css")).AllowAnonymous();
         app.MapRazorPages();
     }
