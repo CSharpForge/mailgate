@@ -111,6 +111,6 @@ public class MailjetWebhookReceiverTests
     {
         var error = Assert.Throws<ArgumentException>(() => new MailjetWebhookReceiver(" "));
 
-        Assert.Contains("Mailgate:Webhooks:Mailjet:Secret", error.Message);
+        Assert.Contains("Mailjet webhook secret", error.Message);
     }
 }

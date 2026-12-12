@@ -192,10 +192,10 @@ public class ElasticEmailProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Mailgate:ElasticEmail:ApiKey")]
-    [InlineData("  ", Sender, "Mailgate:ElasticEmail:ApiKey")]
-    [InlineData(ApiKey, "", "Mailgate:Sender:Address")]
-    [InlineData(ApiKey, "Name <a@example.test>", "Mailgate:Sender:Address")]
+    [InlineData("", Sender, "Elastic Email API key")]
+    [InlineData("  ", Sender, "Elastic Email API key")]
+    [InlineData(ApiKey, "", "From address")]
+    [InlineData(ApiKey, "Name <a@example.test>", "From address")]
     public void Refuses_to_be_built_without_an_api_key_or_with_a_bad_sender_address(string apiKey, string sender, string setting)
     {
         var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, sender));

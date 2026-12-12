@@ -2,7 +2,8 @@ namespace Mailgate.Core.Rotation;
 
 /// <summary>
 /// Chooses which provider sends the next message: the first one, in priority order, that still has free quota.
-/// A provider that reports a quota error is skipped until its window resets.
+/// A provider that reports a quota error is skipped until its window resets. With no providers at all it chooses nothing and names
+/// no reset time (the dispatcher then waits for one to be set up).
 /// </summary>
 public sealed class ProviderSelector : IProviderSelector
 {
@@ -12,11 +13,6 @@ public sealed class ProviderSelector : IProviderSelector
 
     public ProviderSelector(IReadOnlyList<ProviderDefinition> providers, IUsageStore store, TimeProvider time)
     {
-        if (providers.Count == 0)
-        {
-            throw new ArgumentException("At least one provider is required.", nameof(providers));
-        }
-
         if (providers.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != providers.Count)
         {
             throw new ArgumentException("Provider names must be unique.", nameof(providers));

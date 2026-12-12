@@ -1,43 +1,47 @@
 using Mailgate.Api.Tests.Data;
 using System.Net;
 using Mailgate.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Mailgate.Api.Tests.Admin;
 
-/// <summary>ADM-023: the providers page.</summary>
+/// <summary>ADM-023 and PRV-004 to PRV-015: the Providers page, through the real pipeline and a real database.</summary>
 [Collection(SqlServerCollection.Name)]
 public class AdminProvidersTests(SqlServerFixture sql)
 {
-    private static readonly Dictionary<string, string> TwoProviders = new()
-    {
-        ["Mailgate:Rotation:Providers:0:Name"] = "test",
-        ["Mailgate:Rotation:Providers:0:Limit"] = "300",
-        ["Mailgate:Rotation:Providers:0:Window"] = "Daily",
-        ["Mailgate:Rotation:Providers:1:Name"] = "beta",
-        ["Mailgate:Rotation:Providers:1:Limit"] = "6000",
-        ["Mailgate:Rotation:Providers:1:Window"] = "Monthly",
-    };
+    private const string Caller = "10.0.0.5";
+    private const string SecretMarker = "not-a-real-api-key-marker";
 
-    private async Task<(AdminHarness Admin, HttpClient Browser)> StartAsync()
+    private async Task<(AdminHarness Admin, HttpClient Browser)> StartAsync(bool seedProviders = true)
     {
-        var admin = await AdminHarness.StartAsync(sql, settings: TwoProviders, extraProviders: ["beta"]);
+        var admin = await AdminHarness.StartAsync(sql, extraProviders: ["beta"], seedProviders: seedProviders);
         var owner = await admin.CompleteSetupAsync();
-        return (admin, await admin.SignInAsync(owner, "10.0.0.5"));
+        return (admin, await admin.SignInAsync(owner, Caller));
     }
+
+    private static Dictionary<string, string> Fields(string apiKey = SecretMarker, string region = "EU", string limit = "250", string window = "Monthly", string webhook = "") => new()
+    {
+        ["ApiKey"] = apiKey,
+        ["Region"] = region,
+        ["Limit"] = limit,
+        ["Window"] = window,
+        ["WebhookSecret"] = webhook,
+    };
 
     [Fact]
     public async Task The_page_needs_a_signed_in_owner()
     {
-        using var admin = await AdminHarness.StartAsync(sql, settings: TwoProviders, extraProviders: ["beta"]);
+        using var admin = await AdminHarness.StartAsync(sql);
 
-        var response = await admin.NewBrowser("10.0.0.5").GetAsync("/admin/providers");
+        var response = await admin.NewBrowser(Caller).GetAsync("/admin/providers");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/admin/signin", response.Headers.Location?.OriginalString);
     }
 
     [Fact]
-    public async Task Shows_each_provider_in_priority_order_with_its_limit_window_and_use()
+    public async Task Shows_each_provider_in_priority_order_with_its_limit_window_use_and_webhook()
     {
         var (admin, browser) = await StartAsync();
         using var _ = admin;
@@ -54,12 +58,13 @@ public class AdminProvidersTests(SqlServerFixture sql)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(html.IndexOf("data-provider=\"test\"", StringComparison.Ordinal) < html.IndexOf("data-provider=\"beta\"", StringComparison.Ordinal));
         Assert.Contains("<td data-column=\"used\">42</td>", html);
-        Assert.Contains("<td data-column=\"limit\">300</td>", html);
-        Assert.Contains("<td data-column=\"limit\">6000</td>", html);
-        Assert.Contains("Daily", html);
-        Assert.Contains("Monthly", html);
-        Assert.Contains(dayStart.AddDays(1).ToString("yyyy-MM-dd HH:mm"), html);
+        Assert.Contains("<td data-column=\"limit\">1000</td>", html);
         Assert.Contains("<td data-column=\"used\">0</td>", html);
+        Assert.Contains("Daily", html);
+        Assert.Contains(dayStart.AddDays(1).ToString("yyyy-MM-dd HH:mm"), html);
+        Assert.Contains("<code>/webhooks/test</code>", html);
+        Assert.Contains(MailgateFactory.SenderAddress, html);
+        Assert.DoesNotContain("data-warning", html);
     }
 
     [Fact]
@@ -76,23 +81,181 @@ public class AdminProvidersTests(SqlServerFixture sql)
 
         var (_, html) = await admin.GetAsync(browser, "/admin/providers");
 
-        Assert.Contains("data-state=\"exhausted\"", html);
         Assert.Contains(until.ToString("yyyy-MM-dd HH:mm"), html);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "data-state=\"exhausted\""));
     }
 
     [Fact]
-    public async Task The_page_is_read_only_and_a_request_to_view_it_changes_nothing()
+    public async Task From_nothing_the_owner_sets_the_from_address_then_adds_a_provider_that_sends_from_the_next_email()
+    {
+        var (admin, browser) = await StartAsync(seedProviders: false);
+        using var _ = admin;
+
+        var (_, empty) = await admin.GetAsync(browser, "/admin/providers");
+        var (_, home) = await admin.GetAsync(browser, "/admin/home");
+        Assert.Contains("data-warning=\"no-sender\"", empty);
+        Assert.Contains("data-warning=\"setup\"", home);
+        Assert.DoesNotContain("data-add=", empty);
+
+        var refusedAdd = await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers/new?type=test", Fields());
+        Assert.Contains("data-field=\"Address\"", refusedAdd.Html);
+
+        var sender = await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers?handler=Sender", new Dictionary<string, string> { ["Address"] = "hello@example.test" });
+        Assert.Contains("The From address is saved.", sender.Html);
+        Assert.Contains("data-warning=\"no-provider\"", sender.Html);
+        Assert.Contains("data-add=\"test\"", sender.Html);
+
+        var (form, formHtml) = await admin.GetAsync(browser, "/admin/providers/new?type=test");
+        Assert.Equal(HttpStatusCode.OK, form.StatusCode);
+        Assert.Contains("value=\"300\"", formHtml); // the adapter's documented free quota
+        var added = await admin.PostAsync(browser, "/admin/providers/new?type=test", Fields(webhook: "hook-secret-marker"), formHtml);
+        Assert.Equal(HttpStatusCode.Redirect, added.Response.StatusCode);
+        Assert.Equal("/admin/providers?saved=added", added.Response.Headers.Location?.OriginalString);
+
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers?saved=added");
+        Assert.Contains("data-provider=\"test\"", list);
+        Assert.Contains("<td data-column=\"limit\">250</td>", list);
+        Assert.Contains("Monthly", list);
+        Assert.DoesNotContain("data-add=\"test\"", list);
+
+        // It is used straight away: a message posted now goes through it.
+        await using var ctx = admin.OpenDatabase();
+        var row = await ctx.Providers.SingleAsync();
+        Assert.DoesNotContain(SecretMarker, row.Secrets);
+        Assert.Equal("hello@example.test", (await ctx.Settings.SingleAsync()).Value);
+        var audit = await ctx.AuditEntries.OrderBy(a => a.Id).Select(a => new { a.Action, a.Target, a.Address }).ToListAsync();
+        Assert.Contains(audit, a => a.Action == "sender.changed" && a.Target == "hello@example.test" && a.Address == Caller);
+        Assert.Contains(audit, a => a.Action == "provider.added" && a.Target == "test" && a.Address == Caller);
+        Assert.DoesNotContain(audit, a => (a.Target ?? "").Contains("marker"));
+    }
+
+    [Fact]
+    public async Task A_saved_secret_is_never_shown_again_or_logged()
+    {
+        var (admin, browser) = await StartAsync(seedProviders: false);
+        using var _ = admin;
+        await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers?handler=Sender", new Dictionary<string, string> { ["Address"] = "hello@example.test" });
+        await admin.SubmitAsync(browser, "/admin/providers/new?type=test", "/admin/providers/new?type=test", Fields(webhook: "hook-secret-marker"));
+
+        foreach (var path in new[] { "/admin/providers", "/admin/providers/edit?name=test", "/admin/audit", "/admin/home" })
+        {
+            var (_, html) = await admin.GetAsync(browser, path);
+            Assert.DoesNotContain(SecretMarker, html);
+            Assert.DoesNotContain("hook-secret-marker", html);
+        }
+
+        Assert.DoesNotContain(admin.Factory.Logs.Lines, l => l.Contains(SecretMarker) || l.Contains("hook-secret-marker"));
+    }
+
+    [Fact]
+    public async Task A_refused_form_names_the_field_keeps_what_was_typed_except_secrets_and_changes_nothing()
     {
         var (admin, browser) = await StartAsync();
         using var _ = admin;
 
-        var (_, html) = await admin.GetAsync(browser, "/admin/providers");
-        var post = await admin.PostAsync(browser, "/admin/providers", new Dictionary<string, string>(), html);
+        var refused = await admin.SubmitAsync(browser, "/admin/providers/edit?name=beta", "/admin/providers/edit?name=beta", Fields(limit: "0", region: "EU", webhook: "typed-secret-marker"));
 
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, post.Response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, refused.Response.StatusCode);
+        Assert.Contains("data-field=\"Limit\"", refused.Html);
+        Assert.Contains("value=\"0\"", refused.Html);
+        Assert.Contains("<option value=\"EU\" selected=\"selected\">", refused.Html);
+        Assert.DoesNotContain(SecretMarker, refused.Html);
+        Assert.DoesNotContain("typed-secret-marker", refused.Html);
         await using var ctx = admin.OpenDatabase();
-        Assert.Empty(ctx.ProviderUsage);
-        Assert.Empty(ctx.ProviderExhaustions);
+        Assert.Equal(1000, (await ctx.Providers.SingleAsync(p => p.Name == "beta")).Limit);
+        Assert.DoesNotContain(await ctx.AuditEntries.Select(a => a.Action).ToListAsync(), a => a.StartsWith("provider."));
+    }
+
+    [Fact]
+    public async Task Editing_with_an_empty_key_keeps_it_and_applies_the_new_limit()
+    {
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+
+        var saved = await admin.SubmitAsync(browser, "/admin/providers/edit?name=beta", "/admin/providers/edit?name=beta", Fields(apiKey: "", limit: "6000", window: "Monthly"));
+
+        Assert.Equal(HttpStatusCode.Redirect, saved.Response.StatusCode);
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers");
+        Assert.Contains("<td data-column=\"limit\">6000</td>", list);
+        var roster = admin.Factory.Services.GetRequiredService<Mailgate.Core.Providers.ProviderRoster>();
+        Assert.Equal(6000, roster.Current.Rotation.Single(p => p.Name == "beta").Quota.Limit);
+        var store = admin.Factory.Services.GetRequiredService<Mailgate.Core.Providers.IProviderStore>();
+        Assert.Equal("key-beta", (await store.ListAsync()).Single(p => p.Name == "beta").Values!["ApiKey"]);
+    }
+
+    [Fact]
+    public async Task Moving_a_provider_changes_the_order_at_once()
+    {
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+
+        var moved = await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers?handler=Move", new Dictionary<string, string> { ["Name"] = "beta", ["Direction"] = "up" });
+
+        Assert.True(moved.Html.IndexOf("data-provider=\"beta\"", StringComparison.Ordinal) < moved.Html.IndexOf("data-provider=\"test\"", StringComparison.Ordinal));
+        var roster = admin.Factory.Services.GetRequiredService<Mailgate.Core.Providers.ProviderRoster>();
+        Assert.Equal(["beta", "test"], roster.Current.Rotation.Select(p => p.Name));
+        var unknown = await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers?handler=Move", new Dictionary<string, string> { ["Name"] = "nope", ["Direction"] = "up" });
+        Assert.Equal(HttpStatusCode.NotFound, unknown.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Removing_needs_the_box_ticked_and_then_takes_the_provider_and_its_webhook_away()
+    {
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+
+        var unticked = await admin.SubmitAsync(browser, "/admin/providers/edit?name=test", "/admin/providers/edit?name=test&handler=Remove", new Dictionary<string, string>());
+        Assert.Contains("data-field=\"Confirm\"", unticked.Html);
+
+        var removed = await admin.SubmitAsync(browser, "/admin/providers/edit?name=test", "/admin/providers/edit?name=test&handler=Remove", new Dictionary<string, string> { ["Confirm"] = "yes" });
+        Assert.Equal(HttpStatusCode.Redirect, removed.Response.StatusCode);
+
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers");
+        Assert.DoesNotContain("data-provider=\"test\"", list);
+        Assert.Contains("data-add=\"test\"", list);
+        var webhook = await browser.PostAsync("/webhooks/test", new StringContent("{}"));
+        Assert.Equal(HttpStatusCode.NotFound, webhook.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync("/admin/providers/edit?name=test")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_provider_whose_keys_cannot_be_decrypted_is_marked_and_repaired_by_entering_them_again()
+    {
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+        await using (var ctx = admin.OpenDatabase())
+        {
+            await ctx.Database.ExecuteSqlRawAsync("UPDATE Providers SET Secrets = 'v1.AAAA' WHERE Name = 'beta'");
+        }
+
+        var roster = admin.Factory.Services.GetRequiredService<Mailgate.Core.Providers.ProviderRoster>();
+        await roster.RefreshAsync();
+
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers");
+        Assert.Contains("data-problem=\"beta\"", list);
+        var (_, edit) = await admin.GetAsync(browser, "/admin/providers/edit?name=beta");
+        Assert.Contains("data-warning=\"problem\"", edit);
+        Assert.Contains("Enter it again", edit);
+
+        var refused = await admin.PostAsync(browser, "/admin/providers/edit?name=beta", Fields(apiKey: ""), edit);
+        Assert.Contains("data-field=\"ApiKey\"", refused.Html);
+
+        var repaired = await admin.SubmitAsync(browser, "/admin/providers/edit?name=beta", "/admin/providers/edit?name=beta", Fields(apiKey: "fresh-key"));
+        Assert.Equal(HttpStatusCode.Redirect, repaired.Response.StatusCode);
+        Assert.Equal(["test", "beta"], roster.Current.Rotation.Select(p => p.Name));
+        Assert.Empty(roster.Current.Problems);
+    }
+
+    [Fact]
+    public async Task Forms_without_a_token_are_refused()
+    {
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+        var (_, html) = await admin.GetAsync(browser, "/admin/providers");
+
+        var response = await admin.PostAsync(browser, "/admin/providers?handler=Sender", new Dictionary<string, string> { ["Address"] = "x@example.test" }, html, withToken: false);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.Response.StatusCode);
+        Assert.Equal(MailgateFactory.SenderAddress, await admin.Factory.Services.GetRequiredService<Mailgate.Core.Providers.IProviderStore>().GetSenderAddressAsync());
     }
 }

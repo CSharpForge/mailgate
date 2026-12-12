@@ -45,12 +45,12 @@ public sealed class BrevoProvider : IEmailProvider
     {
         if (string.IsNullOrWhiteSpace(options.ApiKey))
         {
-            throw new ArgumentException("The Brevo API key is missing. Set Mailgate:Brevo:ApiKey.", nameof(options));
+            throw new ArgumentException("The Brevo API key is missing.", nameof(options));
         }
 
         if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
         {
-            throw new ArgumentException("The sender address is missing or invalid. Set Mailgate:Sender:Address.", nameof(options));
+            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
         }
 
         _http = http;

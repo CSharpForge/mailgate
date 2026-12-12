@@ -26,7 +26,7 @@ public sealed class MailgunWebhookReceiver : IWebhookReceiver
         if (string.IsNullOrWhiteSpace(signingKey))
         {
             throw new ArgumentException(
-                "The Mailgun webhook signing key is missing. Set Mailgate:Webhooks:Mailgun:SigningKey.", nameof(signingKey));
+                "The Mailgun webhook signing key is missing.", nameof(signingKey));
         }
 
         _key = Encoding.UTF8.GetBytes(signingKey);

@@ -17,7 +17,7 @@ namespace Mailgate.Infrastructure.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -140,6 +140,41 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.ToTable("ProviderExhaustions", (string)null);
                 });
 
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.ProviderRow", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Limit")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Secrets")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("WebhookSecret")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Window")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("Providers", (string)null);
+                });
+
             modelBuilder.Entity("Mailgate.Infrastructure.Data.ProviderUsage", b =>
                 {
                     b.Property<string>("Provider")
@@ -155,6 +190,22 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.HasKey("Provider", "WindowStart");
 
                     b.ToTable("ProviderUsage", (string)null);
+                });
+
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.SettingRow", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("Settings", (string)null);
                 });
 
             modelBuilder.Entity("Mailgate.Infrastructure.Data.SiteRow", b =>

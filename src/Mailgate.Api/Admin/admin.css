@@ -329,3 +329,9 @@ meter:-moz-meter-sub-sub-optimum::-moz-meter-bar { background: var(--bad); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+/* Providers: the order buttons in a table row, and two short fields side by side */
+.row-actions { display: flex; gap: 0.375rem; }
+.row-actions form { margin: 0; }
+.grid-2.compact { gap: 1rem; margin-bottom: 1rem; }
+.grid-2.compact .field { margin-bottom: 0; }

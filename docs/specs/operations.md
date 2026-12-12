@@ -16,18 +16,18 @@ How mailgate is built into a container, configured and checked while running, on
 - **OPS-004** The image MUST build from the repository alone, run as a non-root user, listen on plain HTTP port 8080 only, and contain no secrets or site configuration. — tests: manual
 - **OPS-005** The compose file MUST start mailgate with a read-only filesystem, all Linux capabilities dropped, `no-new-privileges`, bounded memory, rotated logs and its port published only on the address given in `.env` (default: this host's loopback); it MUST refuse to start when a required setting is missing, saying which. — tests: manual
 - **OPS-006** The container health check MUST use `/healthz`, so the host sees whether mailgate and its database are working. — tests: manual
-- **OPS-007** A smoke test script MUST build the image, start the stack with a throwaway database and the admin interface on, wait until healthy, send a message through the API, read its status, refuse an outside caller, check that the admin pages refuse plain HTTP from outside and render, with the one-time setup code, from inside the read-only container, and clean up. — tests: manual
+- **OPS-007** A smoke test script MUST build the image, start the stack with a throwaway database and the admin interface on, wait until healthy, send a message through the API, read its status, refuse an outside caller, check that the admin pages are served over plain HTTP to a private network and render, with the one-time setup code, from inside the read-only container, check that it starts with no provider set up, and clean up. — tests: manual
 
 ## Behaviour and edge cases
 
-- Secrets (database password, provider API keys, webhook secrets) go in `.env` as environment variables. Everything else about what mailgate does
-  (provider order and quotas) goes in `config/mailgate.json`, which is mounted read-only. See `deploy/mailgate.example.json`. The `Sites` in that file are only a one-time seed for an
-  empty database (sites.md SIT-009); the sites then live in the database.
+- Secrets (database password and the secrets key `MAILGATE_SECRETS_KEY`) go in `.env` as environment variables. Providers, their keys and the From address are not
+  configuration: they are set up in the admin interface and stored encrypted in the database (provider-setup.md). `config/mailgate.json` is optional and mounted read-only;
+  its `Sites` are only a one-time seed for an empty database (sites.md SIT-009). See `deploy/mailgate.example.json`.
 - The database must exist and the login in the connection string must be allowed to create tables in it: mailgate applies its migrations at start-up
   (`Mailgate:ApplyMigrations`, on by default). Run exactly one mailgate container.
 - Changing the config file or `.env` needs `docker compose up -d` (it recreates the container).
-- The port is published on loopback by default. Behind Nginx Proxy Manager set `MAILGATE_BIND` to the Docker host's LAN address so the proxy can reach it,
-  and set `TRUSTED_PROXIES` to the address mailgate sees the proxy at (the refusal log line names it). See deploy/README.md.
+- The port is published on loopback by default. To reach it from the LAN (sites and the admin interface), set `MAILGATE_BIND` to the Docker host's LAN address.
+  Behind Nginx Proxy Manager, also set `TRUSTED_PROXIES` to the address mailgate sees the proxy at (the refusal log line names it); without a proxy leave it empty. See deploy/README.md.
 - The database is not backed up by mailgate; back up the SQL Server database as the owner already does for other apps.
 
 ## Security and privacy notes
@@ -55,3 +55,4 @@ real image and runs it with a real SQL Server container.
 - 2026-12-04: Initial spec and implementation (OPS-001 to OPS-007).
 - 2026-12-05: Noted that sites in the config file only seed the database (no requirement changed).
 - 2026-12-05: OPS-007 now also checks the admin interface in the container (`ADMIN_ENABLED` in `.env` and compose).
+- 2026-12-12: Providers left `.env` and the config file (provider-setup.md); `.env` gains `MAILGATE_SECRETS_KEY` (required), `TRUSTED_PROXIES` became optional, and `ADMIN_ENABLED` defaults to true. OPS-007 now checks the plain-HTTP rule for private networks and the start without providers.

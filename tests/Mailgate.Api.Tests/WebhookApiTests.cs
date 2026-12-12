@@ -127,15 +127,14 @@ public class WebhookApiTests
     }
 
     [Fact]
-    public async Task The_real_brevo_receiver_is_wired_when_brevo_is_in_the_rotation_and_has_a_webhook_secret()
+    public async Task The_real_brevo_receiver_is_wired_when_brevo_is_set_up_with_a_webhook_secret()
     {
         using var factory = new MailgateFactory();
-        factory.ExtraSettings["Mailgate:Rotation:Providers:1:Name"] = "brevo";
-        factory.ExtraSettings["Mailgate:Rotation:Providers:1:Limit"] = "300";
-        factory.ExtraSettings["Mailgate:Rotation:Providers:1:Window"] = "Daily";
-        factory.ExtraSettings["Mailgate:Brevo:ApiKey"] = "not-a-real-key-for-tests";
-        factory.ExtraSettings["Mailgate:Sender:Address"] = "no-reply@mail.example.test";
-        factory.ExtraSettings["Mailgate:Webhooks:Brevo:Secret"] = "not-a-real-webhook-secret";
+        await factory.ProviderStore.AddAsync(new Mailgate.Core.Providers.ProviderSettings(
+            "brevo",
+            new Mailgate.Core.Rotation.QuotaPolicy(300, Mailgate.Core.Rotation.QuotaWindow.Daily),
+            new Dictionary<string, string> { ["ApiKey"] = "not-a-real-key-for-tests" },
+            "not-a-real-webhook-secret"));
         using var client = factory.CreateClient();
 
         var rejected = await PostAsync(client, "brevo", """{"event":"hard_bounce","email":"gone@example.test"}""", ("X-Webhook-Token", "wrong"));
@@ -148,5 +147,24 @@ public class WebhookApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         Assert.Equal(SuppressionReason.HardBounce, (await factory.Suppressions.FindAsync("gone@example.test"))?.Reason);
+    }
+
+    [Fact]
+    public async Task A_provider_set_up_without_a_webhook_secret_or_whose_secrets_cannot_be_read_has_no_webhook_endpoint()
+    {
+        using var factory = new MailgateFactory();
+        await factory.ProviderStore.AddAsync(new Mailgate.Core.Providers.ProviderSettings(
+            "brevo",
+            new Mailgate.Core.Rotation.QuotaPolicy(300, Mailgate.Core.Rotation.QuotaWindow.Daily),
+            new Dictionary<string, string> { ["ApiKey"] = "not-a-real-key-for-tests" },
+            null));
+        factory.ProviderStore.Unreadable.Add("test");
+        using var client = factory.CreateClient();
+
+        var brevo = await PostAsync(client, "brevo", """{"event":"delivered"}""", ("X-Webhook-Token", "anything"));
+        var test = await PostAsync(client, "test", """{"kind":"Delivered","id":"pid-1"}""", ("X-Test-Secret", "ok"));
+
+        Assert.Equal(HttpStatusCode.NotFound, brevo.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, test.StatusCode);
     }
 }

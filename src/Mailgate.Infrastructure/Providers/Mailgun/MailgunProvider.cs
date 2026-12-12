@@ -33,7 +33,7 @@ public sealed class MailgunOptions
             return Eu;
         }
 
-        throw new ArgumentException("The Mailgun region must be US or EU. Check Mailgate:Mailgun:Region.", nameof(region));
+        throw new ArgumentException("The Mailgun region must be US or EU.", nameof(region));
     }
 }
 
@@ -54,18 +54,18 @@ public sealed class MailgunProvider : IEmailProvider
     {
         if (string.IsNullOrWhiteSpace(options.ApiKey))
         {
-            throw new ArgumentException("The Mailgun API key is missing. Set Mailgate:Mailgun:ApiKey.", nameof(options));
+            throw new ArgumentException("The Mailgun API key is missing.", nameof(options));
         }
 
         if (!IsPlainHostName(options.Domain))
         {
             throw new ArgumentException(
-                "The Mailgun sending domain is missing or not a plain host name. Set Mailgate:Mailgun:Domain.", nameof(options));
+                "The Mailgun sending domain is missing or not a plain host name.", nameof(options));
         }
 
         if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
         {
-            throw new ArgumentException("The sender address is missing or invalid. Set Mailgate:Sender:Address.", nameof(options));
+            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
         }
 
         _http = http;

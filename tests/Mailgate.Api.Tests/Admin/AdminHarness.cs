@@ -36,10 +36,11 @@ internal sealed partial class AdminHarness : IDisposable
         bool adminEnabled = true,
         TimeProvider? clock = null,
         Dictionary<string, string>? settings = null,
-        string[]? extraProviders = null)
+        string[]? extraProviders = null,
+        bool seedProviders = true)
     {
         connectionString ??= await sql.CreateDatabaseConnectionStringAsync();
-        var factory = new MailgateFactory { WorkerEnabled = false, UseInMemoryStores = false, AdminEnabled = adminEnabled, Clock = clock, ExtraProviders = extraProviders ?? [] };
+        var factory = new MailgateFactory { WorkerEnabled = false, UseInMemoryStores = false, AdminEnabled = adminEnabled, Clock = clock, ExtraProviders = extraProviders ?? [], SeedProviders = seedProviders };
         factory.ExtraSettings["ConnectionStrings:Default"] = connectionString;
         foreach (var (key, value) in settings ?? [])
         {

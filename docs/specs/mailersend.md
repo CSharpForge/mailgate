@@ -22,11 +22,11 @@ MailerSend's answer into the outcomes the dispatcher understands (see queue.md).
 - **MSD-009** HTTP 408, 409, 421 (maintenance), any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: MailerSendProviderTests
 - **MSD-010** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API token. — tests: MailerSendProviderTests
 - **MSD-011** The adapter MUST refuse to be built without an API token or with an invalid sender address, naming the missing setting. — tests: MailerSendProviderTests
-- **MSD-012** When `mailersend` is in the rotation list the application MUST refuse to start if the API token or sender address is missing, naming the setting, and MUST start when both are present. — tests: ApiStartupTests
+- **MSD-012** Adding `mailersend` on the Providers page MUST be refused while its API token or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 
 ## Behaviour and edge cases
 
-- The adapter name is `mailersend`. Use it in `Mailgate:Rotation:Providers`.
+- The adapter name is `mailersend`. It is added on the admin interface's Providers page.
 - MailerSend's free plan allows 500 emails per month and 100 API requests per day, with 1 sending domain, 1 API token and
   1 webhook (https://www.mailersend.com/pricing). Configure `Limit` 16 and `Window` `Daily`: 16 a day stays under 500 in any
   month and far under 100 requests a day. With `Limit` 500 and `Monthly` instead, a busy day hits the 100-request daily quota,
@@ -39,14 +39,12 @@ MailerSend's answer into the outcomes the dispatcher understands (see queue.md).
 
 ## Security and privacy notes
 
-The API token is sent only in the Authorization header to MailerSend's HTTPS endpoint. It comes from configuration
-(environment variable or user-secrets), never from the repository, and is never logged or stored in a message error.
+The API token is sent only in the Authorization header to MailerSend's HTTPS endpoint. It is stored encrypted in the database
+(provider-setup.md), never in the repository, and is never logged or stored in a message error.
 
 ## Configuration
 
-- `Mailgate:MailerSend:ApiToken`: secret (`Mailgate__MailerSend__ApiToken` or user-secrets).
-- `Mailgate:Sender:Address`: From address on a domain verified in MailerSend.
-- `Mailgate:Rotation:Providers`: entry `mailersend` with `Limit` 16 and `Window` `Daily`.
+Nothing in configuration. On the admin interface's Providers page (provider-setup.md) the owner enters the API token, the free limit and window (suggested: 500 a month and 100 API requests a day, so 16 a day; check MailerSend's live pricing page), and, where MailerSend has webhooks, the webhook secret. The From address set on that page must be verified in MailerSend. Keys are stored encrypted in the database.
 
 ## Verification
 
@@ -62,4 +60,5 @@ the owner has an account, a verified domain and an API token. Startup behaviour 
 
 ## Change log
 
+- 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-12: Initial spec and implementation (MSD-001 to MSD-012).

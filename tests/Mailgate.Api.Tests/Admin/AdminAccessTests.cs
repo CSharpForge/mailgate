@@ -18,7 +18,7 @@ public partial class AdminAccessTests(SqlServerFixture sql)
     [InlineData("/admin/setup")]
     [InlineData("/admin/home")]
     [InlineData("/admin/admin.css")]
-    public async Task The_admin_interface_is_off_by_default_and_every_admin_path_answers_like_an_unknown_path(string path)
+    public async Task Switched_off_every_admin_path_answers_like_an_unknown_path(string path)
     {
         using var admin = await AdminHarness.StartAsync(sql, adminEnabled: false);
         var browser = admin.NewBrowser();
@@ -195,16 +195,64 @@ public partial class AdminAccessTests(SqlServerFixture sql)
     [InlineData("/admin/signin")]
     [InlineData("/admin/setup")]
     [InlineData("/admin/admin.css")]
-    public async Task Over_plain_http_from_another_machine_the_admin_interface_is_refused_with_an_empty_403_and_a_log_line(string path)
+    public async Task Over_plain_http_from_a_public_address_the_admin_interface_is_refused_with_an_empty_403_and_a_log_line(string path)
     {
-        using var admin = await AdminHarness.StartAsync(sql);
-        var browser = admin.NewBrowser("192.168.0.20", https: false);
+        // The network check would refuse a public address anyway, so this one is let in to reach the HTTPS rule.
+        using var admin = await AdminHarness.StartAsync(sql, settings: new() { ["Mailgate:Access:AllowedNetworks"] = "203.0.113.0/24" });
+        var browser = admin.NewBrowser("203.0.113.7", https: false);
 
         var response = await browser.GetAsync(path);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsStringAsync());
-        Assert.Contains(admin.Factory.Logs.Lines, l => l.Contains("only served over HTTPS") && l.Contains("192.168.0.20"));
+        Assert.Contains(admin.Factory.Logs.Lines, l => l.Contains("plain HTTP only to private networks") && l.Contains("203.0.113.7"));
+    }
+
+    [Theory]
+    [InlineData("192.168.0.20")]
+    [InlineData("10.1.2.3")]
+    [InlineData("172.19.0.1")]
+    public async Task Over_plain_http_from_a_private_network_the_pages_are_served_and_a_form_works(string address)
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var browser = admin.NewBrowser(address, https: false);
+
+        var page = await browser.GetAsync("/admin/setup");
+        var html = await page.Content.ReadAsStringAsync();
+        var posted = await admin.PostAsync(browser, "/admin/setup", new Dictionary<string, string>
+        {
+            ["SetupCode"] = admin.SetupCode!,
+            ["UserName"] = "owner",
+            ["Password"] = AdminHarness.Password,
+            ["ConfirmPassword"] = AdminHarness.Password,
+        }, html);
+
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, posted.Response.StatusCode);
+        await using var ctx = admin.OpenDatabase();
+        Assert.Single(ctx.Users);
+    }
+
+    [Fact]
+    public async Task Plain_http_from_a_private_network_can_be_switched_off()
+    {
+        using var admin = await AdminHarness.StartAsync(sql, settings: new() { ["Mailgate:Admin:AllowPlainHttpOnPrivateNetworks"] = "false" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.NewBrowser("192.168.0.20", https: false).GetAsync("/admin/signin")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.NewBrowser("127.0.0.1", https: false).GetAsync("/admin/signin")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_admin_interface_is_on_when_nothing_says_otherwise()
+    {
+        var factory = new MailgateFactory { UseInMemoryStores = false, AdminEnabled = true, LeaveAdminSettingUnset = true };
+        factory.ExtraSettings["ConnectionStrings:Default"] = await sql.CreateDatabaseConnectionStringAsync();
+        using (factory)
+        {
+            var response = await factory.CreateClient().GetAsync("/admin/signin");
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
     }
 
     [Fact]
@@ -240,9 +288,13 @@ public partial class AdminAccessTests(SqlServerFixture sql)
     }
 
     [Fact]
-    public async Task Behind_the_trusted_proxy_that_says_it_spoke_plain_http_the_pages_are_refused()
+    public async Task Behind_the_trusted_proxy_that_says_it_spoke_plain_http_the_pages_are_refused_when_plain_http_is_switched_off()
     {
-        using var admin = await AdminHarness.StartAsync(sql, settings: new() { ["Mailgate:Access:TrustedProxies"] = "10.0.0.9" });
+        using var admin = await AdminHarness.StartAsync(sql, settings: new()
+        {
+            ["Mailgate:Access:TrustedProxies"] = "10.0.0.9",
+            ["Mailgate:Admin:AllowPlainHttpOnPrivateNetworks"] = "false",
+        });
         var browser = admin.NewBrowser("10.0.0.9", https: false);
         browser.DefaultRequestHeaders.Add("X-Forwarded-For", "192.168.0.5");
         browser.DefaultRequestHeaders.Add("X-Forwarded-Proto", "http");

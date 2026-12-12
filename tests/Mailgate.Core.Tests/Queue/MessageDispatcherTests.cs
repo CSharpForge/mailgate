@@ -282,4 +282,19 @@ public class MessageDispatcherTests
         Assert.Equal(DispatchResult.Sent, await dispatcher.ProcessNextAsync());
         Assert.Equal("brevo", next.Provider);
     }
+
+    [Fact]
+    public async Task With_no_provider_set_up_a_message_waits_a_minute_without_counting_an_attempt()
+    {
+        var message = Enqueue();
+        var dispatcher = Create([]);
+
+        var result = await dispatcher.ProcessNextAsync();
+
+        Assert.Equal(DispatchResult.WaitingForProvider, result);
+        Assert.Equal(MessageStatus.Queued, message.Status);
+        Assert.Equal(0, message.Attempts);
+        Assert.Equal(Start.AddMinutes(1), message.NextAttemptAt);
+        Assert.Equal(MessageDispatcher.NoProviderNote, message.LastError);
+    }
 }

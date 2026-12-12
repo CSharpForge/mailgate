@@ -43,12 +43,12 @@ public sealed class MailerSendProvider : IEmailProvider
     {
         if (string.IsNullOrWhiteSpace(options.ApiToken))
         {
-            throw new ArgumentException("The MailerSend API token is missing. Set Mailgate:MailerSend:ApiToken.", nameof(options));
+            throw new ArgumentException("The MailerSend API token is missing.", nameof(options));
         }
 
         if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
         {
-            throw new ArgumentException("The sender address is missing or invalid. Set Mailgate:Sender:Address.", nameof(options));
+            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
         }
 
         _http = http;

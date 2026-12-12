@@ -21,13 +21,13 @@ understands (see queue.md): sent, quota exhausted, temporary failure, permanent 
 - **BRV-007** HTTP 408, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: BrevoProviderTests
 - **BRV-008** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: BrevoProviderTests
 - **BRV-009** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: BrevoProviderTests
-- **BRV-010** When `brevo` is in the rotation list, the application MUST register the Brevo adapter and refuse to start if the API key or sender address is missing, naming the setting. — tests: ApiStartupTests
-- **BRV-011** When `brevo` is in the rotation list and both settings are present, the application MUST start. — tests: ApiStartupTests
+- **BRV-010** Adding `brevo` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
+- **BRV-011** Adding `brevo` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **BRV-012** On success the adapter MUST return Brevo's `messageId` (or the first of `messageIds`) as the provider message id. — tests: BrevoProviderTests
 
 ## Behaviour and edge cases
 
-- The adapter name is `brevo`. Use that name in `Mailgate:Rotation:Providers`.
+- The adapter name is `brevo`. It is added on the admin interface's Providers page.
 - Brevo documents only the 400 error body (`code`, `message`) for this endpoint. Other statuses are classified by number.
 - A 401 or 403 is treated as temporary on purpose: a wrong or expired key is the owner's mistake and fixable, so the
   message is retried with backoff rather than failed. Once the retry limit is reached it fails.
@@ -40,14 +40,11 @@ understands (see queue.md): sent, quota exhausted, temporary failure, permanent 
 ## Security and privacy notes
 
 The API key is sent only in the `api-key` header to `api.brevo.com` over HTTPS and is never logged or stored in a
-message error. It comes from configuration (environment variable or user-secrets), never from the repository.
+message error. It is stored encrypted in the database (provider-setup.md), never in the repository.
 
 ## Configuration
 
-- `Mailgate:Brevo:ApiKey`: Brevo API key (secret; use `Mailgate__Brevo__ApiKey` or user-secrets).
-- `Mailgate:Sender:Address`: the From address on the shared sending domain, authenticated in Brevo (SPF, DKIM, DMARC).
-- `Mailgate:Rotation:Providers`: an entry named `brevo` with its free limit and window (Brevo states 300 emails a day
-  on its free plan: https://www.brevo.com/free-smtp-server/; check the live pricing page before relying on it).
+Nothing in configuration. On the admin interface's Providers page (provider-setup.md) the owner enters the API key, the free limit and window (suggested: 300 a day (https://www.brevo.com/free-smtp-server/); check Brevo's live pricing page), and, where Brevo has webhooks, the webhook secret. The From address set on that page must be verified in Brevo. Keys are stored encrypted in the database.
 
 ## Verification
 
@@ -65,5 +62,6 @@ owner has a Brevo account, a verified sender and an API key.
 
 ## Change log
 
+- 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added BRV-012 (provider message id).
 - 2026-12-04: Initial draft (BRV-001 to BRV-011).

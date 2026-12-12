@@ -1,3 +1,4 @@
+using Mailgate.Core.Providers;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Suppression;
 
@@ -21,6 +22,9 @@ public enum DispatchResult
 
     /// <summary>The recipient is suppressed; nothing was sent.</summary>
     Suppressed,
+
+    /// <summary>No provider is set up yet; the message waits a minute and is tried again (PRV-003).</summary>
+    WaitingForProvider,
 }
 
 /// <summary>Takes one due message, sends it through the provider chosen by rotation and records the outcome.</summary>
@@ -28,7 +32,12 @@ public sealed class MessageDispatcher : IMessageDispatcher
 {
     private readonly IMessageWorkQueue _queue;
     private readonly IProviderSelector _selector;
-    private readonly IReadOnlyDictionary<string, IEmailProvider> _providers;
+    /// <summary>How long a message waits before it is tried again while no provider is set up (PRV-003).</summary>
+    public static readonly TimeSpan NoProviderDelay = TimeSpan.FromMinutes(1);
+
+    public const string NoProviderNote = "Waiting for a provider to be set up in the admin interface.";
+
+    private readonly IEmailProviderSource _providers;
     private readonly RetryPolicy _retry;
     private readonly TimeProvider _time;
     private readonly ISuppressionList _suppression;
@@ -40,10 +49,21 @@ public sealed class MessageDispatcher : IMessageDispatcher
         RetryPolicy retry,
         TimeProvider time,
         ISuppressionList suppression)
+        : this(queue, selector, new FixedEmailProviderSource(providers), retry, time, suppression)
+    {
+    }
+
+    public MessageDispatcher(
+        IMessageWorkQueue queue,
+        IProviderSelector selector,
+        IEmailProviderSource providers,
+        RetryPolicy retry,
+        TimeProvider time,
+        ISuppressionList suppression)
     {
         _queue = queue;
         _selector = selector;
-        _providers = providers.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        _providers = providers;
         _retry = retry;
         _time = time;
         _suppression = suppression;
@@ -69,6 +89,13 @@ public sealed class MessageDispatcher : IMessageDispatcher
         while (true)
         {
             var choice = await _selector.SelectAsync(ct);
+            if (choice.Provider is null && choice.NextAvailableAt is null)
+            {
+                // Nothing is set up: not a failure and not an attempt, so the message can wait as long as it takes (PRV-003).
+                await _queue.RescheduleAsync(message.Id, _time.GetUtcNow() + NoProviderDelay, message.Attempts, NoProviderNote, ct);
+                return DispatchResult.WaitingForProvider;
+            }
+
             if (choice.Provider is null)
             {
                 await _queue.RescheduleAsync(
@@ -81,7 +108,7 @@ public sealed class MessageDispatcher : IMessageDispatcher
             }
 
             var name = choice.Provider.Name;
-            var provider = _providers.GetValueOrDefault(name)
+            var provider = _providers.Find(name)
                 ?? throw new InvalidOperationException($"No adapter is registered for provider '{name}'.");
 
             var result = await SendAsync(provider, message, ct);

@@ -1,3 +1,4 @@
+using Mailgate.Core.Providers;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Sites;
@@ -29,23 +30,37 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>When false, no Mailgate:Sites settings are given, so only the store holds sites.</summary>
     public bool ConfigureSites { get; init; } = true;
 
-    /// <summary>Turns the admin interface on (it is off by default). Needs a real database: use UseInMemoryStores = false.</summary>
+    /// <summary>Turns the admin interface on (tests switch it off unless they need it; the application's default is on). Needs a real database: use UseInMemoryStores = false.</summary>
     public bool AdminEnabled { get; init; }
+
+    /// <summary>When true, Mailgate:Admin:Enabled is not given at all, so the application's default applies.</summary>
+    public bool LeaveAdminSettingUnset { get; init; }
 
     /// <summary>Replaces the application's clock, so a test can move time (session expiry, lockouts).</summary>
     public TimeProvider? Clock { get; init; }
 
     public ScriptedProvider Provider { get; } = new("test");
 
-    /// <summary>Names of further scripted providers to register (they must also be listed in the rotation settings).</summary>
+    /// <summary>Where the providers live (the in-memory stand-in for the Providers table, used with UseInMemoryStores).</summary>
+    public InMemoryProviderStore ProviderStore { get; } = new();
+
+    /// <summary>The From address the seeded providers send from.</summary>
+    public const string SenderAddress = "no-reply@mail.example.test";
+
+    /// <summary>A valid secrets key for tests (Mailgate:Secrets:Key).</summary>
+    public const string SecretsKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+    /// <summary>Names of further scripted providers to register and set up after "test", each with a limit of 1000 a day.</summary>
     public string[] ExtraProviders { get; init; } = [];
 
     /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
     public bool WorkerEnabled { get; init; }
 
-    public bool RegisterProvider { get; init; } = true;
-
-    public bool ConfigureProviders { get; init; } = true;
+    /// <summary>
+    /// When true (the default), the From address and the "test" provider (plus ExtraProviders) are set up in the store at start, as the
+    /// owner would do on the Providers page. When false, mailgate starts with nothing set up.
+    /// </summary>
+    public bool SeedProviders { get; init; } = true;
 
     public bool UseInMemoryStores { get; init; } = true;
 
@@ -74,7 +89,13 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             ["Mailgate:Worker:Enabled"] = WorkerEnabled ? "true" : "false",
             ["Mailgate:Worker:IdleDelaySeconds"] = "0.05",
             ["Mailgate:Worker:ErrorDelaySeconds"] = "0.05",
+            ["Mailgate:Secrets:Key"] = SecretsKey,
         };
+
+        if (!LeaveAdminSettingUnset)
+        {
+            settings["Mailgate:Admin:Enabled"] = AdminEnabled ? "true" : "false";
+        }
 
         if (ConfigureSites)
         {
@@ -91,18 +112,6 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             settings["Mailgate:Sites:2:DisplayName"] = "Limited";
             settings["Mailgate:Sites:2:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyLimited);
             settings["Mailgate:Sites:2:RatePerMinute"] = "2";
-        }
-
-        if (AdminEnabled)
-        {
-            settings["Mailgate:Admin:Enabled"] = "true";
-        }
-
-        if (ConfigureProviders)
-        {
-            settings["Mailgate:Rotation:Providers:0:Name"] = "test";
-            settings["Mailgate:Rotation:Providers:0:Limit"] = "1000";
-            settings["Mailgate:Rotation:Providers:0:Window"] = "Daily";
         }
 
         foreach (var (key, value) in ExtraSettings)
@@ -137,19 +146,45 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<Mailgate.Core.Suppression.ISuppressionList>(Suppressions);
                 services.AddSingleton<Mailgate.Core.Delivery.IDeliveryStore>(
                     DeliveryStoreFails ? new FailingDeliveryStore() : new InMemoryDeliveryStore(Queue));
-                services.AddSingleton<Mailgate.Core.Webhooks.IWebhookReceiver>(new FakeWebhookReceiver());
+                services.AddSingleton<IProviderStore>(ProviderStore);
                 services.AddSingleton<IReadinessCheck>(new FakeReadinessCheck(DatabaseHealthy));
             }
 
-            if (RegisterProvider)
-            {
-                services.AddSingleton<IEmailProvider>(Provider);
-            }
-
+            // The fake provider types: "test" sends through Provider and its webhooks use FakeWebhookReceiver.
+            services.AddSingleton<IProviderAdapter>(new FakeProviderAdapter("test", sender: Provider, receiver: _ => new FakeWebhookReceiver()));
             foreach (var name in ExtraProviders)
             {
-                services.AddSingleton<IEmailProvider>(new ScriptedProvider(name));
+                services.AddSingleton<IProviderAdapter>(new FakeProviderAdapter(name));
+            }
+
+            if (SeedProviders)
+            {
+                // Runs after the migrations and before the providers are loaded, like an owner who set them up before this start.
+                var index = services.ToList().FindIndex(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && d.ImplementationType == typeof(ProvidersStartup));
+                services.Insert(index, ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService>(sp =>
+                    new ProviderSeeder(sp.GetRequiredService<IProviderStore>(), ["test", .. ExtraProviders])));
             }
         });
     }
+}
+
+/// <summary>Sets up the From address and the named fake providers (limit 1000 a day, webhook secret "ok"), unless they exist already.</summary>
+internal sealed class ProviderSeeder(IProviderStore store, string[] names) : Microsoft.Extensions.Hosting.IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await store.SetSenderAddressAsync(MailgateFactory.SenderAddress, cancellationToken);
+        foreach (var name in names)
+        {
+            await store.AddAsync(
+                new ProviderSettings(
+                    name,
+                    new QuotaPolicy(1000, QuotaWindow.Daily),
+                    new Dictionary<string, string> { ["ApiKey"] = "key-" + name, ["Region"] = "US" },
+                    "ok"),
+                cancellationToken);
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

@@ -20,7 +20,7 @@ first when its quota resets.
 - **ROT-005** When a provider reports a quota or rate-limit error, the selector MUST skip that provider until its current window ends. — tests: ProviderSelectorTests
 - **ROT-006** When every provider is used up, the selector MUST return no provider and the time the earliest quota resets. — tests: ProviderSelectorTests
 - **ROT-007** Usage MUST be counted separately for each provider. — tests: ProviderSelectorTests
-- **ROT-008** The selector MUST reject an empty provider list and duplicate provider names. — tests: ProviderSelectorTests
+- **ROT-008** The selector MUST reject duplicate provider names. With no providers at all it MUST return no provider and no reset time (the dispatcher then waits for one to be set up, PRV-003). — tests: ProviderSelectorTests
 - **ROT-009** Recording a send or a quota error for an unknown provider MUST fail. — tests: ProviderSelectorTests
 - **ROT-010** A quota limit MUST be at least 1. — tests: ProviderSelectorTests
 
@@ -47,7 +47,7 @@ The selector handles provider names and counts only. It never sees message conte
 
 ## Configuration
 
-The provider list, order and quotas are configuration supplied by the host application. Quotas must be taken from
+The provider list, order and quotas are set up in the admin interface and stored in the database (provider-setup.md); rotation reads the current list at each send. Quotas must be taken from
 each vendor's own pricing page when the provider is added. Nothing is hard-coded in Core.
 
 ## Verification
@@ -65,3 +65,4 @@ usage store is verified by integration tests against a real SQL Server container
 
 - 2026-12-04: Initial spec and implementation (ROT-001 to ROT-010).
 - 2026-12-04: Added SQL Server usage store requirements (ROT-011 to ROT-013).
+- 2026-12-12: ROT-008: an empty list is allowed (no provider, no reset time), because providers are now set up after mailgate starts (provider-setup.md).

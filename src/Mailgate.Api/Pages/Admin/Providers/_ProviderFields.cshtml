@@ -1,0 +1,54 @@
+@model Mailgate.Api.Pages.Admin.Providers.ProviderFormView
+@foreach (var field in Model.Adapter.Fields)
+{
+    var hintId = field.Key + "-hint";
+    <div class="field @(Model.Errors.ContainsKey(field.Key) ? "field-invalid" : "")">
+        <label for="@field.Key">@field.Label</label>
+        @if (field.Choices is { Count: > 0 } choices)
+        {
+            <select id="@field.Key" name="@field.Key" aria-describedby="@hintId">
+            @foreach (var choice in choices)
+            {
+                <option value="@choice" selected="@(string.Equals(choice, Model.Values.GetValueOrDefault(field.Key), StringComparison.OrdinalIgnoreCase))">@choice</option>
+            }
+            </select>
+        }
+        else if (field.Secret)
+        {
+            <input id="@field.Key" name="@field.Key" type="password" autocomplete="new-password" spellcheck="false" required="@(!(Model.Editing && Model.SecretsStored))" aria-describedby="@hintId" />
+        }
+        else
+        {
+            <input id="@field.Key" name="@field.Key" type="text" value="@Model.Values.GetValueOrDefault(field.Key)" spellcheck="false" required aria-describedby="@hintId" />
+        }
+        <span class="hint" id="@hintId">@field.Hint @if (field.Secret && Model.Editing) { @(Model.SecretsStored ? "Stored. Leave empty to keep it." : "Enter it again: the stored value cannot be read.") }</span>
+    </div>
+}
+<div class="grid-2 compact">
+    <div class="field @(Model.Errors.ContainsKey("Limit") ? "field-invalid" : "")">
+        <label for="Limit">Free messages per window</label>
+        <input id="Limit" name="Limit" type="text" inputmode="numeric" value="@Model.Limit" required aria-describedby="limit-hint" />
+        <span class="hint" id="limit-hint">Check the number on the provider’s own pricing page.</span>
+    </div>
+    <div class="field @(Model.Errors.ContainsKey("Window") ? "field-invalid" : "")">
+        <label for="Window">Window</label>
+        <select id="Window" name="Window">
+        @foreach (var window in Mailgate.Api.Pages.Admin.Providers.ProviderFormView.Windows)
+        {
+            <option value="@window" selected="@(string.Equals(window, Model.Window, StringComparison.OrdinalIgnoreCase))">@window</option>
+        }
+        </select>
+    </div>
+</div>
+@if (Model.Adapter.HasWebhooks)
+{
+    <div class="field @(Model.Errors.ContainsKey("WebhookSecret") ? "field-invalid" : "")">
+        <label for="WebhookSecret">Webhook secret <span class="muted">(optional)</span></label>
+        <input id="WebhookSecret" name="WebhookSecret" type="password" autocomplete="new-password" spellcheck="false" aria-describedby="webhook-hint" />
+        <span class="hint" id="webhook-hint">@Model.Adapter.WebhookSecretHint Webhook URL: <code>https://&lt;public host&gt;/webhooks/@Model.Adapter.Name</code>. Without a secret, bounces are not tracked. @(Model.WebhookSecretStored ? "Stored. Leave empty to keep it." : "")</span>
+    </div>
+    @if (Model.WebhookSecretStored)
+    {
+        <label class="check"><input name="RemoveWebhookSecret" type="checkbox" value="yes" /> Remove the stored webhook secret</label>
+    }
+}

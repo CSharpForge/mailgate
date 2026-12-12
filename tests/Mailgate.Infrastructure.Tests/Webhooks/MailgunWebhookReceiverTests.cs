@@ -166,6 +166,6 @@ public class MailgunWebhookReceiverTests
     {
         var error = Assert.Throws<ArgumentException>(() => new MailgunWebhookReceiver(key));
 
-        Assert.Contains("Mailgate:Webhooks:Mailgun:SigningKey", error.Message);
+        Assert.Contains("Mailgun webhook signing key", error.Message);
     }
 }

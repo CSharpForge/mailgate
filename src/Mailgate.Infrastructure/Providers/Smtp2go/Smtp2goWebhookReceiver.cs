@@ -17,7 +17,7 @@ public sealed class Smtp2goWebhookReceiver : IWebhookReceiver
     {
         if (string.IsNullOrWhiteSpace(secret))
         {
-            throw new ArgumentException("The SMTP2GO webhook secret is missing. Set Mailgate:Webhooks:Smtp2go:Secret.", nameof(secret));
+            throw new ArgumentException("The SMTP2GO webhook secret is missing.", nameof(secret));
         }
 
         _secret = secret;

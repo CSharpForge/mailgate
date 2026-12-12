@@ -32,7 +32,6 @@ chmod 755 "$WORK" "$WORK/config"
 cat > "$WORK/config/mailgate.json" <<JSON
 {
   "Mailgate": {
-    "Rotation": { "Providers": [ { "Name": "brevo", "Limit": 300, "Window": "Daily" } ] },
     "Worker": { "Enabled": false },
     "Sites": [ { "Id": "smoke", "DisplayName": "Smoke Site", "ApiKeySha256": "$HASH", "RatePerMinute": 60 } ]
   }
@@ -41,10 +40,8 @@ JSON
 chmod 644 "$WORK/config/mailgate.json"
 cat > "$WORK/.env" <<ENV
 MAILGATE_DB_CONNECTION=Server=db;Database=mailgate;User Id=sa;Password=$SA_PASSWORD;TrustServerCertificate=true
-SENDER_ADDRESS=no-reply@mail.example.test
+MAILGATE_SECRETS_KEY=$(openssl rand -hex 32)
 TRUSTED_PROXIES=172.28.0.0/16
-ADMIN_ENABLED=true
-BREVO_API_KEY=not-a-real-key-for-the-smoke-test
 MSSQL_SA_PASSWORD=$SA_PASSWORD
 MAILGATE_BIND=127.0.0.1:$PORT
 MAILGATE_IMAGE=$IMAGE
@@ -88,14 +85,14 @@ check "a webhook for a provider without a secret answers 404" 404 "$(code -X POS
 check "no Server header is sent" "" "$(curl -sI $BASE/healthz | tr -d '\r' | grep -i '^server:' || true)"
 check "security headers are present" true "$(curl -sI $BASE/healthz | tr -d '\r' | grep -qi '^x-content-type-options: nosniff' && echo true || echo false)"
 
-echo "Admin interface (turned on for this test):"
-# From outside the container this is plain HTTP from another machine, which the admin interface refuses. The same requests made from inside the
-# container (this machine itself) are allowed, and show that the pages and their form tokens work with the read-only filesystem.
+echo "Admin interface (on by default, no providers set up):"
+# From the host, requests arrive from the Docker network (a private network), which may use plain HTTP. Requests made from inside the container
+# (this machine itself) show that the pages and their form tokens work with the read-only filesystem.
 inside() { # inside /path : the whole HTTP response, asked for from inside the container
   docker exec "${PROJECT}-mailgate-1" bash -c "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET $1 HTTP/1.0\\r\\nHost: x\\r\\n\\r\\n' >&3 && cat <&3" | tr -d '\r'
 }
 status_of() { head -1 | cut -d' ' -f2; }
-check "plain HTTP from another machine is refused (403)" 403 "$(code $BASE/admin/signin)"
+check "plain HTTP from a private network is served (200)" 200 "$(code $BASE/admin/signin)"
 check "the sign-in page renders in the read-only container (200)" 200 "$(inside /admin/signin | status_of)"
 check "the setup page renders before an owner exists (200)" 200 "$(inside /admin/setup | status_of)"
 check "a page that needs a signed-in owner redirects to sign-in (302)" 302 "$(inside /admin/home | status_of)"
@@ -103,6 +100,7 @@ check "the message, provider and suppression pages need a signed-in owner (302)"
 check "the admin pages allow no script" true "$(inside /admin/signin | grep -i '^content-security-policy:' | grep -q "style-src 'self'" && echo true || echo false)"
 LOGS=$(compose logs mailgate 2>&1 || true)  # read once: a pipe into grep -q can fail under pipefail
 check "the one-time setup code is in the log" true "$(grep -Eq '[A-Z2-7]{4}(-[A-Z2-7]{4}){7}' <<<"$LOGS" && echo true || echo false)"
+check "it starts with no provider and says mail waits until one is added" true "$(grep -q 'No provider is set up yet' <<<"$LOGS" && echo true || echo false)"
 
 echo "Container:"
 check "runs as a non-root user" true "$(docker run --rm --entrypoint id "$IMAGE" -u | grep -qvx 0 && echo true || echo false)"

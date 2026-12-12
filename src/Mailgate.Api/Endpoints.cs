@@ -167,13 +167,14 @@ public static class Endpoints
         app.MapPost("/webhooks/{provider}", async (
             string provider,
             HttpContext http,
-            IEnumerable<IWebhookReceiver> receivers,
+            Mailgate.Core.Providers.ProviderRoster roster,
             DeliveryEventProcessor processor,
             TimeProvider time,
             ILoggerFactory loggers,
             CancellationToken ct) =>
         {
-            var receiver = receivers.FirstOrDefault(r => string.Equals(r.Provider, provider, StringComparison.OrdinalIgnoreCase));
+            // Only a stored, readable provider with a webhook secret has a receiver (PRV-016); changes apply to the next call.
+            var receiver = roster.FindReceiver(provider);
             if (receiver is null)
             {
                 return Results.NotFound();

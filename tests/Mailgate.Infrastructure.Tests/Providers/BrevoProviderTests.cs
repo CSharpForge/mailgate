@@ -202,11 +202,11 @@ public class BrevoProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Mailgate:Brevo:ApiKey")]
-    [InlineData("  ", Sender, "Mailgate:Brevo:ApiKey")]
-    [InlineData(ApiKey, "", "Mailgate:Sender:Address")]
-    [InlineData(ApiKey, "not-an-address", "Mailgate:Sender:Address")]
-    [InlineData(ApiKey, "Name <a@example.test>", "Mailgate:Sender:Address")]
+    [InlineData("", Sender, "Brevo API key")]
+    [InlineData("  ", Sender, "Brevo API key")]
+    [InlineData(ApiKey, "", "From address")]
+    [InlineData(ApiKey, "not-an-address", "From address")]
+    [InlineData(ApiKey, "Name <a@example.test>", "From address")]
     public void Refuses_to_be_built_without_an_api_key_or_with_a_bad_sender_address(string apiKey, string sender, string setting)
     {
         var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, sender));

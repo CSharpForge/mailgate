@@ -195,6 +195,6 @@ public class ResendWebhookReceiverTests
     {
         var error = Assert.Throws<ArgumentException>(() => new ResendWebhookReceiver(secret));
 
-        Assert.Contains("Mailgate:Webhooks:Resend:SigningSecret", error.Message);
+        Assert.Contains("Resend webhook signing secret", error.Message);
     }
 }

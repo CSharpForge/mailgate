@@ -22,11 +22,11 @@ and translates Elastic Email's answer into the outcomes the dispatcher understan
 - **ELE-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: ElasticEmailProviderTests
 - **ELE-010** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: ElasticEmailProviderTests
 - **ELE-011** On success the adapter MUST return the response `MessageID` as the provider message id. — tests: ElasticEmailProviderTests
-- **ELE-012** When `elasticemail` is in the rotation list the application MUST refuse to start if the API key or sender address is missing, naming the setting, and MUST start when both are present. — tests: ApiStartupTests
+- **ELE-012** Adding `elasticemail` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 
 ## Behaviour and edge cases
 
-- The adapter name is `elasticemail`. Use it in `Mailgate:Rotation:Providers`.
+- The adapter name is `elasticemail`. It is added on the admin interface's Providers page.
 - Elastic Email's free Email API plan allows 3,000 emails per month and 100 per day, with the HTTP API included
   (https://elasticemail.com/email-api-pricing). Configure `Limit` 100 and `Window` `Daily`.
 - The API key needs the `SendHttp` access level. Every From address must be on a domain verified in Elastic Email.
@@ -36,14 +36,11 @@ and translates Elastic Email's answer into the outcomes the dispatcher understan
 
 ## Security and privacy notes
 
-The API key is sent only in a request header to Elastic Email's HTTPS endpoint. It comes from configuration (environment
-variable or user-secrets), never from the repository, and is never logged or stored in a message error.
+The API key is sent only in a request header to Elastic Email's HTTPS endpoint. It is stored encrypted in the database (provider-setup.md), never in the repository, and is never logged or stored in a message error.
 
 ## Configuration
 
-- `Mailgate:ElasticEmail:ApiKey`: secret (`Mailgate__ElasticEmail__ApiKey` or user-secrets), with the `SendHttp` access level.
-- `Mailgate:Sender:Address`: From address on a domain verified in Elastic Email.
-- `Mailgate:Rotation:Providers`: entry `elasticemail` with `Limit` 100 and `Window` `Daily` (or `Limit` 3000 and `Monthly`).
+Nothing in configuration. On the admin interface's Providers page (provider-setup.md) the owner enters the API key (SendHttp access level), the free limit and window (suggested: 100 a day, 3,000 a month; check Elastic Email's live pricing page), and, where Elastic Email has webhooks, the webhook secret. The From address set on that page must be verified in Elastic Email. Keys are stored encrypted in the database.
 
 ## Verification
 
@@ -62,4 +59,5 @@ the owner has an account, a verified domain and an API key. Startup behaviour is
 
 ## Change log
 
+- 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-12: Initial spec and implementation (ELE-001 to ELE-012).

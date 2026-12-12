@@ -1,3 +1,4 @@
+using Mailgate.Core.Providers;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Sites;
@@ -8,25 +9,19 @@ using Microsoft.Extensions.Options;
 
 namespace Mailgate.Api;
 
-/// <summary>Refuses to start with a configuration that could never send, so mistakes show up at startup, not as lost mail.</summary>
-public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOptions> options, AccessPolicy access, ILogger<StartupChecks> logger) : IHostedService
+/// <summary>Refuses to start with settings that could never work, so mistakes show up at startup, not as lost mail.</summary>
+public sealed class StartupChecks(IConfiguration configuration, IOptions<MailgateOptions> options, AccessPolicy access, ILogger<StartupChecks> logger) : IHostedService
 {
+    /// <summary>Settings that used to hold providers. They are ignored now: providers are set up in the admin interface (PRV-001).</summary>
+    public static readonly string[] RetiredSections =
+    [
+        "Mailgate:Rotation", "Mailgate:Sender", "Mailgate:Webhooks", "Mailgate:Brevo", "Mailgate:Mailjet", "Mailgate:Mailtrap",
+        "Mailgate:Resend", "Mailgate:Smtp2go", "Mailgate:Mailgun", "Mailgate:ElasticEmail", "Mailgate:MailerSend",
+    ];
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         options.Value.Retention.Validate();
-
-        var configured = options.Value.Rotation.Providers;
-        if (configured.Count == 0)
-        {
-            throw new InvalidOperationException("No providers are configured. Add at least one under Mailgate:Rotation:Providers.");
-        }
-
-        var adapters = services.GetServices<IEmailProvider>().Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var provider in configured.Where(p => !adapters.Contains(p.Name)))
-        {
-            throw new InvalidOperationException(
-                $"Provider '{provider.Name}' is configured for rotation but no adapter is registered for it.");
-        }
 
         if (access.Allowed.OpensToEveryone)
         {
@@ -34,17 +29,13 @@ public sealed class StartupChecks(IServiceProvider services, IOptions<MailgateOp
                 "The API is open to every network (Mailgate:Access:AllowedNetworks includes everything). Only the API keys protect it.");
         }
 
-        // Building the receivers validates the webhook secrets; a provider without one cannot report bounces.
-        var receivers = services.GetServices<IWebhookReceiver>().Select(r => r.Provider).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var provider in configured.Where(p => !receivers.Contains(p.Name)))
+        foreach (var section in RetiredSections.Where(s => configuration.GetSection(s).GetChildren().Any(c => !string.IsNullOrEmpty(c.Value) || c.GetChildren().Any())))
         {
             logger.LogWarning(
-                "No webhook secret is set for provider '{Provider}': its bounces, complaints and unsubscribes will not be tracked.",
-                provider.Name);
+                "The setting {Section} is ignored: providers, their keys and the From address are set up on the admin interface's Providers page. Remove it from the configuration.",
+                section);
         }
 
-        // Building this validates quotas and duplicate provider names. Sites are checked when they are loaded (SitesStartup).
-        _ = services.GetRequiredService<IProviderSelector>();
         return Task.CompletedTask;
     }
 
@@ -67,6 +58,51 @@ public sealed class MigrationService(IServiceProvider services, IOptions<Mailgat
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>
+/// Loads the providers set up in the admin interface (after the migrations), and says in the log what cannot be sent yet: nothing at all
+/// while no provider is set up (PRV-002), a stored provider that cannot be used (PRV-014, without any value), and providers whose bounces
+/// are not tracked because they have no webhook secret.
+/// </summary>
+public sealed class ProvidersStartup(ProviderRoster roster, IEnumerable<IProviderAdapter> adapters, ILogger<ProvidersStartup> logger) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        var snapshot = await roster.RefreshAsync(cancellationToken);
+        ProviderLog.Report(snapshot, logger);
+
+        if (snapshot.Rotation.Count == 0)
+        {
+            logger.LogWarning(
+                "No provider is set up yet: messages are accepted and wait in the queue until you add one on the admin interface's Providers page (/admin/providers).");
+            return;
+        }
+
+        var withWebhooks = adapters.Where(a => a.HasWebhooks).Select(a => a.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var provider in snapshot.Rotation.Where(p => withWebhooks.Contains(p.Name) && !snapshot.Receivers.ContainsKey(p.Name)))
+        {
+            logger.LogWarning(
+                "No webhook secret is set for provider '{Provider}': its bounces, complaints and unsubscribes will not be tracked.",
+                provider.Name);
+        }
+
+        logger.LogInformation("{Count} providers loaded, in this order: {Providers}", snapshot.Rotation.Count, string.Join(", ", snapshot.Rotation.Select(p => p.Name)));
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>Logs the providers that are stored but cannot be used, by name and reason only (never a value).</summary>
+public static class ProviderLog
+{
+    public static void Report(ProviderSnapshot snapshot, ILogger logger)
+    {
+        foreach (var (name, reason) in snapshot.Problems)
+        {
+            logger.LogError("Provider '{Provider}' is not used: {Reason}", name, reason);
+        }
+    }
 }
 
 /// <summary>

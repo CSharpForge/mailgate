@@ -186,11 +186,11 @@ public class MailjetProviderTests
     }
 
     [Theory]
-    [InlineData("", Secret, Sender, "Mailgate:Mailjet:ApiKey")]
-    [InlineData(Key, "", Sender, "Mailgate:Mailjet:SecretKey")]
-    [InlineData(Key, "  ", Sender, "Mailgate:Mailjet:SecretKey")]
-    [InlineData(Key, Secret, "", "Mailgate:Sender:Address")]
-    [InlineData(Key, Secret, "Name <a@example.test>", "Mailgate:Sender:Address")]
+    [InlineData("", Secret, Sender, "Mailjet API key")]
+    [InlineData(Key, "", Sender, "Mailjet secret key")]
+    [InlineData(Key, "  ", Sender, "Mailjet secret key")]
+    [InlineData(Key, Secret, "", "From address")]
+    [InlineData(Key, Secret, "Name <a@example.test>", "From address")]
     public void Refuses_to_be_built_without_credentials_or_with_a_bad_sender_address(string key, string secret, string sender, string setting)
     {
         var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), key, secret, sender));

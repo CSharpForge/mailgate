@@ -253,10 +253,10 @@ public class MailerSendProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Mailgate:MailerSend:ApiToken")]
-    [InlineData("  ", Sender, "Mailgate:MailerSend:ApiToken")]
-    [InlineData(ApiToken, "", "Mailgate:Sender:Address")]
-    [InlineData(ApiToken, "Name <a@example.test>", "Mailgate:Sender:Address")]
+    [InlineData("", Sender, "MailerSend API token")]
+    [InlineData("  ", Sender, "MailerSend API token")]
+    [InlineData(ApiToken, "", "From address")]
+    [InlineData(ApiToken, "Name <a@example.test>", "From address")]
     public void Refuses_to_be_built_without_a_token_or_with_a_bad_sender_address(string apiToken, string sender, string setting)
     {
         var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiToken, sender));

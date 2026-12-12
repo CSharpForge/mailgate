@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 
 namespace Mailgate.Api;
 
-/// <summary>Everything the admin interface needs. Only registered when Mailgate:Admin:Enabled is true (docs/specs/admin.md).</summary>
+/// <summary>Everything the admin interface needs. Registered unless Mailgate:Admin:Enabled is false (docs/specs/admin.md).</summary>
 public static class AdminSetup
 {
     public const string PathBase = "/admin";
@@ -109,6 +109,7 @@ public static class AdminSetup
         services.AddScoped<OwnerService>();
         services.AddSingleton<SiteAdmin>();
         services.AddSingleton<SuppressionAdmin>();
+        services.AddSingleton<Mailgate.Core.Providers.ProviderAdmin>();
         services.AddHostedService<AdminStartup>();
         return services;
     }
@@ -160,18 +161,20 @@ public sealed class AdminStartup(IServiceProvider services, SetupCodeVault vault
 }
 
 /// <summary>
-/// The admin interface carries a password, so it is served only over HTTPS: the request must have reached the application as HTTPS
-/// (behind the trusted proxy that means its forwarded scheme). The one exception is a caller on this machine, which keeps development
-/// and the container's own checks working. Everything else gets an empty 403 and a log line saying why.
+/// The admin interface carries a password. It is served over HTTPS (behind the trusted proxy, the scheme the proxy forwards), and over plain
+/// HTTP only to a caller on this machine or, unless Mailgate:Admin:AllowPlainHttpOnPrivateNetworks is false, on a private network (ADM-072):
+/// the owner's own LAN, where mailgate runs without a TLS proxy. Everything else gets an empty 403 and a log line saying why.
 /// </summary>
-public sealed class AdminHttpsMiddleware(RequestDelegate next, ILogger<AdminHttpsMiddleware> logger)
+public sealed class AdminHttpsMiddleware(RequestDelegate next, IConfiguration configuration, ILogger<AdminHttpsMiddleware> logger)
 {
+    private readonly bool _privateNetworks = configuration.GetValue("Mailgate:Admin:AllowPlainHttpOnPrivateNetworks", true);
+
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.Request.Path.StartsWithSegments(AdminSetup.PathBase) && !context.Request.IsHttps && !IsThisMachine(context))
+        if (context.Request.Path.StartsWithSegments(AdminSetup.PathBase) && !context.Request.IsHttps && !MayUsePlainHttp(context))
         {
             logger.LogWarning(
-                "Access refused: the admin interface is only served over HTTPS (caller {Address}). Reach it through the TLS proxy.",
+                "Access refused: the admin interface is served over plain HTTP only to private networks (caller {Address}). Reach it over HTTPS.",
                 Caller.Address(context));
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             await context.Response.CompleteAsync();
@@ -181,11 +184,18 @@ public sealed class AdminHttpsMiddleware(RequestDelegate next, ILogger<AdminHttp
         await next(context);
     }
 
-    /// <summary>No network address means a local socket; otherwise a loopback address (also when it arrives as IPv4-mapped IPv6).</summary>
-    private static bool IsThisMachine(HttpContext context)
+    /// <summary>No network address means a local socket; otherwise loopback (also IPv4-mapped IPv6), or a private network when allowed.</summary>
+    private bool MayUsePlainHttp(HttpContext context)
     {
         var address = context.Connection.RemoteIpAddress;
-        return address is null || System.Net.IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
+        if (address is null)
+        {
+            return true;
+        }
+
+        var plain = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        return System.Net.IPAddress.IsLoopback(plain)
+            || (_privateNetworks && Mailgate.Core.Access.NetworkAllowList.PrivateAndLoopback.Contains(plain));
     }
 }
 

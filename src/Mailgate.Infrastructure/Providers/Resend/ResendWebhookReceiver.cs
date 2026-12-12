@@ -21,7 +21,7 @@ public sealed class ResendWebhookReceiver : IWebhookReceiver
 
     public ResendWebhookReceiver(string signingSecret)
     {
-        var problem = "The Resend webhook signing secret is missing or not valid (expected whsec_ followed by base64). Set Mailgate:Webhooks:Resend:SigningSecret.";
+        var problem = "The Resend webhook signing secret is missing or not valid (expected whsec_ followed by base64).";
         if (string.IsNullOrWhiteSpace(signingSecret) || !signingSecret.StartsWith(SecretPrefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(problem, nameof(signingSecret));

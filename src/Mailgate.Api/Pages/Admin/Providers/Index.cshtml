@@ -1,0 +1,141 @@
+@page
+@model ProvidersModel
+@{
+    ViewData["Title"] = "Providers";
+}
+<header class="page-head">
+    <div>
+        <h1>Providers</h1>
+        <p class="lede">The services that deliver your email, in the order mailgate tries them. When one runs out of free quota, mailgate moves to the next until the window resets. Changes apply to the next email, with no restart.</p>
+    </div>
+    @if (Model.Sender is not null && Model.Available.Count > 0)
+    {
+        <div class="actions"><a class="btn btn-primary" href="#add">Add a provider</a></div>
+    }
+</header>
+@if (Model.Message is not null)
+{
+    <p class="notice" role="status">@Model.Message</p>
+}
+@if (Model.Sender is null)
+{
+    <p class="alert caution" data-warning="no-sender"><strong>No From address yet.</strong> Set it below, then add a provider. Until then mail is accepted and waits in the queue.</p>
+}
+else if (Model.Providers.Count == 0)
+{
+    <p class="alert caution" data-warning="no-provider"><strong>No provider is set up.</strong> Mail is accepted and waits in the queue until you add one.</p>
+}
+@if (Model.Problems.Count > 0)
+{
+    <div class="alert" role="alert" data-warning="problems">
+        <ul>
+        @foreach (var (name, reason) in Model.Problems)
+        {
+            <li data-problem="@name"><a href="/admin/providers/edit?name=@Uri.EscapeDataString(name)"><strong>@name</strong></a> is not used: @reason</li>
+        }
+        </ul>
+    </div>
+}
+<partial name="_Errors" model="Model.Errors" />
+<section class="panel">
+    <header class="panel-head"><h2>From address</h2><p>Every provider sends from this address. Verify it (or its domain) at each provider you add.</p></header>
+    <form class="panel-body" method="post" action="/admin/providers?handler=Sender" asp-antiforgery="true">
+        <div class="field">
+            <label for="Address">From address</label>
+            <input id="Address" name="Address" type="text" inputmode="email" value="@(Model.TypedSender ?? Model.Sender)" required spellcheck="false" aria-describedby="address-hint" />
+            <span class="hint" id="address-hint">For example no-reply@example.com. Each site’s own name is shown as the sender name.</span>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn-primary">Save From address</button></div>
+    </form>
+</section>
+<section class="panel">
+    <header class="panel-head"><h2>Rotation</h2><p>First to last. Webhooks report bounces and complaints back to mailgate.</p></header>
+@if (Model.Providers.Count == 0)
+{
+    <div class="empty"><strong>No providers yet</strong>Add one below.</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Provider</th><th>Window</th><th>Used</th><th class="num">Sent</th><th class="num">Limit</th><th>Resets (UTC)</th><th>State</th><th>Webhook</th><th>Order</th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < Model.Providers.Count; i++)
+            {
+                var provider = Model.Providers[i];
+                var webhook = Model.Webhooks.GetValueOrDefault(provider.Name);
+                <tr data-provider="@provider.Name" data-state="@(provider.IsExhausted ? "exhausted" : "available")">
+                    <td><a href="/admin/providers/edit?name=@Uri.EscapeDataString(provider.Name)"><strong>@provider.Name</strong></a></td>
+                    <td>@provider.Window</td>
+                    <td class="quota">
+                        <meter min="0" max="@provider.Limit" value="@Math.Min(provider.Used, provider.Limit)" low="@((provider.Limit * 0.75).ToString(System.Globalization.CultureInfo.InvariantCulture))" high="@((provider.Limit * 0.9).ToString(System.Globalization.CultureInfo.InvariantCulture))" optimum="0">@provider.Used of @provider.Limit</meter>
+                    </td>
+                    <td data-column="used">@provider.Used</td>
+                    <td data-column="limit">@provider.Limit</td>
+                    <td class="nowrap">@provider.WindowEnd.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td class="nowrap">
+                        @if (provider.ExhaustedUntil is { } until)
+                        {
+                            <span class="badge badge-bad">Out of quota</span>
+                            <span class="sub">until @until.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-ok">Sending</span>
+                        }
+                    </td>
+                    <td class="nowrap" data-column="webhook">
+                        @switch (webhook)
+                        {
+                            case WebhookState.Set:
+                                <span class="badge badge-ok">Set</span><span class="sub"><code>/webhooks/@provider.Name</code></span>
+                                break;
+                            case WebhookState.Missing:
+                                <span class="badge badge-warn">No secret</span><span class="sub">bounces not tracked</span>
+                                break;
+                            default:
+                                <span class="badge">None</span><span class="sub">not on this plan</span>
+                                break;
+                        }
+                    </td>
+                    <td class="nowrap">
+                        <div class="row-actions">
+                            <form method="post" action="/admin/providers?handler=Move" asp-antiforgery="true">
+                                <input type="hidden" name="Name" value="@provider.Name" /><input type="hidden" name="Direction" value="up" />
+                                <button type="submit" class="btn-small" disabled="@(i == 0)" aria-label="Move @provider.Name up">Up</button>
+                            </form>
+                            <form method="post" action="/admin/providers?handler=Move" asp-antiforgery="true">
+                                <input type="hidden" name="Name" value="@provider.Name" /><input type="hidden" name="Direction" value="down" />
+                                <button type="submit" class="btn-small" disabled="@(i == Model.Providers.Count - 1)" aria-label="Move @provider.Name down">Down</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+</section>
+<section class="panel" id="add">
+    <header class="panel-head"><h2>Add a provider</h2><p>You need an account there, its API key, and the From address verified there.</p></header>
+    <div class="panel-body">
+    @if (Model.Sender is null)
+    {
+        <p class="muted">Set the From address first.</p>
+    }
+    else if (Model.Available.Count == 0)
+    {
+        <p class="muted">Every provider mailgate supports is set up.</p>
+    }
+    else
+    {
+        <ul class="sections">
+        @foreach (var adapter in Model.Available)
+        {
+            <li><a href="/admin/providers/new?type=@Uri.EscapeDataString(adapter.Name)" data-add="@adapter.Name"><strong>@adapter.DisplayName</strong><span>Free quota: @adapter.SuggestedQuota.Limit.ToString("N0") a @(adapter.SuggestedQuota.Window == Mailgate.Core.Rotation.QuotaWindow.Daily ? "day" : "month")@(adapter.HasWebhooks ? "" : ", no webhooks")</span></a></li>
+        }
+        </ul>
+    }
+    </div>
+</section>

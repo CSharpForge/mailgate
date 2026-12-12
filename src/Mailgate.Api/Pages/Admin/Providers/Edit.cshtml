@@ -1,0 +1,45 @@
+@page
+@model EditProviderModel
+@{
+    ViewData["Title"] = Model.Form.Adapter.DisplayName;
+    var action = "/admin/providers/edit?name=" + Uri.EscapeDataString(Model.Form.Adapter.Name);
+}
+<a class="back" href="/admin/providers">Providers</a>
+<header class="page-head">
+    <div>
+        <h1>@Model.Form.Adapter.DisplayName</h1>
+        <p class="lede">Changes apply to the next email. Keys are stored encrypted and never shown again: leave a key empty to keep it.</p>
+    </div>
+    <div class="actions">
+        @if (Model.Problem is not null)
+        {
+            <span class="badge badge-bad">Not used</span>
+        }
+        else
+        {
+            <span class="badge badge-ok">In rotation</span>
+        }
+    </div>
+</header>
+@if (Model.Problem is not null)
+{
+    <p class="alert caution" data-warning="problem">@Model.Problem</p>
+}
+<partial name="_Errors" model="Model.Form.Errors" />
+<div class="grid-2">
+    <section class="panel">
+        <header class="panel-head"><h2>Settings</h2></header>
+        <form class="panel-body" method="post" action="@action" asp-antiforgery="true" autocomplete="off">
+            <partial name="_ProviderFields" model="Model.Form" />
+            <div class="form-actions"><button type="submit" class="btn-primary">Save changes</button></div>
+        </form>
+    </section>
+    <section class="panel panel-danger">
+        <header class="panel-head"><h2>Remove</h2></header>
+        <form class="panel-body" method="post" action="@action&amp;handler=Remove" asp-antiforgery="true">
+            <p class="muted">Its keys and webhook secret are deleted. Messages it sent keep its name, and its quota counts are kept if you add it again.</p>
+            <label class="check"><input name="Confirm" type="checkbox" value="yes" /> Remove @Model.Form.Adapter.DisplayName from mailgate</label>
+            <div class="form-actions"><button type="submit" class="btn-danger">Remove provider</button></div>
+        </form>
+    </section>
+</div>

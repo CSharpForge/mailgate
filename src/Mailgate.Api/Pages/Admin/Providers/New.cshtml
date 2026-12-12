@@ -1,0 +1,22 @@
+@page
+@model NewProviderModel
+@{
+    ViewData["Title"] = "Add " + Model.Form.Adapter.DisplayName;
+}
+<a class="back" href="/admin/providers">Providers</a>
+<header class="page-head">
+    <div>
+        <h1>Add @Model.Form.Adapter.DisplayName</h1>
+        <p class="lede">It goes last in the rotation; you can move it afterwards. Keys are stored encrypted and never shown again.</p>
+    </div>
+</header>
+<partial name="_Errors" model="Model.Form.Errors" />
+<section class="panel">
+    <form class="panel-body" method="post" action="/admin/providers/new?type=@Uri.EscapeDataString(Model.Form.Adapter.Name)" asp-antiforgery="true" autocomplete="off">
+        <partial name="_ProviderFields" model="Model.Form" />
+        <div class="form-actions">
+            <button type="submit" class="btn-primary">Add provider</button>
+            <a class="btn btn-quiet" href="/admin/providers">Cancel</a>
+        </div>
+    </form>
+</section>

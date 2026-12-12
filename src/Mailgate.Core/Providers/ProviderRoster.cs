@@ -1,0 +1,131 @@
+using Mailgate.Core.Queue;
+using Mailgate.Core.Rotation;
+using Mailgate.Core.Webhooks;
+
+namespace Mailgate.Core.Providers;
+
+/// <summary>Finds the sender for a provider name; null when there is none.</summary>
+public interface IEmailProviderSource
+{
+    IEmailProvider? Find(string name);
+}
+
+/// <summary>A fixed set of senders (tests, and the original constructor of the dispatcher).</summary>
+public sealed class FixedEmailProviderSource(IEnumerable<IEmailProvider> providers) : IEmailProviderSource
+{
+    private readonly Dictionary<string, IEmailProvider> _providers = providers.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+
+    public IEmailProvider? Find(string name) => _providers.GetValueOrDefault(name);
+}
+
+/// <summary>
+/// What the providers are right now: the From address, the rotation in order, a sender and (when it has a secret) a webhook receiver per
+/// usable provider, and the names of stored providers that could not be used.
+/// </summary>
+public sealed record ProviderSnapshot(
+    string? SenderAddress,
+    IReadOnlyList<ProviderDefinition> Rotation,
+    IReadOnlyDictionary<string, IEmailProvider> Senders,
+    IReadOnlyDictionary<string, IWebhookReceiver> Receivers,
+    IReadOnlyDictionary<string, string> Problems)
+{
+    public static ProviderSnapshot Empty { get; } = new(
+        null,
+        [],
+        new Dictionary<string, IEmailProvider>(),
+        new Dictionary<string, IWebhookReceiver>(),
+        new Dictionary<string, string>());
+}
+
+/// <summary>
+/// The providers as rotation and webhooks use them: a snapshot of the store, built with the adapters and replaced as a whole by
+/// <see cref="RefreshAsync"/>, which is called at start and after every change made in the admin interface (PRV-010). A stored provider
+/// that cannot be used (unreadable secrets, no adapter, values the adapter refuses) is left out and named in <see cref="ProviderSnapshot.Problems"/>
+/// with a reason that never contains a value (PRV-014).
+/// </summary>
+public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAdapter> adapters) : IEmailProviderSource
+{
+    private readonly IReadOnlyDictionary<string, IProviderAdapter> _adapters =
+        adapters.ToDictionary(a => a.Name, StringComparer.OrdinalIgnoreCase);
+
+    private volatile ProviderSnapshot _current = ProviderSnapshot.Empty;
+
+    public ProviderSnapshot Current => _current;
+
+    public IEmailProvider? Find(string name) => _current.Senders.GetValueOrDefault(name);
+
+    public IWebhookReceiver? FindReceiver(string name) => _current.Receivers.GetValueOrDefault(name);
+
+    public async Task<ProviderSnapshot> RefreshAsync(CancellationToken ct = default)
+    {
+        var sender = await store.GetSenderAddressAsync(ct);
+        var stored = await store.ListAsync(ct);
+
+        var rotation = new List<ProviderDefinition>();
+        var senders = new Dictionary<string, IEmailProvider>(StringComparer.OrdinalIgnoreCase);
+        var receivers = new Dictionary<string, IWebhookReceiver>(StringComparer.OrdinalIgnoreCase);
+        var problems = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var provider in stored)
+        {
+            if (!_adapters.TryGetValue(provider.Name, out var adapter))
+            {
+                problems[provider.Name] = "No adapter exists for this provider.";
+                continue;
+            }
+
+            if (!provider.Readable || provider.Values is null)
+            {
+                problems[provider.Name] = "Its stored keys cannot be decrypted (was Mailgate:Secrets:Key changed?). Enter them again.";
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(sender))
+            {
+                problems[provider.Name] = "No From address is set.";
+                continue;
+            }
+
+            try
+            {
+                senders[provider.Name] = adapter.CreateSender(provider.Values, sender);
+                if (adapter.HasWebhooks && !string.IsNullOrEmpty(provider.WebhookSecret))
+                {
+                    receivers[provider.Name] = adapter.CreateReceiver(provider.WebhookSecret);
+                }
+
+                rotation.Add(new ProviderDefinition(provider.Name, provider.Quota));
+            }
+            catch (ArgumentException)
+            {
+                // The adapter's message may quote what it refused, so it is not kept: the reason names the provider only.
+                senders.Remove(provider.Name);
+                problems[provider.Name] = "The adapter refused its stored values. Enter them again.";
+            }
+        }
+
+        var snapshot = new ProviderSnapshot(string.IsNullOrWhiteSpace(sender) ? null : sender, rotation, senders, receivers, problems);
+        _current = snapshot;
+        return snapshot;
+    }
+}
+
+/// <summary>
+/// Rotation over whatever the roster holds at the moment of each call (ROT rules, via <see cref="ProviderSelector"/>). A send or quota
+/// report for a provider that was removed in the meantime is ignored rather than failing a message that was already sent.
+/// </summary>
+public sealed class RosterProviderSelector(ProviderRoster roster, IUsageStore usage, TimeProvider time) : IProviderSelector
+{
+    public Task<ProviderChoice> SelectAsync(CancellationToken ct = default) => Selector().SelectAsync(ct);
+
+    public Task RecordSentAsync(string provider, CancellationToken ct = default) =>
+        Known(provider) ? Selector().RecordSentAsync(provider, ct) : Task.CompletedTask;
+
+    public Task ReportQuotaExceededAsync(string provider, CancellationToken ct = default) =>
+        Known(provider) ? Selector().ReportQuotaExceededAsync(provider, ct) : Task.CompletedTask;
+
+    private ProviderSelector Selector() => new(roster.Current.Rotation, usage, time);
+
+    private bool Known(string provider) =>
+        roster.Current.Rotation.Any(p => string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase));
+}

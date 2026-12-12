@@ -18,12 +18,12 @@ Sends one queued message through Mailjet's Send API v3.1 and translates its answ
 - **MLJ-006** HTTP 408, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: MailjetProviderTests
 - **MLJ-007** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body, the API key or the secret key. — tests: MailjetProviderTests
 - **MLJ-008** The adapter MUST refuse to be built without an API key, a secret key or a valid sender address, naming the missing setting. — tests: MailjetProviderTests
-- **MLJ-009** When `mailjet` is in the rotation list the application MUST refuse to start if the API key, secret key or sender address is missing, naming the setting, and MUST start when all are present. — tests: ApiStartupTests
+- **MLJ-009** Adding `mailjet` on the Providers page MUST be refused while its API key and secret key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **MLJ-010** On success the adapter MUST return the first recipient's `MessageID` from the response as the provider message id. — tests: MailjetProviderTests
 
 ## Behaviour and edge cases
 
-- The adapter name is `mailjet`. Use it in `Mailgate:Rotation:Providers`.
+- The adapter name is `mailjet`. It is added on the admin interface's Providers page.
 - Mailjet's free plan allows 200 emails per day and 6,000 per month (https://www.mailjet.com/pricing/).
 - Mailjet reports each message's result inside the response (`Messages[].Status`, `Errors[]`), so a 2xx status alone is not success.
 - The From address must be a validated sender in Mailjet (error codes `send-0007` and `send-0008`); until then messages wait and retry.
@@ -36,9 +36,7 @@ Credentials are sent only in the request headers to the provider's HTTPS endpoin
 
 ## Configuration
 
-- `Mailgate:Mailjet:ApiKey` and `Mailgate:Mailjet:SecretKey`: secrets (`Mailgate__Mailjet__ApiKey`, `Mailgate__Mailjet__SecretKey` or user-secrets).
-- `Mailgate:Sender:Address`: a validated sender address in Mailjet.
-- `Mailgate:Rotation:Providers`: entry `mailjet` with `Limit` 200 and `Window` `Daily` (or `Limit` 6000 and `Monthly`), as documented.
+Nothing in configuration. On the admin interface's Providers page (provider-setup.md) the owner enters the API key and secret key, the free limit and window (suggested: 200 a day, 6,000 a month; check Mailjet's live pricing page), and, where Mailjet has webhooks, the webhook secret. The From address set on that page must be verified in Mailjet. Keys are stored encrypted in the database.
 
 ## Verification
 
@@ -55,5 +53,6 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added MLJ-010 (provider message id).
 - 2026-12-04: Initial spec and implementation (MLJ-001 to MLJ-009).

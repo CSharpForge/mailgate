@@ -20,12 +20,12 @@ Sends one queued message through Resend's email API (`POST https://api.resend.co
 - **RSD-008** HTTP 408, 409, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: ResendProviderTests
 - **RSD-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: ResendProviderTests
 - **RSD-010** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: ResendProviderTests
-- **RSD-011** When `resend` is in the rotation list the application MUST refuse to start if the API key or sender address is missing, naming the setting, and MUST start when both are present. — tests: ApiStartupTests
+- **RSD-011** Adding `resend` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **RSD-012** On success the adapter MUST return the response `id` as the provider message id. — tests: ResendProviderTests
 
 ## Behaviour and edge cases
 
-- The adapter name is `resend`. Use it in `Mailgate:Rotation:Providers`.
+- The adapter name is `resend`. It is added on the admin interface's Providers page.
 - Resend's free plan allows 100 emails per day (resets at midnight UTC) and 3,000 per month, with 3 domains
   (https://resend.com/docs/knowledge-base/resend-sending-limits). Daily windows therefore match our UTC windows.
 - Resend limits requests to 10 per second per team. A per-second rate-limit answer is retried, not treated as a used-up quota.
@@ -39,9 +39,7 @@ Credentials are sent only in the request headers to the provider's HTTPS endpoin
 
 ## Configuration
 
-- `Mailgate:Resend:ApiKey`: secret (`Mailgate__Resend__ApiKey` or user-secrets).
-- `Mailgate:Sender:Address`: From address on a domain verified in Resend.
-- `Mailgate:Rotation:Providers`: entry `resend` with `Limit` 100 and `Window` `Daily` (or `Limit` 3000 and `Monthly`), as documented.
+Nothing in configuration. On the admin interface's Providers page (provider-setup.md) the owner enters the API key, the free limit and window (suggested: 100 a day, 3,000 a month; check Resend's live pricing page), and, where Resend has webhooks, the webhook secret. The From address set on that page must be verified in Resend. Keys are stored encrypted in the database.
 
 ## Verification
 
@@ -57,5 +55,6 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added RSD-012 (provider message id).
 - 2026-12-04: Initial spec and implementation (RSD-001 to RSD-011).

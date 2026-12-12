@@ -17,7 +17,7 @@ nothing to do, and survives unexpected errors.
 - **WRK-003** An unexpected error MUST be reported, the loop MUST wait the error delay, and it MUST then continue. — tests: DispatchLoopTests
 - **WRK-004** Cancelling the loop MUST stop it promptly and MUST NOT be reported as an error. — tests: DispatchLoopTests
 - **WRK-005** The worker MUST start with the application and send queued messages without any request. — tests: ApiEndToEndTests
-- **WRK-006** The application MUST refuse to start when no provider is configured, a configured provider has no adapter, or the site configuration is invalid. — tests: ApiStartupTests
+- **WRK-006** The application MUST refuse to start when the site configuration or the secrets key is invalid. It MUST start with no provider set up (PRV-002). — tests: ApiStartupTests
 - **WRK-007** With `Mailgate:Worker:Enabled` set to false the application MUST accept messages but MUST NOT send them. — tests: ApiStartupTests
 - **WRK-008** A message that fails temporarily MUST be retried by the worker per the retry policy until it is sent. — tests: ApiEndToEndTests
 - **WRK-009** With SQL Server the application MUST apply its migrations at startup (unless disabled) and the whole path MUST work. — tests: ApiEndToEndTests
@@ -52,3 +52,4 @@ a fake provider and wait for a posted message to be sent. `ApiStartupTests` chec
 ## Change log
 
 - 2026-12-04: Initial draft (WRK-001 to WRK-009).
+- 2026-12-12: WRK-006: no longer refuses to start without providers (they are set up in the admin interface, provider-setup.md); a missing secrets key stops the start instead.

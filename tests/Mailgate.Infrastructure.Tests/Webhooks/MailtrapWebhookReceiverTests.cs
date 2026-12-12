@@ -126,6 +126,6 @@ public class MailtrapWebhookReceiverTests
     {
         var error = Assert.Throws<ArgumentException>(() => new MailtrapWebhookReceiver(secret));
 
-        Assert.Contains("Mailgate:Webhooks:Mailtrap:SigningSecret", error.Message);
+        Assert.Contains("Mailtrap webhook signing secret", error.Message);
     }
 }

@@ -20,7 +20,7 @@ public sealed class MailerSendWebhookReceiver : IWebhookReceiver
         if (string.IsNullOrWhiteSpace(signingSecret))
         {
             throw new ArgumentException(
-                "The MailerSend webhook signing secret is missing. Set Mailgate:Webhooks:MailerSend:SigningSecret.", nameof(signingSecret));
+                "The MailerSend webhook signing secret is missing.", nameof(signingSecret));
         }
 
         _key = Encoding.UTF8.GetBytes(signingSecret);

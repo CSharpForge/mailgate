@@ -20,13 +20,13 @@ into the outcomes the dispatcher understands (see queue.md).
 - **MGN-007** HTTP 408, 409, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: MailgunProviderTests
 - **MGN-008** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: MailgunProviderTests
 - **MGN-009** The adapter MUST refuse to be built without an API key, with a sending domain that is not a plain host name, or with an invalid sender address, naming the setting. — tests: MailgunProviderTests
-- **MGN-010** The region MUST be `US` (default, `https://api.mailgun.net/`) or `EU` (`https://api.eu.mailgun.net/`), in any letter case; anything else MUST stop the start, naming `Mailgate:Mailgun:Region`. — tests: MailgunProviderTests, ApiStartupTests
+- **MGN-010** The region MUST be `US` (default, `https://api.mailgun.net/`) or `EU` (`https://api.eu.mailgun.net/`), in any letter case; anything else MUST be refused, naming the Mailgun region. — tests: MailgunProviderTests, ProviderAdaptersTests
 - **MGN-011** On success the adapter MUST return the response `id` as the provider message id, without angle brackets. — tests: MailgunProviderTests
-- **MGN-012** When `mailgun` is in the rotation list the application MUST refuse to start if the API key, sending domain or sender address is missing, naming the setting, and MUST start when all are present. — tests: ApiStartupTests
+- **MGN-012** Adding `mailgun` on the Providers page MUST be refused while its API key, sending domain and region or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 
 ## Behaviour and edge cases
 
-- The adapter name is `mailgun`. Use it in `Mailgate:Rotation:Providers`.
+- The adapter name is `mailgun`. It is added on the admin interface's Providers page.
 - Mailgun's free plan allows 100 emails per day and 3,000 per month, with 1 custom sending domain, 1 API key and webhooks
   (https://www.mailgun.com/pricing/). Configure `Limit` 100 and `Window` `Daily`.
 - The base address must match the region where the domain was created in Mailgun.
@@ -39,17 +39,12 @@ into the outcomes the dispatcher understands (see queue.md).
 
 ## Security and privacy notes
 
-The API key is sent only in the Authorization header to Mailgun's HTTPS endpoint. It comes from configuration (environment
-variable or user-secrets), never from the repository, and is never logged or stored in a message error. Mailgun's webhook
+The API key is sent only in the Authorization header to Mailgun's HTTPS endpoint. It is stored encrypted in the database (provider-setup.md), never in the repository, and is never logged or stored in a message error. Mailgun's webhook
 signing key is a different secret (see webhooks.md).
 
 ## Configuration
 
-- `Mailgate:Mailgun:ApiKey`: secret (`Mailgate__Mailgun__ApiKey` or user-secrets).
-- `Mailgate:Mailgun:Domain`: the sending domain as added in Mailgun (for example `mail.example.com`).
-- `Mailgate:Mailgun:Region`: `US` (default) or `EU`.
-- `Mailgate:Sender:Address`: From address on that domain.
-- `Mailgate:Rotation:Providers`: entry `mailgun` with `Limit` 100 and `Window` `Daily` (or `Limit` 3000 and `Monthly`).
+Nothing in configuration. On the admin interface's Providers page (provider-setup.md) the owner enters the API key, sending domain and region (US or EU), the free limit and window (suggested: 100 a day, 3,000 a month; check Mailgun's live pricing page), and, where Mailgun has webhooks, the webhook secret. The From address set on that page must be verified in Mailgun. Keys are stored encrypted in the database.
 
 ## Verification
 
@@ -66,4 +61,5 @@ the owner has an account, a verified domain and an API key. Startup behaviour is
 
 ## Change log
 
+- 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-12: Initial spec and implementation (MGN-001 to MGN-012).

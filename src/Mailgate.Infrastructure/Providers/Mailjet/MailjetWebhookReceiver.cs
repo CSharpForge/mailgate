@@ -17,7 +17,7 @@ public sealed class MailjetWebhookReceiver : IWebhookReceiver
     {
         if (string.IsNullOrWhiteSpace(secret))
         {
-            throw new ArgumentException("The Mailjet webhook secret is missing. Set Mailgate:Webhooks:Mailjet:Secret.", nameof(secret));
+            throw new ArgumentException("The Mailjet webhook secret is missing.", nameof(secret));
         }
 
         _secret = secret;

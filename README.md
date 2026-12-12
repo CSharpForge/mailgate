@@ -2,7 +2,7 @@
 
 A small, self-hosted email gateway. Your sites send mail through one HTTP API; mailgate handles queueing, retries, templates, delivery events and suppression, and hands each message to an email provider.
 
-> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email and MailerSend adapters are implemented (none has been tried against a live account yet), and the service refuses to start unless every provider in the rotation list has an adapter and credentials. See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
+> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email and MailerSend adapters are implemented (none has been tried against a live account yet), and providers are set up in the admin interface after the first start (mailgate accepts mail and holds it in the queue until one exists). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
 
 ## Why
 
@@ -17,7 +17,7 @@ Running several sites means every site needs email. Wiring each one to a provide
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
-- A private admin interface: sites and keys, message log, provider usage, suppression list (off by default)
+- A private admin interface (on by default): the From address and providers (keys stored encrypted), sites and keys, message log, provider usage, suppression list
 
 ## Planned stack
 
@@ -25,33 +25,32 @@ Running several sites means every site needs email. Wiring each one to a provide
 
 ## Configuration
 
-Settings live under `Mailgate` in `appsettings.json` and can be overridden with environment variables
-(`Mailgate__Worker__IdleDelaySeconds=5`) or `dotnet user-secrets`. See [docs/specs/worker.md](docs/specs/worker.md) and
-[docs/specs/sites.md](docs/specs/sites.md).
+Only a few settings are configuration (under `Mailgate` in `appsettings.json`, overridable with environment variables such as
+`Mailgate__Worker__IdleDelaySeconds=5`, or `dotnet user-secrets`). See [docs/specs/worker.md](docs/specs/worker.md) and [docs/specs/sites.md](docs/specs/sites.md).
 
 - `ConnectionStrings:Default`: SQL Server. The schema is created at startup.
-- `Mailgate:Sender:Address`: the From address on your shared sending domain (authenticated at the provider).
-- `Mailgate:Rotation:Providers`: providers in priority order, each with `Name`, `Limit` and `Window` (`Daily` or
-  `Monthly`). Only providers listed here need credentials.
+- `Mailgate:Secrets:Key` (required): 64 hex characters (`openssl rand -hex 32`). It encrypts the provider keys stored in the database; keep a copy.
 
-| `Name` | Credentials (secrets: use environment variables like `Mailgate__Brevo__ApiKey`, or `dotnet user-secrets`) | Documented free quota | Spec |
+**Providers are not configuration.** After the first start, open the admin interface's **Providers** page, set the From address (an address
+on a domain, or a single mailbox, that you verify at each provider) and add providers in the order to use them. Each needs its API key and its free quota; a webhook
+secret is optional. Keys are stored encrypted (AES-256-GCM) and never shown again. Changes apply to the next email, with no restart. Until a
+provider exists, mailgate accepts mail and keeps it queued. Spec: [docs/specs/provider-setup.md](docs/specs/provider-setup.md).
+
+| Provider | What the page asks for | Documented free quota | Spec |
 |---|---|---|---|
-| `brevo` | `Mailgate:Brevo:ApiKey` | 300 per day ([Brevo](https://www.brevo.com/free-smtp-server/)) | [brevo.md](docs/specs/brevo.md) |
-| `mailjet` | `Mailgate:Mailjet:ApiKey`, `Mailgate:Mailjet:SecretKey` | 200 per day, 6,000 per month ([Mailjet](https://www.mailjet.com/pricing/)) | [mailjet.md](docs/specs/mailjet.md) |
-| `mailtrap` | `Mailgate:Mailtrap:ApiToken` | 150 per day, 4,000 per month ([Mailtrap](https://mailtrap.io/pricing/)) | [mailtrap.md](docs/specs/mailtrap.md) |
-| `resend` | `Mailgate:Resend:ApiKey` | 100 per day, 3,000 per month ([Resend](https://resend.com/docs/knowledge-base/resend-sending-limits)) | [resend.md](docs/specs/resend.md) |
-| `smtp2go` | `Mailgate:Smtp2go:ApiKey` | 1,000 per month ([SMTP2GO](https://www.smtp2go.com/pricing/)) | [smtp2go.md](docs/specs/smtp2go.md) |
-| `mailgun` | `Mailgate:Mailgun:ApiKey`, `Mailgate:Mailgun:Domain`, `Mailgate:Mailgun:Region` (`US` or `EU`) | 100 per day, 3,000 per month ([Mailgun](https://www.mailgun.com/pricing/)) | [mailgun.md](docs/specs/mailgun.md) |
-| `elasticemail` | `Mailgate:ElasticEmail:ApiKey` (SendHttp access) | 100 per day, 3,000 per month ([Elastic Email](https://elasticemail.com/email-api-pricing)) | [elasticemail.md](docs/specs/elasticemail.md) |
-| `mailersend` | `Mailgate:MailerSend:ApiToken` | 500 per month, 100 API requests per day ([MailerSend](https://www.mailersend.com/pricing)); use `Limit` 16 `Daily` | [mailersend.md](docs/specs/mailersend.md) |
+| Brevo | API key | 300 per day ([Brevo](https://www.brevo.com/free-smtp-server/)) | [brevo.md](docs/specs/brevo.md) |
+| Mailjet | API key, secret key | 200 per day, 6,000 per month ([Mailjet](https://www.mailjet.com/pricing/)) | [mailjet.md](docs/specs/mailjet.md) |
+| Mailtrap | API token | 150 per day, 4,000 per month ([Mailtrap](https://mailtrap.io/pricing/)) | [mailtrap.md](docs/specs/mailtrap.md) |
+| Resend | API key | 100 per day, 3,000 per month ([Resend](https://resend.com/docs/knowledge-base/resend-sending-limits)) | [resend.md](docs/specs/resend.md) |
+| SMTP2GO | API key | 1,000 per month ([SMTP2GO](https://www.smtp2go.com/pricing/)) | [smtp2go.md](docs/specs/smtp2go.md) |
+| Mailgun | API key, sending domain, region (`US` or `EU`) | 100 per day, 3,000 per month ([Mailgun](https://www.mailgun.com/pricing/)) | [mailgun.md](docs/specs/mailgun.md) |
+| Elastic Email | API key (SendHttp access) | 100 per day, 3,000 per month ([Elastic Email](https://elasticemail.com/email-api-pricing)) | [elasticemail.md](docs/specs/elasticemail.md) |
+| MailerSend | API token | 500 per month, 100 API requests per day ([MailerSend](https://www.mailersend.com/pricing)); use 16 a day | [mailersend.md](docs/specs/mailersend.md) |
 
-Every provider also needs `Mailgate:Sender:Address`: a From address on your shared sending domain, verified at each
-provider you use. Quotas change; confirm them on each provider's own page before relying on them. Example (daily
-limits first, in the order tried): `Mailgate__Rotation__Providers__0__Name=brevo`, `...__0__Limit=300`,
-`...__0__Window=Daily`, then index 1 for the next provider.
+Quotas change; confirm them on each provider's own page before relying on them.
 
-Create a site key and its hash (give the site the key; only the hash is kept). On the first start the sites listed in `Mailgate:Sites` are stored in the database and that list is ignored afterwards;
-later changes are made in the admin interface (Sites), or in the `Sites` table as a fallback (see [deploy/README.md](deploy/README.md), "Change a site"):
+Create a site key and its hash (give the site the key; only the hash is kept). Sites are normally created in the admin interface (Sites). As a one-time seed, the sites listed in `Mailgate:Sites` are stored in the database on the first start and that list is ignored afterwards
+(see [deploy/README.md](deploy/README.md), "Change a site"):
 
 ```bash
 key=$(openssl rand -hex 32); echo "$key"; printf %s "$key" | sha256sum
@@ -59,12 +58,13 @@ key=$(openssl rand -hex 32); echo "$key"; printf %s "$key" | sha256sum
 
 ## Running it (Docker)
 
-One container plus your SQL Server. `./deploy/smoke-test.sh` builds the image and checks 24 things end to end with a throwaway database. The full
+One container plus your SQL Server. `./deploy/smoke-test.sh` builds the image and checks 25 things end to end with a throwaway database. The full
 procedure (database, configuration, Nginx Proxy Manager, DNS, checks from outside) is in [deploy/README.md](deploy/README.md); the short version:
 
 ```bash
-cp .env.example .env && cp deploy/mailgate.example.json config/mailgate.json   # fill both in
+cp .env.example .env            # fill in the database and MAILGATE_SECRETS_KEY (openssl rand -hex 32)
 docker compose up -d --build
+docker compose logs mailgate | grep "setup code"   # then open /admin/setup, and add providers on /admin/providers
 ```
 
 Spec: [docs/specs/operations.md](docs/specs/operations.md).
@@ -87,8 +87,8 @@ Mailgate is built for one owner and their own sites, so it is closed by default.
 - **Bind each key to its site's address** (`AllowedNetworks` on the site): a leaked key is then useless from anywhere else, and the wrong-place
   attempt looks exactly like an unknown key, plus a log line naming the site and the address.
 - **The OpenAPI description is off** unless `Mailgate:OpenApi:Enabled` is true. Responses carry no-store and anti-sniffing headers, and no `Server` header.
-- **Keep secrets out of the repository**: provider keys, webhook secrets, site keys and the connection string go in environment variables or user-secrets.
-- **Admin interface** (off by default; spec: [docs/specs/admin.md](docs/specs/admin.md)): a single owner account that signs in with a name and a password of at least 14 characters (no second factor), created on a first-run page guarded by a one-time code in the log, behind the same network check, with CSRF protection, a script-free page policy and an audit log. It has sign-in, the audit log, the Sites pages (create, edit, new key, disable), the message log (masked recipients, filters, exact-address search), the providers page (free-quota use) and the suppression list (search, add, remove); old messages are cleaned up automatically: the subject and bodies are erased 7 days after a message finishes and the message is deleted after 90 days (`Mailgate:Retention`). See [deploy/README.md](deploy/README.md), "Turn on the admin interface".
+- **Keep secrets out of the repository**: the connection string and the secrets key go in environment variables or user-secrets; provider keys and webhook secrets are entered in the admin interface and stored encrypted with that key.
+- **Admin interface** (on by default; spec: [docs/specs/admin.md](docs/specs/admin.md)). Without a TLS proxy it is served over plain HTTP to private networks only (`Mailgate:Admin:AllowPlainHttpOnPrivateNetworks`, on by default): the password then crosses your LAN unencrypted, so switch it off once a TLS proxy is in front. It is a single owner account that signs in with a name and a password of at least 14 characters (no second factor), created on a first-run page guarded by a one-time code in the log, behind the same network check, with CSRF protection, a script-free page policy and an audit log. It has sign-in, the audit log, the Sites pages (create, edit, new key, disable), the message log (masked recipients, filters, exact-address search), the providers page (From address, add, edit, reorder and remove providers, free-quota use) and the suppression list (search, add, remove); old messages are cleaned up automatically: the subject and bodies are erased 7 days after a message finishes and the message is deleted after 90 days (`Mailgate:Retention`). See [deploy/README.md](deploy/README.md), "First start: the admin interface".
 
 ## Connecting a .NET site
 
@@ -166,21 +166,21 @@ state on the message (visible as `delivery` in the status endpoint) and adds add
 complained or unsubscribed to a suppression list shared by all sites. Mailgate never sends to a suppressed address, and a
 request for one gets `422`.
 
-Each provider you use needs a webhook pointing at your mailgate host, plus a matching secret in mailgate's settings. Without a
-secret that provider has no webhook endpoint (and startup warns that its bounces are not tracked).
+Each provider you use needs a webhook pointing at your mailgate host, plus a matching webhook secret entered on that provider's edit page in the
+admin interface. Without a secret that provider has no webhook endpoint (and startup warns that its bounces are not tracked). The webhook path must be
+reachable from the internet, so a mailgate that is only on your LAN cannot receive them.
 
-| Provider | Webhook URL | Secret setting | How the provider proves the call |
+| Provider | Webhook URL | Webhook secret on the Providers page | How the provider proves the call |
 |---|---|---|---|
-| Brevo | `https://<host>/webhooks/brevo` | `Mailgate:Webhooks:Brevo:Secret` | Not signed. Add the header `X-Webhook-Token: <secret>` to the webhook (Brevo's API `headers` field). |
-| Mailjet | `https://<host>/webhooks/mailjet` | `Mailgate:Webhooks:Mailjet:Secret` | Not signed. Use Basic authentication in the callback URL (`https://mailgate:<secret>@<host>/webhooks/mailjet`). |
-| Mailtrap | `https://<host>/webhooks/mailtrap` | `Mailgate:Webhooks:Mailtrap:SigningSecret` | HMAC signature; paste the webhook's signing secret. |
-| Resend | `https://<host>/webhooks/resend` | `Mailgate:Webhooks:Resend:SigningSecret` | Svix signature; paste the `whsec_...` secret. |
-| SMTP2GO | `https://<host>/webhooks/smtp2go` | `Mailgate:Webhooks:Smtp2go:Secret` | Not signed. Put `Bearer <secret>` in the webhook's Authorization header field and choose the JSON output type. |
-| Mailgun | `https://<host>/webhooks/mailgun` | `Mailgate:Webhooks:Mailgun:SigningKey` | HMAC signature; paste the HTTP webhook signing key (Settings, API Security), not the API key. |
-| MailerSend | `https://<host>/webhooks/mailersend` | `Mailgate:Webhooks:MailerSend:SigningSecret` | HMAC signature; paste the webhook's signing secret (webhook version 2). |
+| Brevo | `https://<host>/webhooks/brevo` | one you make up | Not signed. Add the header `X-Webhook-Token: <secret>` to the webhook (Brevo's API `headers` field). |
+| Mailjet | `https://<host>/webhooks/mailjet` | one you make up | Not signed. Use Basic authentication in the callback URL (`https://mailgate:<secret>@<host>/webhooks/mailjet`). |
+| Mailtrap | `https://<host>/webhooks/mailtrap` | Mailtrap's signing secret | HMAC signature; paste the webhook's signing secret. |
+| Resend | `https://<host>/webhooks/resend` | Resend's `whsec_...` secret | Svix signature; paste the `whsec_...` secret. |
+| SMTP2GO | `https://<host>/webhooks/smtp2go` | one you make up | Not signed. Put `Bearer <secret>` in the webhook's Authorization header field and choose the JSON output type. |
+| Mailgun | `https://<host>/webhooks/mailgun` | Mailgun's HTTP webhook signing key | HMAC signature; paste the HTTP webhook signing key (Settings, API Security), not the API key. |
+| MailerSend | `https://<host>/webhooks/mailersend` | MailerSend's signing secret | HMAC signature; paste the webhook's signing secret (webhook version 2). |
 | Elastic Email | none | none | Webhooks are not included on Elastic Email's free plan, so its bounces are not tracked (startup warns). |
 
-Set secrets as environment variables (for example `Mailgate__Webhooks__Resend__SigningSecret`) or with `dotnet user-secrets`.
 Generate a shared secret for Brevo, Mailjet or SMTP2GO with `openssl rand -hex 32`. Details and limits: [docs/specs/webhooks.md](docs/specs/webhooks.md),
 [docs/specs/suppression.md](docs/specs/suppression.md), [docs/specs/delivery.md](docs/specs/delivery.md).
 

@@ -132,6 +132,6 @@ public class Smtp2goWebhookReceiverTests
     {
         var error = Assert.Throws<ArgumentException>(() => new Smtp2goWebhookReceiver(secret));
 
-        Assert.Contains("Mailgate:Webhooks:Smtp2go:Secret", error.Message);
+        Assert.Contains("SMTP2GO webhook secret", error.Message);
     }
 }

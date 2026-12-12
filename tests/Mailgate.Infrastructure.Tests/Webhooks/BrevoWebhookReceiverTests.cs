@@ -132,6 +132,6 @@ public class BrevoWebhookReceiverTests
     {
         var error = Assert.Throws<ArgumentException>(() => new BrevoWebhookReceiver(secret));
 
-        Assert.Contains("Mailgate:Webhooks:Brevo:Secret", error.Message);
+        Assert.Contains("Brevo webhook secret", error.Message);
     }
 }

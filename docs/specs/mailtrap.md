@@ -18,12 +18,12 @@ Sends one queued message through Mailtrap's Email Sending API (the production se
 - **MTR-006** HTTP 408, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: MailtrapProviderTests
 - **MTR-007** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API token. — tests: MailtrapProviderTests
 - **MTR-008** The adapter MUST refuse to be built without an API token or with an invalid sender address, naming the missing setting. — tests: MailtrapProviderTests
-- **MTR-009** When `mailtrap` is in the rotation list the application MUST refuse to start if the API token or sender address is missing, naming the setting, and MUST start when both are present. — tests: ApiStartupTests
+- **MTR-009** Adding `mailtrap` on the Providers page MUST be refused while its API token or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **MTR-010** On success the adapter MUST return the first of `message_ids` as the provider message id. — tests: MailtrapProviderTests
 
 ## Behaviour and edge cases
 
-- The adapter name is `mailtrap`. Use it in `Mailgate:Rotation:Providers`.
+- The adapter name is `mailtrap`. It is added on the admin interface's Providers page.
 - Mailtrap's free plan allows 4,000 emails per month with 150 per day and 1 sending domain (https://mailtrap.io/pricing/).
   New accounts are also throttled to 150 emails an hour at first.
 - Error bodies look like `{"success":false,"errors":["…"]}`. The strings are joined, cleaned and shortened.
@@ -37,9 +37,7 @@ Credentials are sent only in the request headers to the provider's HTTPS endpoin
 
 ## Configuration
 
-- `Mailgate:Mailtrap:ApiToken`: secret (`Mailgate__Mailtrap__ApiToken` or user-secrets).
-- `Mailgate:Sender:Address`: From address on a domain verified in Mailtrap.
-- `Mailgate:Rotation:Providers`: entry `mailtrap` with `Limit` 150 and `Window` `Daily` (or `Limit` 4000 and `Monthly`), as documented.
+Nothing in configuration. On the admin interface's Providers page (provider-setup.md) the owner enters the API token, the free limit and window (suggested: 150 a day, 4,000 a month; check Mailtrap's live pricing page), and, where Mailtrap has webhooks, the webhook secret. The From address set on that page must be verified in Mailtrap. Keys are stored encrypted in the database.
 
 ## Verification
 
@@ -56,5 +54,6 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added MTR-010 (provider message id).
 - 2026-12-04: Initial spec and implementation (MTR-001 to MTR-009).

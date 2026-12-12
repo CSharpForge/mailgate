@@ -21,14 +21,14 @@ written and the line is changed to name that test class (the spec consistency te
 
 ### Access and sign-in
 
-- **ADM-001** The admin interface MUST be off unless `Mailgate:Admin:Enabled` is true (default false). When off, no admin path MUST answer anything other than what an unknown path answers. — tests: AdminAccessTests
+- **ADM-001** The admin interface MUST be on unless `Mailgate:Admin:Enabled` is false (default true, see Decisions, 2026-12-12). When off, no admin path MUST answer anything other than what an unknown path answers. — tests: AdminAccessTests
 - **ADM-002** Every admin path MUST be subject to the same network check as the site API (ACS-001, ACS-005, ACS-006) and MUST NOT be reachable through the webhook paths' exemption. — tests: AdminAccessTests
 - **ADM-003** Every admin page and action except sign-in MUST require a signed-in owner. An unauthenticated request MUST be sent to sign-in (pages) or refused with 401 (actions) and MUST reveal nothing about the data behind it. — tests: AdminAccessTests
 - **ADM-004** There MUST be exactly one owner account. Apart from the one-time setup of ADM-050, there MUST be no way to register an account. Its password MUST be stored only as a salted slow hash, and a password shorter than 14 characters MUST be refused when it is set. — tests: AdminSetupTests, AdminSignInTests
 - **ADM-005** Signing in MUST need the owner's name and password, and nothing else: there is no second factor (see Decisions, 2026-12-12). — tests: AdminSignInTests, AdminSetupTests
 - **ADM-006** A wrong user name and a wrong password MUST give the same answer. Failed sign-ins MUST be limited by caller address and by account (temporary lockout) and MUST be logged with the caller's address and without the name or password that was typed. — tests: AdminSignInTests, AdminSetupTests, AttemptLimiterTests
-- **ADM-007** The session cookie MUST be HttpOnly and SameSite=Strict, MUST be Secure whenever the request is HTTPS (which ADM-072 makes every request except one from this machine), MUST expire after a set idle time, and MUST be invalidated on sign-out. — tests: AdminSignInTests
-- **ADM-072** The admin interface MUST be served only over HTTPS, as the request reached the application: behind the trusted proxy that is the scheme the proxy forwards. A request over plain HTTP MUST be refused with an empty 403 and a log line saying why, except from a loopback address or a local socket (development, and the container's own checks). It MUST NOT fail with a server error. — tests: AdminAccessTests
+- **ADM-007** The session cookie MUST be HttpOnly and SameSite=Strict, MUST be Secure whenever the request is HTTPS (every request except a plain-HTTP one that ADM-072 allows from this machine or a private network), MUST expire after a set idle time, and MUST be invalidated on sign-out. — tests: AdminSignInTests
+- **ADM-072** The admin interface MUST be served over HTTPS, as the request reached the application (behind the trusted proxy, the scheme the proxy forwards), and over plain HTTP only to a loopback address, a local socket or, unless `Mailgate:Admin:AllowPlainHttpOnPrivateNetworks` is false (default true), a caller on a private network (the default networks of ACS-001). Any other plain-HTTP request MUST be refused with an empty 403 and a log line saying why. It MUST NOT fail with a server error. — tests: AdminAccessTests
 - **ADM-008** Every state-changing admin action MUST be protected against cross-site request forgery, and a form post without a valid token MUST be refused. — tests: AdminSignInTests
 - **ADM-009** Admin responses MUST keep the headers of ACS-009 (no-store, nosniff, no framing, no referrer). Their Content-Security-Policy MUST allow no script at all, and only same-origin styles, images and form submissions. — tests: AdminAccessTests
 
@@ -63,7 +63,7 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-021** The log MUST be filterable by site, status, delivery state and date range. — tests: SqlMessageLogTests, AdminMessagesTests
 - **ADM-022** The log MUST NOT show any message body or subject. It MUST show a recipient only masked: the first character of the part before the `@`, then `***`, then the domain in full (`a***@example.com`). — tests: RecipientMaskTests, MessageLogEntryTests, SqlMessageLogTests, AdminMessagesTests
 - **ADM-024** The log MUST be searchable by recipient only with a full address, matched exactly after trimming and ignoring case (as SUP-001). It MUST NOT offer partial, prefix or wildcard recipient search, which would let someone list addresses by guessing. — tests: SqlMessageLogTests, AdminMessagesTests
-- **ADM-023** A providers page MUST show, per provider in priority order, the messages sent in the current quota window, its limit, its window end, and whether it is marked exhausted and until when. It MUST be read-only. — tests: ProviderOverviewTests, AdminProvidersTests
+- **ADM-023** A providers page MUST show, per provider in priority order, the messages sent in the current quota window, its limit, its window end, and whether it is marked exhausted and until when. Viewing it MUST change nothing; setting providers up on it is specified in provider-setup.md (PRV). — tests: ProviderOverviewTests, AdminProvidersTests
 
 ### Suppression list
 
@@ -100,7 +100,7 @@ queue behaviour that the admin work introduced; they stay here with their IDs, a
 - **Sign-in is one step.** The name and the password are sent together, so every kind of failure (unknown name, wrong password, locked account, blocked address) gets the same answer. The sign-in page never echoes the name or password back.
 - **Setup is one step.** The setup code, a name and the password make the owner account, which can sign in at once. The page then points to sign-in.
 - **Sites pages.** The list, "New site" and one page per site (settings, a new key behind a confirmation, disable and enable). A key is shown in the one response that makes it and on no other page. Each change reloads the key check at once, so it applies to the next request; the per-site rate limiter is keyed by site id and rate, so a new rate also takes effect at once. The last save wins (one owner).
-- **HTTPS only.** A password is typed on these pages, so plain HTTP is refused (ADM-072). In production the TLS proxy (Nginx Proxy Manager) terminates HTTPS and mailgate sees the forwarded scheme from the proxy it trusts (`TRUSTED_PROXIES`); a direct plain-HTTP request from another machine gets a 403 and a log line. The smoke test reached this: ASP.NET Core refuses to issue a form token for a Secure cookie on a plain-HTTP request, which first showed as a 500.
+- **HTTPS, or plain HTTP on the LAN.** A password is typed on these pages. Behind a TLS proxy mailgate sees the forwarded scheme from the proxy it trusts (`TRUSTED_PROXIES`). Without one, the owner reaches the pages at the Docker host's LAN address over plain HTTP, which ADM-072 allows from private networks only; a plain-HTTP request from a public address gets a 403 and a log line. Cookies are then not Secure (they follow the request's scheme). The smoke test once showed a 500 here: ASP.NET Core refuses to issue a form token for a Secure cookie on a plain-HTTP request, which is why the cookies follow the scheme.
 - **Signing out** changes the account's security stamp, which ends every copy of the session cookie at once, and is checked on every request.
 - **One owner, so no edit conflicts.** There is one person using the interface, so there is no locking and no "someone else changed this" handling: if the same page is open in two tabs, the last save wins.
   The one concurrency rule that stays is ADM-051 (two setups at once give one account), because that guards against an outsider racing the owner, not against a second user.
@@ -113,25 +113,26 @@ queue behaviour that the admin work introduced; they stay here with their IDs, a
 
 The admin interface is the most powerful door in mailgate (it can create keys and un-suppress addresses), so it is the most protected: network check first
 (ADM-002), then the password (ADM-004 to ADM-006), then a session with CSRF protection (ADM-007, ADM-008). It adds a place where the owner types a
-password, so the proxy must serve it over TLS only and the cookie is Secure.
+password. Over HTTPS the cookie is Secure; over plain HTTP on a private network (ADM-072, the owner's choice of 2026-12-12) the password and the session cookie cross the LAN unencrypted, so anyone who can watch that network can take them. Switch it off with `Mailgate:Admin:AllowPlainHttpOnPrivateNetworks=false` once a TLS proxy is in front.
 
 The weakest moment is the setup window: from the time the admin interface is enabled until the owner finishes setup, the setup page can be reached by anyone the network check lets in. It
 does nothing without the setup code (ADM-056), which only someone who can read the host's logs has, but finish setup straight away and from a private network all the same. After a
 host-side reset (ADM-055) the same window opens again, with a new code. The setup code in the log is the one place a secret is deliberately logged (see Decisions); it is random, in memory
 only, and dead once setup is done (ADM-057).
 
-What it stores: the owner's password hash, the audit log, and the sites with their key hashes.
+What it stores: the owner's password hash, the audit log, the sites with their key hashes, and the providers with their keys encrypted (provider-setup.md).
 What it deliberately never stores, logs or shows: plain keys after creation, passwords, the setup code (except the one log line of ADM-056), message subjects and bodies.
 
 ## Configuration
 
-- `Mailgate:Admin:Enabled`: default false (ADM-001). In Docker, `ADMIN_ENABLED` in `.env`.
+- `Mailgate:Admin:Enabled`: default true (ADM-001). In Docker, `ADMIN_ENABLED` in `.env`.
+- `Mailgate:Admin:AllowPlainHttpOnPrivateNetworks`: default true (ADM-072).
 - `Mailgate:Admin:SessionIdleMinutes` (default 20): a session ends after this long without a request (ADM-007).
 - `Mailgate:Admin:MaxFailedSignIns` (default 5) and `Mailgate:Admin:LockoutMinutes` (default 15): this many wrong passwords in a row lock the account for that long (ADM-006).
 - `Mailgate:Admin:MaxFailuresPerAddress` (default 10) and `Mailgate:Admin:FailureWindowMinutes` (default 15): a caller address with this many failures (sign-in or setup) inside the window is refused until the window passes (ADM-006, ADM-057).
 - A number below 1 in any of these stops the start, naming the setting. The admin pages also have their own allowance of 120 requests per minute per address.
 - `Mailgate:Retention:ContentDays` (default 7) and `Mailgate:Retention:RowDays` (default 90): see ADM-061, ADM-062, ADM-064.
-- `Mailgate:Sites` (config file or environment): becomes a one-time seed for an empty database (ADM-016) and is ignored afterwards. Provider order, quotas and credentials stay in configuration.
+- `Mailgate:Sites` (config file or environment): becomes a one-time seed for an empty database (ADM-016) and is ignored afterwards. Providers and the From address are set up on the Providers page (provider-setup.md).
 
 ## Verification
 
@@ -189,6 +190,10 @@ are done by hand in Chrome against a local instance. Until then every requiremen
   This is a deliberate, narrow exception to the rule of never logging secrets (CLAUDE.md rule 6): the code is random, lives in memory only, is logged once per start, is worthless
   once setup is done, and is the only way to hand a one-time secret to the host's owner without a file or an environment variable.
 
+## Decisions (continued)
+
+- **2026-12-12, on by default and plain HTTP on the LAN, chosen by the owner.** Mailgate runs as an internal tool on the owner's Docker host, reached at its LAN address with no TLS proxy, and providers are now set up in the interface, so it must be reachable from the first start. The recommendation was a private HTTPS name; the owner chose plain HTTP on the LAN and accepted that the password crosses the LAN unencrypted. Still protecting it: the network check, the setup code, the password, CSRF and the audit log.
+
 ## Open questions
 
 None. Every decision this spec needed is made (see Decisions). The next step is to review and accept the requirements, then write each one's failing test and replace its `manual` placeholder.
@@ -200,7 +205,6 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 - Sign-in is by password only (no second factor): a password known to someone on an allowed network is enough. See Decisions, 2026-12-12.
 - Failure counts per address are held in memory, so a restart forgets them; the account lockout is kept in the database.
 - One owner only: no roles, no extra users, no per-site logins.
-- It does not edit provider order, quotas or credentials; those stay in configuration (restart needed).
 - It cannot resend, cancel or edit a queued message.
 - It does not show message content, and never shows a full recipient address in the message log (it can only find one you type in full). The suppression list and the audit log do show the full address of an entry, because that is what they are about.
 - The message log lists only messages that still exist: a message disappears from the log (and its status from the API, which then answers 404) after `RowDays` (90).
@@ -210,6 +214,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Change log
 
+- 2026-12-12: At the owner's request the admin interface is on by default (ADM-001) and serves plain HTTP to private networks (ADM-072, ADM-007 reworded, new setting `Mailgate:Admin:AllowPlainHttpOnPrivateNetworks`), because mailgate is deployed without a TLS proxy and is reached at the Docker host's LAN address. The Providers page now also sets providers up (ADM-023 reworded; the new requirements are in provider-setup.md).
 - 2026-12-12: Removed the second factor at the owner's request (see Decisions): sign-in is name and password, setup is one step with no authenticator key or recovery codes. Reworded ADM-005, ADM-006, ADM-052, ADM-053 (now: setup shows no key or codes) and ADM-055. Unknown setup actions now answer like the page itself (404 once an owner exists).
 - 2026-12-12: Restyled the admin pages (no requirement changed). One embedded style sheet (`Admin/admin.css`), still self-served with no script, web font or outside resource (ADM-044):
   a sidebar with the current section marked, light and dark themes from the system setting, status shown as text badges (never by colour alone), a native meter for each provider's quota, labelled

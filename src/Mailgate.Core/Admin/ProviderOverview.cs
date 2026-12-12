@@ -15,10 +15,16 @@ public sealed record ProviderStatus(
 }
 
 /// <summary>Reads the quota state of each provider, in priority order. Read-only: it never changes a count or a mark.</summary>
-public sealed class ProviderOverview(IReadOnlyList<ProviderDefinition> providers, IUsageStore usage, TimeProvider time)
+public sealed class ProviderOverview(Func<IReadOnlyList<ProviderDefinition>> current, IUsageStore usage, TimeProvider time)
 {
+    public ProviderOverview(IReadOnlyList<ProviderDefinition> providers, IUsageStore usage, TimeProvider time)
+        : this(() => providers, usage, time)
+    {
+    }
+
     public async Task<IReadOnlyList<ProviderStatus>> GetAsync(CancellationToken ct = default)
     {
+        var providers = current();
         var now = time.GetUtcNow();
         var list = new List<ProviderStatus>(providers.Count);
         foreach (var provider in providers)

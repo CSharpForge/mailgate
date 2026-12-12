@@ -89,18 +89,14 @@ Startup:
 
 Verification happens before any state change (for Mailgun the body is read first, because the signature is inside it). Shared
 secrets and signatures are compared in constant time. The Svix timestamp check stops replays. Mailgun's window is a day,
-because Mailgun warns that its webhooks can be delayed; a replayed genuine call within that day is harmless (HOK-007). Secrets come from configuration (environment variables or user-secrets) and are never logged. Failed
+because Mailgun warns that its webhooks can be delayed; a replayed genuine call within that day is harmless (HOK-007). Secrets are stored encrypted in the database (provider-setup.md) and are never logged. Failed
 verification is logged with the provider name only.
 
 ## Configuration
 
-- `Mailgate:Webhooks:Brevo:Secret`, `Mailgate:Webhooks:Mailjet:Secret`, `Mailgate:Webhooks:Smtp2go:Secret`: shared secrets.
-- `Mailgate:Webhooks:Mailtrap:SigningSecret`: the webhook's signing secret from Mailtrap.
-- `Mailgate:Webhooks:Resend:SigningSecret`: the `whsec_…` secret from Resend.
-- `Mailgate:Webhooks:MailerSend:SigningSecret`: the webhook's signing secret from MailerSend.
-- `Mailgate:Webhooks:Mailgun:SigningKey`: Mailgun's HTTP webhook signing key (Settings, API Security), not the API key.
+Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo, Mailjet and SMTP2GO use a shared secret the owner makes up; Mailtrap and MailerSend their signing secret; Resend its `whsec_…` secret; Mailgun its HTTP webhook signing key (not the API key).
 
-A receiver exists only when its provider is in `Mailgate:Rotation:Providers` and its secret is set.
+A receiver exists only when its provider is set up, its stored values can be read, and it has a webhook secret (PRV-016). Changes apply to the next call.
 
 ## Verification
 
@@ -131,3 +127,4 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 - 2026-12-12: Added Mailgun (HOK-070 to HOK-073).
 - 2026-12-12: Added SMTP2GO (HOK-060 to HOK-062).
 - 2026-12-04: Initial spec and implementation (HOK-001 to HOK-051).
+- 2026-12-12: Webhook secrets moved from configuration to the Providers page (provider-setup.md, PRV-016). No requirement changed.

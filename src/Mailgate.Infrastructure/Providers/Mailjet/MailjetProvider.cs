@@ -43,17 +43,17 @@ public sealed class MailjetProvider : IEmailProvider
     {
         if (string.IsNullOrWhiteSpace(options.ApiKey))
         {
-            throw new ArgumentException("The Mailjet API key is missing. Set Mailgate:Mailjet:ApiKey.", nameof(options));
+            throw new ArgumentException("The Mailjet API key is missing.", nameof(options));
         }
 
         if (string.IsNullOrWhiteSpace(options.SecretKey))
         {
-            throw new ArgumentException("The Mailjet secret key is missing. Set Mailgate:Mailjet:SecretKey.", nameof(options));
+            throw new ArgumentException("The Mailjet secret key is missing.", nameof(options));
         }
 
         if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
         {
-            throw new ArgumentException("The sender address is missing or invalid. Set Mailgate:Sender:Address.", nameof(options));
+            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
         }
 
         _http = http;

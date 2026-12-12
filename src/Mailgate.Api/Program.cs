@@ -2,7 +2,7 @@ using Mailgate.Api;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Optional JSON file with the non-secret structure (provider order and quotas, sites and their key hashes). Environment variables,
+// Optional JSON file with non-secret settings (for example the sites to seed an empty database with, and their key hashes). Environment variables,
 // user-secrets and the command line still override it, because it is placed right after the appsettings files.
 MailgateConfigurationFile.Add(builder.Configuration);
 
@@ -15,8 +15,8 @@ builder.WebHost.ConfigureKestrel(kestrel =>
 
 builder.Services.AddMailgate(builder.Configuration);
 
-// The admin interface exists only when it is switched on: otherwise no admin path is even registered.
-var adminEnabled = builder.Configuration.GetValue<bool>("Mailgate:Admin:Enabled");
+// The admin interface is on unless it is switched off (ADM-001): when off, no admin path is even registered.
+var adminEnabled = builder.Configuration.GetValue("Mailgate:Admin:Enabled", AdminOptions.EnabledByDefault);
 if (adminEnabled)
 {
     builder.Services.AddMailgateAdmin(builder.Configuration);

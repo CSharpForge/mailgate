@@ -126,9 +126,12 @@ public class ProviderSelectorTests
     }
 
     [Fact]
-    public void Rejects_an_empty_provider_list()
+    public async Task With_no_providers_chooses_nothing_and_names_no_reset_time()
     {
-        Assert.Throws<ArgumentException>(() => Create());
+        var choice = await Create().SelectAsync();
+
+        Assert.Null(choice.Provider);
+        Assert.Null(choice.NextAvailableAt);
     }
 
     [Fact]

@@ -168,10 +168,10 @@ public class MailtrapProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Mailgate:Mailtrap:ApiToken")]
-    [InlineData("  ", Sender, "Mailgate:Mailtrap:ApiToken")]
-    [InlineData(Token, "", "Mailgate:Sender:Address")]
-    [InlineData(Token, "Name <a@example.test>", "Mailgate:Sender:Address")]
+    [InlineData("", Sender, "Mailtrap API token")]
+    [InlineData("  ", Sender, "Mailtrap API token")]
+    [InlineData(Token, "", "From address")]
+    [InlineData(Token, "Name <a@example.test>", "From address")]
     public void Refuses_to_be_built_without_a_token_or_with_a_bad_sender_address(string token, string sender, string setting)
     {
         var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), token, sender));

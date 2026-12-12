@@ -20,6 +20,10 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
 
     public DbSet<AuditRow> AuditEntries => Set<AuditRow>();
 
+    public DbSet<ProviderRow> Providers => Set<ProviderRow>();
+
+    public DbSet<SettingRow> Settings => Set<SettingRow>();
+
     /// <summary>Shadow column used for the worker lease: when the message was last claimed.</summary>
     internal const string ClaimedAt = nameof(ClaimedAt);
 
@@ -93,6 +97,23 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             audit.Property(a => a.Action).HasMaxLength(Mailgate.Core.Admin.AuditEntry.MaxActionLength).IsRequired();
             audit.Property(a => a.Target).HasMaxLength(Mailgate.Core.Admin.AuditEntry.MaxTargetLength);
             audit.Property(a => a.Address).HasMaxLength(Mailgate.Core.Admin.AuditEntry.MaxAddressLength);
+        });
+
+        modelBuilder.Entity<ProviderRow>(provider =>
+        {
+            provider.ToTable("Providers");
+            provider.HasKey(p => p.Name);
+            provider.Property(p => p.Name).HasMaxLength(64);
+            provider.Property(p => p.Window).HasMaxLength(16).IsRequired();
+            provider.Property(p => p.Secrets).IsRequired();
+        });
+
+        modelBuilder.Entity<SettingRow>(setting =>
+        {
+            setting.ToTable("Settings");
+            setting.HasKey(s => s.Name);
+            setting.Property(s => s.Name).HasMaxLength(100);
+            setting.Property(s => s.Value).HasMaxLength(1000).IsRequired();
         });
 
         modelBuilder.Entity<ProviderExhaustion>(exhaustion =>
@@ -170,4 +191,38 @@ public sealed class ProviderExhaustion
     public string Provider { get; set; } = string.Empty;
 
     public DateTimeOffset Until { get; set; }
+}
+
+/// <summary>
+/// A provider set up in the admin interface (docs/specs/provider-setup.md). Its values and webhook secret are stored only encrypted
+/// (Infrastructure/Secrets/SecretBox). Rotation order is <see cref="Position"/>, lowest first.
+/// </summary>
+public sealed class ProviderRow
+{
+    public string Name { get; set; } = string.Empty;
+
+    public int Position { get; set; }
+
+    public int Limit { get; set; }
+
+    /// <summary>Daily or Monthly.</summary>
+    public string Window { get; set; } = string.Empty;
+
+    /// <summary>The adapter's fields as JSON, encrypted.</summary>
+    public string Secrets { get; set; } = string.Empty;
+
+    /// <summary>The webhook secret, encrypted; null when none is set.</summary>
+    public string? WebhookSecret { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>One named setting kept in the database (today only the From address). Never a secret.</summary>
+public sealed class SettingRow
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string Value { get; set; } = string.Empty;
 }

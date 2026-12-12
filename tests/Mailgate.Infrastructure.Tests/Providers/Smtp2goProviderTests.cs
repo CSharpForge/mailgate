@@ -215,10 +215,10 @@ public class Smtp2goProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Mailgate:Smtp2go:ApiKey")]
-    [InlineData("  ", Sender, "Mailgate:Smtp2go:ApiKey")]
-    [InlineData(ApiKey, "", "Mailgate:Sender:Address")]
-    [InlineData(ApiKey, "Name <a@example.test>", "Mailgate:Sender:Address")]
+    [InlineData("", Sender, "SMTP2GO API key")]
+    [InlineData("  ", Sender, "SMTP2GO API key")]
+    [InlineData(ApiKey, "", "From address")]
+    [InlineData(ApiKey, "Name <a@example.test>", "From address")]
     public void Refuses_to_be_built_without_an_api_key_or_with_a_bad_sender_address(string apiKey, string sender, string setting)
     {
         var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, sender));

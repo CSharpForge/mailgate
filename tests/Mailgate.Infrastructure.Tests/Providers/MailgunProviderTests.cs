@@ -203,15 +203,15 @@ public partial class MailgunProviderTests
     }
 
     [Theory]
-    [InlineData("", Domain, Sender, "Mailgate:Mailgun:ApiKey")]
-    [InlineData("  ", Domain, Sender, "Mailgate:Mailgun:ApiKey")]
-    [InlineData(ApiKey, "", Sender, "Mailgate:Mailgun:Domain")]
-    [InlineData(ApiKey, "mail.example.test/../v4", Sender, "Mailgate:Mailgun:Domain")]
-    [InlineData(ApiKey, "mail example.test", Sender, "Mailgate:Mailgun:Domain")]
-    [InlineData(ApiKey, "mail.example.test?x=1", Sender, "Mailgate:Mailgun:Domain")]
-    [InlineData(ApiKey, ".example.test", Sender, "Mailgate:Mailgun:Domain")]
-    [InlineData(ApiKey, Domain, "", "Mailgate:Sender:Address")]
-    [InlineData(ApiKey, Domain, "Name <a@example.test>", "Mailgate:Sender:Address")]
+    [InlineData("", Domain, Sender, "Mailgun API key")]
+    [InlineData("  ", Domain, Sender, "Mailgun API key")]
+    [InlineData(ApiKey, "", Sender, "Mailgun sending domain")]
+    [InlineData(ApiKey, "mail.example.test/../v4", Sender, "Mailgun sending domain")]
+    [InlineData(ApiKey, "mail example.test", Sender, "Mailgun sending domain")]
+    [InlineData(ApiKey, "mail.example.test?x=1", Sender, "Mailgun sending domain")]
+    [InlineData(ApiKey, ".example.test", Sender, "Mailgun sending domain")]
+    [InlineData(ApiKey, Domain, "", "From address")]
+    [InlineData(ApiKey, Domain, "Name <a@example.test>", "From address")]
     public void Refuses_to_be_built_without_a_key_a_plain_domain_or_a_good_sender_address(string apiKey, string domain, string sender, string setting)
     {
         var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, domain, sender));
@@ -239,7 +239,7 @@ public partial class MailgunProviderTests
     {
         var error = Assert.Throws<ArgumentException>(() => MailgunOptions.BaseAddressFor(region));
 
-        Assert.Contains("Mailgate:Mailgun:Region", error.Message);
+        Assert.Contains("Mailgun region", error.Message);
     }
 
     [Theory]

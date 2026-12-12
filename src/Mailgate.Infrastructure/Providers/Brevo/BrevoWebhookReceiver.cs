@@ -12,7 +12,7 @@ public sealed class BrevoWebhookReceiver : IWebhookReceiver
     {
         if (string.IsNullOrWhiteSpace(secret))
         {
-            throw new ArgumentException("The Brevo webhook secret is missing. Set Mailgate:Webhooks:Brevo:Secret.", nameof(secret));
+            throw new ArgumentException("The Brevo webhook secret is missing.", nameof(secret));
         }
 
         _secret = secret;

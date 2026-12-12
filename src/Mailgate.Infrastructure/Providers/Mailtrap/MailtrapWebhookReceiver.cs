@@ -19,7 +19,7 @@ public sealed class MailtrapWebhookReceiver : IWebhookReceiver
         if (string.IsNullOrWhiteSpace(signingSecret))
         {
             throw new ArgumentException(
-                "The Mailtrap webhook signing secret is missing. Set Mailgate:Webhooks:Mailtrap:SigningSecret.", nameof(signingSecret));
+                "The Mailtrap webhook signing secret is missing.", nameof(signingSecret));
         }
 
         _key = Encoding.UTF8.GetBytes(signingSecret);
