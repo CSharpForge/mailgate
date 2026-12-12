@@ -130,6 +130,8 @@ public class ApiStartupTests
         { "mailgun", "Mailgate:Sender:Address", "Mailgate:Mailgun:ApiKey" },
         { "elasticemail", "Mailgate:ElasticEmail:ApiKey", "Mailgate:Sender:Address" },
         { "elasticemail", "Mailgate:Sender:Address", "Mailgate:ElasticEmail:ApiKey" },
+        { "mailersend", "Mailgate:MailerSend:ApiToken", "Mailgate:Sender:Address" },
+        { "mailersend", "Mailgate:Sender:Address", "Mailgate:MailerSend:ApiToken" },
     };
 
     private static readonly Dictionary<string, string> AllCredentials = new()
@@ -143,6 +145,7 @@ public class ApiStartupTests
         ["Mailgate:Mailgun:ApiKey"] = "not-a-real-key-for-tests",
         ["Mailgate:Mailgun:Domain"] = "mail.example.test",
         ["Mailgate:ElasticEmail:ApiKey"] = "not-a-real-key-for-tests",
+        ["Mailgate:MailerSend:ApiToken"] = "not-a-real-token-for-tests",
     };
 
     private static MailgateFactory ProviderFactory(string provider, string? omit)
@@ -175,6 +178,7 @@ public class ApiStartupTests
     [InlineData("smtp2go")]
     [InlineData("mailgun")]
     [InlineData("elasticemail")]
+    [InlineData("mailersend")]
     public void A_provider_in_the_rotation_with_all_its_settings_starts(string provider)
     {
         using var factory = ProviderFactory(provider, omit: null);
@@ -188,7 +192,7 @@ public class ApiStartupTests
     public void All_providers_can_be_in_the_rotation_together()
     {
         using var factory = new MailgateFactory { ConfigureProviders = false, RegisterProvider = false };
-        var names = new[] { "brevo", "mailjet", "mailtrap", "resend", "smtp2go", "mailgun", "elasticemail" };
+        var names = new[] { "brevo", "mailjet", "mailtrap", "resend", "smtp2go", "mailgun", "elasticemail", "mailersend" };
         for (var i = 0; i < names.Length; i++)
         {
             factory.ExtraSettings[$"Mailgate:Rotation:Providers:{i}:Name"] = names[i];

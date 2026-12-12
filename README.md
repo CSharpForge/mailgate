@@ -2,7 +2,7 @@
 
 A small, self-hosted email gateway. Your sites send mail through one HTTP API; mailgate handles queueing, retries, templates, delivery events and suppression, and hands each message to an email provider.
 
-> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun and Elastic Email adapters are implemented (none has been tried against a live account yet), and the service refuses to start unless every provider in the rotation list has an adapter and credentials. See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
+> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email and MailerSend adapters are implemented (none has been tried against a live account yet), and the service refuses to start unless every provider in the rotation list has an adapter and credentials. See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
 
 ## Why
 
@@ -13,7 +13,7 @@ Running several sites means every site needs email. Wiring each one to a provide
 - `POST /v1/emails` with an API key per site
 - Per-site allowed sender domains, rate limits and templates
 - Persisted queue with background sending and retry with backoff
-- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email)
+- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email, MailerSend)
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
@@ -43,6 +43,7 @@ Settings live under `Mailgate` in `appsettings.json` and can be overridden with 
 | `smtp2go` | `Mailgate:Smtp2go:ApiKey` | 1,000 per month ([SMTP2GO](https://www.smtp2go.com/pricing/)) | [smtp2go.md](docs/specs/smtp2go.md) |
 | `mailgun` | `Mailgate:Mailgun:ApiKey`, `Mailgate:Mailgun:Domain`, `Mailgate:Mailgun:Region` (`US` or `EU`) | 100 per day, 3,000 per month ([Mailgun](https://www.mailgun.com/pricing/)) | [mailgun.md](docs/specs/mailgun.md) |
 | `elasticemail` | `Mailgate:ElasticEmail:ApiKey` (SendHttp access) | 100 per day, 3,000 per month ([Elastic Email](https://elasticemail.com/email-api-pricing)) | [elasticemail.md](docs/specs/elasticemail.md) |
+| `mailersend` | `Mailgate:MailerSend:ApiToken` | 500 per month, 100 API requests per day ([MailerSend](https://www.mailersend.com/pricing)); use `Limit` 16 `Daily` | [mailersend.md](docs/specs/mailersend.md) |
 
 Every provider also needs `Mailgate:Sender:Address`: a From address on your shared sending domain, verified at each
 provider you use. Quotas change; confirm them on each provider's own page before relying on them. Example (daily
@@ -176,6 +177,7 @@ secret that provider has no webhook endpoint (and startup warns that its bounces
 | Resend | `https://<host>/webhooks/resend` | `Mailgate:Webhooks:Resend:SigningSecret` | Svix signature; paste the `whsec_...` secret. |
 | SMTP2GO | `https://<host>/webhooks/smtp2go` | `Mailgate:Webhooks:Smtp2go:Secret` | Not signed. Put `Bearer <secret>` in the webhook's Authorization header field and choose the JSON output type. |
 | Mailgun | `https://<host>/webhooks/mailgun` | `Mailgate:Webhooks:Mailgun:SigningKey` | HMAC signature; paste the HTTP webhook signing key (Settings, API Security), not the API key. |
+| MailerSend | `https://<host>/webhooks/mailersend` | `Mailgate:Webhooks:MailerSend:SigningSecret` | HMAC signature; paste the webhook's signing secret (webhook version 2). |
 | Elastic Email | none | none | Webhooks are not included on Elastic Email's free plan, so its bounces are not tracked (startup warns). |
 
 Set secrets as environment variables (for example `Mailgate__Webhooks__Resend__SigningSecret`) or with `dotnet user-secrets`.

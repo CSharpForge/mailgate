@@ -12,6 +12,7 @@ using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Providers.ElasticEmail;
 using Mailgate.Infrastructure.Sites;
 using Mailgate.Infrastructure.Suppression;
+using Mailgate.Infrastructure.Providers.MailerSend;
 using Mailgate.Infrastructure.Providers.Mailgun;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Mailtrap;
@@ -178,6 +179,15 @@ public static class MailgateServiceCollectionExtensions
                 return new ElasticEmailOptions { ApiKey = o.ElasticEmail.ApiKey, SenderAddress = o.Sender.Address };
             });
         }
+
+        if (Listed(MailerSendProvider.ProviderName))
+        {
+            AddAdapter<MailerSendProvider, MailerSendOptions>(services, "https://api.mailersend.com/v1/", sp =>
+            {
+                var o = Options(sp);
+                return new MailerSendOptions { ApiToken = o.MailerSend.ApiToken, SenderAddress = o.Sender.Address };
+            });
+        }
     }
 
     /// <summary>
@@ -203,6 +213,7 @@ public static class MailgateServiceCollectionExtensions
         Add(ResendProvider.ProviderName, "Mailgate:Webhooks:Resend:SigningSecret", o => o.Webhooks.Resend.SigningSecret, s => new ResendWebhookReceiver(s));
         Add(Smtp2goProvider.ProviderName, "Mailgate:Webhooks:Smtp2go:Secret", o => o.Webhooks.Smtp2go.Secret, s => new Smtp2goWebhookReceiver(s));
         Add(MailgunProvider.ProviderName, "Mailgate:Webhooks:Mailgun:SigningKey", o => o.Webhooks.Mailgun.SigningKey, s => new MailgunWebhookReceiver(s));
+        Add(MailerSendProvider.ProviderName, "Mailgate:Webhooks:MailerSend:SigningSecret", o => o.Webhooks.MailerSend.SigningSecret, s => new MailerSendWebhookReceiver(s));
     }
 
     /// <summary>One HTTP adapter: its own HttpClient (fixed HTTPS base address, 30 s timeout, rotating connections) and options.</summary>

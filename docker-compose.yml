@@ -29,6 +29,7 @@ services:
       Mailgate__Mailgun__Domain: ${MAILGUN_DOMAIN:-}
       Mailgate__Mailgun__Region: ${MAILGUN_REGION:-US}
       Mailgate__ElasticEmail__ApiKey: ${ELASTICEMAIL_API_KEY:-}
+      Mailgate__MailerSend__ApiToken: ${MAILERSEND_API_TOKEN:-}
       # Webhook secrets. A provider without one has no webhook endpoint (bounces are then not tracked).
       Mailgate__Webhooks__Brevo__Secret: ${BREVO_WEBHOOK_SECRET:-}
       Mailgate__Webhooks__Mailjet__Secret: ${MAILJET_WEBHOOK_SECRET:-}
@@ -36,6 +37,7 @@ services:
       Mailgate__Webhooks__Resend__SigningSecret: ${RESEND_WEBHOOK_SIGNING_SECRET:-}
       Mailgate__Webhooks__Smtp2go__Secret: ${SMTP2GO_WEBHOOK_SECRET:-}
       Mailgate__Webhooks__Mailgun__SigningKey: ${MAILGUN_WEBHOOK_SIGNING_KEY:-}
+      Mailgate__Webhooks__MailerSend__SigningSecret: ${MAILERSEND_WEBHOOK_SIGNING_SECRET:-}
     volumes:
       # Provider order and quotas, and the sites for the first start only (no secrets). Read-only.
       - ${MAILGATE_CONFIG_DIR:-./config}:/config:ro

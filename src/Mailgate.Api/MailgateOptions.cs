@@ -24,6 +24,8 @@ public sealed class MailgateOptions
 
     public ElasticEmailSettings ElasticEmail { get; set; } = new();
 
+    public MailerSendSettings MailerSend { get; set; } = new();
+
     public WebhookSettings Webhooks { get; set; } = new();
 
     public AccessSettings Access { get; set; } = new();
@@ -216,6 +218,12 @@ public sealed class ElasticEmailSettings
     public string ApiKey { get; set; } = string.Empty;
 }
 
+public sealed class MailerSendSettings
+{
+    /// <summary>Secret. Environment variable Mailgate__MailerSend__ApiToken or user-secrets.</summary>
+    public string ApiToken { get; set; } = string.Empty;
+}
+
 /// <summary>Secrets that prove a webhook call really came from the provider. A provider without one has no webhook endpoint.</summary>
 public sealed class WebhookSettings
 {
@@ -230,6 +238,8 @@ public sealed class WebhookSettings
     public SharedSecretSettings Smtp2go { get; set; } = new();
 
     public MailgunWebhookSettings Mailgun { get; set; } = new();
+
+    public SigningSecretSettings MailerSend { get; set; } = new();
 }
 
 public sealed class MailgunWebhookSettings

@@ -37,6 +37,7 @@ or the code is out of date.
 | [brevo.md](brevo.md) | BRV | Brevo provider adapter and its error mapping |
 | [elasticemail.md](elasticemail.md) | ELE | Elastic Email provider adapter and its error mapping (no webhooks on the free plan) |
 | [mailgun.md](mailgun.md) | MGN | Mailgun provider adapter and its error mapping |
+| [mailersend.md](mailersend.md) | MSD | MailerSend provider adapter and its error mapping |
 | [mailjet.md](mailjet.md) | MLJ | Mailjet provider adapter and its error mapping |
 | [mailtrap.md](mailtrap.md) | MTR | Mailtrap provider adapter and its error mapping |
 | [resend.md](resend.md) | RSD | Resend provider adapter and its error mapping |

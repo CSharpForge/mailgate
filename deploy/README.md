@@ -81,7 +81,7 @@ mailgate listens on plain HTTP; NPM adds TLS. Two proxy hosts are recommended so
    ```
    Put that address (or its network, for example `172.18.0.0/16`) in `TRUSTED_PROXIES` in `.env` and run `docker compose up -d`.
 
-DNS and certificates for the hostnames are created the usual way (tell me the exact record before it is added, per your rules). Webhook URLs to give each provider: `https://hooks.<your domain>/webhooks/brevo`, `/mailjet`, `/mailtrap`, `/resend`, `/smtp2go`, `/mailgun`
+DNS and certificates for the hostnames are created the usual way (tell me the exact record before it is added, per your rules). Webhook URLs to give each provider: `https://hooks.<your domain>/webhooks/brevo`, `/mailjet`, `/mailtrap`, `/resend`, `/smtp2go`, `/mailgun`, `/mailersend`
 (setup details per provider: the README's "Webhooks and suppression").
 
 ## 5. Point a site at it
