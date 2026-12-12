@@ -110,7 +110,6 @@ public class ProviderAdminTests
         { Form(limit: "10000001"), "Limit" },
         { Form(limit: "-5"), "Limit" },
         { Form(limit: "1.5"), "Limit" },
-        { Form(limit: ""), "Limit" },
         { Form(window: "Weekly"), "Window" },
         { Form(window: "0"), "Window" },
         { Form(window: ""), "Window" },
@@ -234,5 +233,19 @@ public class ProviderAdminTests
         Assert.Empty(_roster.Current.Rotation);
         Assert.Null(_roster.FindReceiver("alpha"));
         Assert.Equal(("provider.removed", "alpha"), (_audit.Entries.Last().Action, _audit.Entries.Last().Target));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task An_empty_limit_means_no_limit(string limit)
+    {
+        await WithSenderAsync();
+
+        var result = await _admin.AddAsync("alpha", Form(limit: limit), Caller);
+
+        Assert.True(result.Succeeded, string.Join(", ", result.Errors.Values));
+        Assert.Null(_store.Providers.Single().Quota.Limit);
+        Assert.Null(_roster.Current.Rotation.Single().Quota.Limit);
     }
 }

@@ -6,9 +6,9 @@ Owner area: src/Mailgate.Infrastructure/Providers/Smtp; src/Mailgate.Infrastruct
 
 ## Purpose
 
-Sends one queued message through an SMTP server the owner already has, such as the IONOS mailbox of a domain whose mail is hosted
-there, and translates the server's answer into the outcomes the dispatcher understands (see queue.md): sent, quota exhausted, temporary
-failure, permanent failure. The domain's existing SPF and DKIM records already cover that server, so no new DNS records are needed.
+Sends one queued message through any SMTP server the owner already has (a mailbox at the domain's mail host, a company mail server, or an
+SMTP relay service), and translates the server's answer into the outcomes the dispatcher understands (see queue.md): sent, quota exhausted, temporary
+failure, permanent failure. When the server is the domain's own mail host, its existing SPF and DKIM records already cover it, so no new DNS records are needed.
 
 ## Requirements
 
@@ -28,12 +28,17 @@ failure, permanent failure. The domain's existing SPF and DKIM records already c
 ## Behaviour and edge cases
 
 - The adapter name is `smtp`, shown as "SMTP server". It is added on the admin interface's Providers page. One SMTP server can be set up (one account per provider type).
-- **IONOS** documents the outgoing server `smtp.ionos.com`, port 465 (SSL/TLS) or port 587 with STARTTLS
-  (https://www.ionos.com/help/email/general-topics/ionos-mail-server-details-for-imap-pop3-and-smtp/). The user name is the mailbox address.
-  Mail Basic and Mail Business mailboxes may send 50 emails an hour in their first 7 days, rising to 500 an hour after 30 days, and answer
-  `450 Mail send limit exceeded` beyond that (https://www.ionos.com/help/email/general-topics/what-restrictions-apply-to-sending-bulk-emails/).
-  That reply is reported as quota exhausted (SMT-005), so with a Daily window IONOS is skipped until 00:00 UTC (the owner chose not to add an hourly window, 2026-12-12).
-- The From address on the Providers page must be one the mailbox may send as: for IONOS, the mailbox's own address (or an alias of it).
+- It is generic: nothing in the adapter depends on one company. The owner enters the server's host, port, encryption, user name and password
+  as that server documents them. Port 465 normally means `SSL/TLS`, port 587 `STARTTLS`.
+- **No limit by default.** Servers allow very different amounts, so the form starts with no limit (provider-rotation.md ROT-014). mailgate
+  keeps sending through the server until it answers with a limit reply (SMT-005), then skips it until the window ends. The owner can still set
+  a limit when the server documents one.
+- Example (not a special case in the code): IONOS documents `smtp.ionos.com`, port 465 (SSL/TLS) or 587 (STARTTLS), the mailbox address as
+  user name, and an hourly limit per mailbox that it reports with `450 Mail send limit exceeded`
+  (https://www.ionos.com/help/email/general-topics/ionos-mail-server-details-for-imap-pop3-and-smtp/,
+  https://www.ionos.com/help/email/general-topics/what-restrictions-apply-to-sending-bulk-emails/). With a Daily window such a reply skips
+  the server until 00:00 UTC (the owner chose not to add an hourly window, 2026-12-12).
+- The From address on the Providers page must be one the account may send as, usually the mailbox's own address or one of its aliases.
 - A recipient refused at `RCPT TO` with 5xx fails the message (SMT-007). An address that bounces later is reported by a bounce email to the
   mailbox, which mailgate does not read, so SMTP bounces do not reach the suppression list.
 - Messages are built by MimeKit, which encodes non-ASCII headers and bodies and folds long lines; header values cannot carry line breaks.
@@ -47,7 +52,7 @@ Reply-To, subject, bodies, user name and password before it is stored as a messa
 ## Configuration
 
 Nothing in configuration. On the Providers page the owner enters the host, port, security (`SSL/TLS` or `STARTTLS`), user name and password,
-and the free limit and window (suggested: 500 a day; check your own mailbox's limit).
+and optionally a limit (empty by default: no limit) and the window that says how long to skip the server after a limit reply.
 
 ## Verification
 
@@ -59,9 +64,11 @@ against the owner's real server once credentials are entered: send one message f
 
 - No delivery reports or bounce tracking (SMT-012, Behaviour).
 - No hourly quota window (see Behaviour).
+- The reply text that means "limit reached" differs between servers; mailgate recognises the words limit, quota, rate and "too many" in a 4xx reply. A server that says it differently gets a temporary failure and a retry instead of rotation.
 - A new connection per message: fine for a few sites, slower than pooling for large volumes.
 - The library is MailKit 5.1.0 (MIT, .NET Foundation; the replacement Microsoft's documentation names for `System.Net.Mail.SmtpClient`), confirmed by the owner on 2026-12-12. It brings MimeKit.Core 5.1.0 (MIT).
 
 ## Change log
 
+- 2026-12-12: Made generic at the owner's request: the page's hints and the spec no longer assume IONOS, and the server starts with no limit (provider-rotation.md ROT-014). No requirement changed.
 - 2026-12-12: New spec and adapter (SMT-001 to SMT-012), at the owner's request, so an existing mailbox such as IONOS can send for mailgate.

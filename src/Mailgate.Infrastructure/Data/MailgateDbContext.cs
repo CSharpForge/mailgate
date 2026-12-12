@@ -203,7 +203,8 @@ public sealed class ProviderRow
 
     public int Position { get; set; }
 
-    public int Limit { get; set; }
+    /// <summary>Null means no limit (ROT-014).</summary>
+    public int? Limit { get; set; }
 
     /// <summary>Daily or Monthly.</summary>
     public string Window { get; set; } = string.Empty;

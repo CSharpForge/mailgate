@@ -6,7 +6,7 @@ namespace Mailgate.Core.Admin;
 public sealed record ProviderStatus(
     string Name,
     QuotaWindow Window,
-    int Limit,
+    int? Limit,
     int Used,
     DateTimeOffset WindowEnd,
     DateTimeOffset? ExhaustedUntil)
@@ -36,7 +36,7 @@ public sealed class ProviderOverview(Func<IReadOnlyList<ProviderDefinition>> cur
             // A mark that has passed says nothing. A used-up allowance means exhausted until the window ends, as the selector sees it.
             DateTimeOffset? exhaustedUntil = marked is { } until && until > now
                 ? until
-                : used >= provider.Quota.Limit ? windowEnd : null;
+                : provider.Quota.Limit is { } limit && used >= limit ? windowEnd : null;
 
             list.Add(new ProviderStatus(provider.Name, provider.Quota.Window, provider.Quota.Limit, used, windowEnd, exhaustedUntil));
         }

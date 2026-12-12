@@ -68,10 +68,17 @@ else
                     <td><a href="/admin/providers/edit?name=@Uri.EscapeDataString(provider.Name)"><strong>@provider.Name</strong></a></td>
                     <td>@provider.Window</td>
                     <td class="quota">
-                        <meter min="0" max="@provider.Limit" value="@Math.Min(provider.Used, provider.Limit)" low="@((provider.Limit * 0.75).ToString(System.Globalization.CultureInfo.InvariantCulture))" high="@((provider.Limit * 0.9).ToString(System.Globalization.CultureInfo.InvariantCulture))" optimum="0">@provider.Used of @provider.Limit</meter>
+                        @if (provider.Limit is { } limit)
+                        {
+                            <meter min="0" max="@limit" value="@Math.Min(provider.Used, limit)" low="@((limit * 0.75).ToString(System.Globalization.CultureInfo.InvariantCulture))" high="@((limit * 0.9).ToString(System.Globalization.CultureInfo.InvariantCulture))" optimum="0">@provider.Used of @limit</meter>
+                        }
+                        else
+                        {
+                            <span class="muted">until it says stop</span>
+                        }
                     </td>
                     <td data-column="used">@provider.Used</td>
-                    <td data-column="limit">@provider.Limit</td>
+                    <td data-column="limit">@(provider.Limit?.ToString() ?? "No limit")</td>
                     <td class="nowrap">@provider.WindowEnd.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
                     <td class="nowrap">
                         @if (provider.ExhaustedUntil is { } until)
@@ -133,7 +140,7 @@ else
         <ul class="sections">
         @foreach (var adapter in Model.Available)
         {
-            <li><a href="/admin/providers/new?type=@Uri.EscapeDataString(adapter.Name)" data-add="@adapter.Name"><strong>@adapter.DisplayName</strong><span>Free quota: @adapter.SuggestedQuota.Limit.ToString("N0") a @(adapter.SuggestedQuota.Window == Mailgate.Core.Rotation.QuotaWindow.Daily ? "day" : "month")@(adapter.HasWebhooks ? "" : ", no webhooks")</span></a></li>
+            <li><a href="/admin/providers/new?type=@Uri.EscapeDataString(adapter.Name)" data-add="@adapter.Name"><strong>@adapter.DisplayName</strong><span>@(adapter.SuggestedQuota.Limit is { } free ? $"Free quota: {free:N0} a {(adapter.SuggestedQuota.Window == Mailgate.Core.Rotation.QuotaWindow.Daily ? "day" : "month")}" : "No limit set: sends until the server says stop")@(adapter.HasWebhooks ? "" : ", no webhooks")</span></a></li>
         }
         </ul>
     }

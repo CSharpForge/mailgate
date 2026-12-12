@@ -155,4 +155,38 @@ public class ProviderSelectorTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new QuotaPolicy(limit, QuotaWindow.Daily));
     }
+
+    [Fact]
+    public async Task A_provider_without_a_limit_stays_available_and_its_sends_are_counted()
+    {
+        var selector = Create(new ProviderDefinition("smtp", new QuotaPolicy(null, QuotaWindow.Daily)), Daily("brevo", 1));
+
+        for (var i = 0; i < 5000; i++)
+        {
+            await selector.RecordSentAsync("smtp");
+        }
+
+        Assert.Equal("smtp", (await selector.SelectAsync()).Provider?.Name);
+        Assert.Equal(5000, await _store.GetCountAsync("smtp", new DateTimeOffset(2026, 12, 4, 0, 0, 0, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public async Task A_provider_without_a_limit_is_skipped_after_a_limit_reply_until_its_window_ends()
+    {
+        var selector = Create(new ProviderDefinition("smtp", new QuotaPolicy(null, QuotaWindow.Daily)), Daily("brevo", 5));
+
+        await selector.ReportQuotaExceededAsync("smtp");
+        Assert.Equal("brevo", (await selector.SelectAsync()).Provider?.Name);
+
+        _time.Set(new DateTimeOffset(2026, 12, 5, 0, 0, 1, TimeSpan.Zero));
+        Assert.Equal("smtp", (await selector.SelectAsync()).Provider?.Name);
+    }
+
+    [Fact]
+    public void No_limit_is_allowed_and_says_so()
+    {
+        Assert.Null(new QuotaPolicy(null, QuotaWindow.Monthly).Limit);
+        Assert.False(new QuotaPolicy(null, QuotaWindow.Monthly).HasLimit);
+        Assert.True(new QuotaPolicy(1, QuotaWindow.Monthly).HasLimit);
+    }
 }

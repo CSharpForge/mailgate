@@ -143,6 +143,18 @@ public class SqlProviderStoreTests(SqlServerFixture fixture)
 
         Assert.Equal("b@example.test", await new SqlProviderStore(db, Box, _time).GetSenderAddressAsync());
     }
+
+    [Fact]
+    public async Task A_provider_without_a_limit_comes_back_without_one()
+    {
+        var (db, store) = await CreateAsync();
+
+        await store.AddAsync(new ProviderSettings("smtp", new QuotaPolicy(null, QuotaWindow.Daily), new Dictionary<string, string> { ["Host"] = "smtp.example.test" }, null));
+
+        var smtp = Assert.Single(await new SqlProviderStore(db, Box, _time).ListAsync());
+        Assert.Null(smtp.Quota.Limit);
+        Assert.Equal(QuotaWindow.Daily, smtp.Quota.Window);
+    }
 }
 
 internal sealed class FixedTime : TimeProvider

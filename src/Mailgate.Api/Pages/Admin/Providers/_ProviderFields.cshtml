@@ -26,9 +26,9 @@
 }
 <div class="grid-2 compact">
     <div class="field @(Model.Errors.ContainsKey("Limit") ? "field-invalid" : "")">
-        <label for="Limit">Free messages per window</label>
-        <input id="Limit" name="Limit" type="text" inputmode="numeric" value="@Model.Limit" required aria-describedby="limit-hint" />
-        <span class="hint" id="limit-hint">Check the number on the provider’s own pricing page.</span>
+        <label for="Limit">Messages per window <span class="muted">(optional)</span></label>
+        <input id="Limit" name="Limit" type="text" inputmode="numeric" value="@Model.Limit" aria-describedby="limit-hint" />
+        <span class="hint" id="limit-hint">Empty means no limit: mailgate uses this provider until it answers that its limit is reached. The window says how long to skip it then.</span>
     </div>
     <div class="field @(Model.Errors.ContainsKey("Window") ? "field-invalid" : "")">
         <label for="Window">Window</label>

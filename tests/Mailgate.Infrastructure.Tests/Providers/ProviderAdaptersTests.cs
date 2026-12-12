@@ -28,7 +28,7 @@ public class ProviderAdaptersTests
     {
         var quotas = All.ToDictionary(a => a.Name, a => (a.SuggestedQuota.Limit, a.SuggestedQuota.Window.ToString()));
 
-        Assert.Equal(new Dictionary<string, (int, string)>
+        Assert.Equal(new Dictionary<string, (int?, string)>
         {
             ["brevo"] = (300, "Daily"),
             ["mailjet"] = (200, "Daily"),
@@ -38,7 +38,7 @@ public class ProviderAdaptersTests
             ["mailgun"] = (100, "Daily"),
             ["elasticemail"] = (100, "Daily"),
             ["mailersend"] = (16, "Daily"),
-            ["smtp"] = (500, "Daily"),
+            ["smtp"] = (null, "Daily"),
         }, quotas);
     }
 
@@ -134,5 +134,15 @@ public class ProviderAdaptersTests
         values["Port"] = port;
 
         Assert.Contains("port", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values, Sender)).Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void The_smtp_server_is_generic_and_names_no_particular_company()
+    {
+        var smtp = Adapter("smtp");
+        var text = string.Join(" ", smtp.Fields.Select(f => f.Label + " " + f.Hint)) + " " + smtp.DisplayName;
+
+        Assert.DoesNotContain("ionos", text, StringComparison.OrdinalIgnoreCase);
+        Assert.False(smtp.SuggestedQuota.HasLimit);
     }
 }

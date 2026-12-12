@@ -22,7 +22,8 @@ first when its quota resets.
 - **ROT-007** Usage MUST be counted separately for each provider. — tests: ProviderSelectorTests
 - **ROT-008** The selector MUST reject duplicate provider names. With no providers at all it MUST return no provider and no reset time (the dispatcher then waits for one to be set up, PRV-003). — tests: ProviderSelectorTests
 - **ROT-009** Recording a send or a quota error for an unknown provider MUST fail. — tests: ProviderSelectorTests
-- **ROT-010** A quota limit MUST be at least 1. — tests: ProviderSelectorTests
+- **ROT-010** A quota limit, when set, MUST be at least 1. A provider MAY have no limit. — tests: ProviderSelectorTests
+- **ROT-014** A provider without a limit MUST stay available however many messages it has sent, until it reports a quota or rate-limit error; it MUST then be skipped until its window ends (ROT-005). Its sends MUST still be counted. — tests: ProviderSelectorTests
 
 Persistence (SQL Server):
 
@@ -65,4 +66,5 @@ usage store is verified by integration tests against a real SQL Server container
 
 - 2026-12-04: Initial spec and implementation (ROT-001 to ROT-010).
 - 2026-12-04: Added SQL Server usage store requirements (ROT-011 to ROT-013).
+- 2026-12-12: The limit became optional (ROT-010, new ROT-014), at the owner's request: an SMTP server's own limit is not known in advance, so mailgate relies on its limit reply. The window then only says how long to skip the provider after that reply.
 - 2026-12-12: ROT-008: an empty list is allowed (no provider, no reset time), because providers are now set up after mailgate starts (provider-setup.md).

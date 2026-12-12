@@ -258,4 +258,20 @@ public class AdminProvidersTests(SqlServerFixture sql)
         Assert.Equal(HttpStatusCode.BadRequest, response.Response.StatusCode);
         Assert.Equal(MailgateFactory.SenderAddress, await admin.Factory.Services.GetRequiredService<Mailgate.Core.Providers.IProviderStore>().GetSenderAddressAsync());
     }
+
+    [Fact]
+    public async Task A_provider_added_with_an_empty_limit_is_listed_with_no_limit()
+    {
+        var (admin, browser) = await StartAsync(seedProviders: false);
+        using var _ = admin;
+        await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers?handler=Sender", new Dictionary<string, string> { ["Address"] = "hello@example.test" });
+
+        var added = await admin.SubmitAsync(browser, "/admin/providers/new?type=test", "/admin/providers/new?type=test", Fields(limit: ""));
+
+        Assert.Equal(HttpStatusCode.Redirect, added.Response.StatusCode);
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers");
+        Assert.Contains("<td data-column=\"limit\">No limit</td>", list);
+        await using var ctx = admin.OpenDatabase();
+        Assert.Null((await ctx.Providers.SingleAsync()).Limit);
+    }
 }

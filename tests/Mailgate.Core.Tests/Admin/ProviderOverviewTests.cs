@@ -89,4 +89,20 @@ public class ProviderOverviewTests
         Assert.True(provider.IsExhausted);
         Assert.Equal(provider.WindowEnd, provider.ExhaustedUntil);
     }
+
+    [Fact]
+    public async Task A_provider_without_a_limit_shows_its_use_and_is_never_out_of_quota_on_its_count()
+    {
+        var overview = Create(new ProviderDefinition("smtp", new QuotaPolicy(null, QuotaWindow.Daily)));
+        for (var i = 0; i < 900; i++)
+        {
+            await _usage.IncrementAsync("smtp", new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+        }
+
+        var status = Assert.Single(await overview.GetAsync());
+
+        Assert.Null(status.Limit);
+        Assert.Equal(900, status.Used);
+        Assert.False(status.IsExhausted);
+    }
 }

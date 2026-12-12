@@ -6,17 +6,26 @@ public enum QuotaWindow
     Monthly,
 }
 
-/// <summary>A free-tier allowance: how many messages per window. Windows reset at UTC boundaries.</summary>
+/// <summary>
+/// A free-tier allowance: how many messages per window, or no limit (null), in which case the provider is used until it reports that its own
+/// limit is reached and the window only says how long to skip it then (ROT-014). Windows reset at UTC boundaries.
+/// </summary>
 public sealed record QuotaPolicy
 {
-    public QuotaPolicy(int limit, QuotaWindow window)
+    public QuotaPolicy(int? limit, QuotaWindow window)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        if (limit is { } value)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1, nameof(limit));
+        }
+
         Limit = limit;
         Window = window;
     }
 
-    public int Limit { get; }
+    public int? Limit { get; }
+
+    public bool HasLimit => Limit is not null;
 
     public QuotaWindow Window { get; }
 

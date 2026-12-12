@@ -68,7 +68,7 @@ public sealed class ProviderSelector : IProviderSelector
         }
 
         var used = await _store.GetCountAsync(provider.Name, provider.Quota.WindowStart(now), ct);
-        return used >= provider.Quota.Limit ? provider.Quota.WindowEnd(now) : null;
+        return provider.Quota.Limit is { } limit && used >= limit ? provider.Quota.WindowEnd(now) : null;
     }
 
     private ProviderDefinition Find(string name) =>

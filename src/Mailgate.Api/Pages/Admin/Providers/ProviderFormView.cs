@@ -21,7 +21,7 @@ public sealed record ProviderFormView(
     public static ProviderFormView Blank(IProviderAdapter adapter) => new(
         adapter,
         adapter.Fields.Where(f => !f.Secret).ToDictionary(f => f.Key, f => f.Choices?.FirstOrDefault()),
-        adapter.SuggestedQuota.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        adapter.SuggestedQuota.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture),
         adapter.SuggestedQuota.Window.ToString(),
         Editing: false,
         SecretsStored: false,
@@ -31,7 +31,7 @@ public sealed record ProviderFormView(
     public static ProviderFormView From(IProviderAdapter adapter, StoredProvider stored) => new(
         adapter,
         adapter.Fields.Where(f => !f.Secret).ToDictionary(f => f.Key, f => stored.Values?.GetValueOrDefault(f.Key)),
-        stored.Quota.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        stored.Quota.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture),
         stored.Quota.Window.ToString(),
         Editing: true,
         SecretsStored: stored.Readable,

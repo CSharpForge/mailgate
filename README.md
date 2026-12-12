@@ -13,7 +13,7 @@ Running several sites means every site needs email. Wiring each one to a provide
 - `POST /v1/emails` with an API key per site
 - Per-site keys, From names, Reply-To addresses and rate limits
 - Persisted queue with background sending and retry with backoff
-- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email, MailerSend, or your own SMTP server such as an IONOS mailbox)
+- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email, MailerSend, or any SMTP server you already have)
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
@@ -32,7 +32,7 @@ Only a few settings are configuration (under `Mailgate` in `appsettings.json`, o
 - `Mailgate:Secrets:Key` (required): 64 hex characters (`openssl rand -hex 32`). It encrypts the provider keys stored in the database; keep a copy.
 
 **Providers are not configuration.** After the first start, open the admin interface's **Providers** page, set the From address (an address
-on a domain, or a single mailbox, that you verify at each provider) and add providers in the order to use them. Each needs its API key and its free quota; a webhook
+on a domain, or a single mailbox, that you verify at each provider) and add providers in the order to use them. Each needs its API key; the free quota is pre-filled and can be left empty for no limit; a webhook
 secret is optional. Keys are stored encrypted (AES-256-GCM) and never shown again. Changes apply to the next email, with no restart. Until a
 provider exists, mailgate accepts mail and keeps it queued. Spec: [docs/specs/provider-setup.md](docs/specs/provider-setup.md).
 
@@ -46,7 +46,7 @@ provider exists, mailgate accepts mail and keeps it queued. Spec: [docs/specs/pr
 | Mailgun | API key, sending domain, region (`US` or `EU`) | 100 per day, 3,000 per month ([Mailgun](https://www.mailgun.com/pricing/)) | [mailgun.md](docs/specs/mailgun.md) |
 | Elastic Email | API key (SendHttp access) | 100 per day, 3,000 per month ([Elastic Email](https://elasticemail.com/email-api-pricing)) | [elasticemail.md](docs/specs/elasticemail.md) |
 | MailerSend | API token | 500 per month, 100 API requests per day ([MailerSend](https://www.mailersend.com/pricing)); use 16 a day | [mailersend.md](docs/specs/mailersend.md) |
-| SMTP server (for example an IONOS mailbox) | host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password | your mailbox's own limit (IONOS: 500 per hour after 30 days, 50 in the first week, [IONOS](https://www.ionos.com/help/email/general-topics/what-restrictions-apply-to-sending-bulk-emails/)) | [smtp.md](docs/specs/smtp.md) |
+| SMTP server (any: your mail host, a company server, a relay) | host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password | none set by default: mailgate sends until the server answers that its limit is reached | [smtp.md](docs/specs/smtp.md) |
 
 Quotas change; confirm them on each provider's own page before relying on them.
 

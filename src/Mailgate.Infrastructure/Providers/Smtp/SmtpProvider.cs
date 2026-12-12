@@ -81,7 +81,7 @@ public sealed class MailKitSmtpSession : ISmtpSession
     }
 }
 
-/// <summary>Sends through an SMTP server (an IONOS mailbox, for example) and maps its replies to dispatcher outcomes. See docs/specs/smtp.md.</summary>
+/// <summary>Sends through any SMTP server with TLS and maps its replies to dispatcher outcomes. See docs/specs/smtp.md.</summary>
 public sealed partial class SmtpProvider : IEmailProvider
 {
     public const string ProviderName = "smtp";
@@ -95,7 +95,7 @@ public sealed partial class SmtpProvider : IEmailProvider
     {
         if (!IsPlainHostName(options.Host))
         {
-            throw new ArgumentException("The SMTP host is missing or not a plain host name (for example smtp.ionos.com).", nameof(options));
+            throw new ArgumentException("The SMTP host is missing or not a plain host name (for example smtp.example.com).", nameof(options));
         }
 
         if (options.Port is < 1 or > 65535)

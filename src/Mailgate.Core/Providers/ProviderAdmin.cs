@@ -231,11 +231,20 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             }
         }
 
+        // An empty limit means no limit: the provider is used until it says its own limit is reached (ROT-014).
         QuotaPolicy? quota = null;
         var limitText = (form.Limit ?? string.Empty).Trim();
-        if (!int.TryParse(limitText, NumberStyles.None, CultureInfo.InvariantCulture, out var limit) || limit is < 1 or > MaxLimit)
+        int? limit = null;
+        if (limitText.Length > 0)
         {
-            errors["Limit"] = $"Required: a whole number from 1 to {MaxLimit:N0}.";
+            if (int.TryParse(limitText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed is >= 1 and <= MaxLimit)
+            {
+                limit = parsed;
+            }
+            else
+            {
+                errors["Limit"] = $"Leave it empty for no limit, or enter a whole number from 1 to {MaxLimit:N0}.";
+            }
         }
 
         if (!Enum.TryParse<QuotaWindow>((form.Window ?? string.Empty).Trim(), ignoreCase: true, out var window)

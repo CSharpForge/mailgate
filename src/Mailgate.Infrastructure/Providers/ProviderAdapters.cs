@@ -227,7 +227,7 @@ public sealed class MailerSendAdapter(Func<HttpClient> http) : HttpProviderAdapt
 }
 
 /// <summary>
-/// Any SMTP server with TLS, such as an IONOS mailbox (docs/specs/smtp.md). It sends over SMTP with MailKit rather than HTTP, so it has no use
+/// Any SMTP server with TLS: a mailbox at the domain's mail host, a company server or a relay (docs/specs/smtp.md). It sends over SMTP with MailKit rather than HTTP, so it has no use
 /// for the HttpClient factory, and SMTP gives no delivery reports, so it has no webhooks.
 /// </summary>
 public sealed class SmtpAdapter(Func<ISmtpSession>? sessions = null) : IProviderAdapter
@@ -243,15 +243,15 @@ public sealed class SmtpAdapter(Func<ISmtpSession>? sessions = null) : IProvider
 
     public IReadOnlyList<ProviderField> Fields { get; } =
     [
-        new("Host", "Server", Secret: false, "For an IONOS mailbox: smtp.ionos.com."),
-        new("Port", "Port", Secret: false, "465 with SSL/TLS, or 587 with STARTTLS."),
+        new("Host", "Server", Secret: false, "The SMTP server's host name, as your mail host documents it, for example smtp.example.com."),
+        new("Port", "Port", Secret: false, "Usually 465 with SSL/TLS, or 587 with STARTTLS."),
         new("Security", "Encryption", Secret: false, "Plain, unencrypted SMTP is not offered.", [SslOnConnect, StartTls]),
-        new("UserName", "User name", Secret: false, "Usually the mailbox address."),
-        new("Password", "Password", Secret: true, "The mailbox password."),
+        new("UserName", "User name", Secret: false, "Usually the full mailbox address."),
+        new("Password", "Password", Secret: true, "The password for that user name."),
     ];
 
-    /// <summary>IONOS allows 500 an hour once a mailbox is 30 days old (50 in its first week); 500 a day is a safe start.</summary>
-    public QuotaPolicy SuggestedQuota { get; } = new(500, QuotaWindow.Daily);
+    /// <summary>No limit: servers allow very different amounts, so mailgate sends until the server answers that its limit is reached (ROT-014).</summary>
+    public QuotaPolicy SuggestedQuota { get; } = new(null, QuotaWindow.Daily);
 
     public bool HasWebhooks => false;
 
