@@ -3,36 +3,47 @@
 @{
     ViewData["Title"] = "Audit log";
 }
-<h1>Audit log</h1>
-<p class="note">Newest first. Entries cannot be changed or removed here. They never hold passwords, codes, keys or message content.</p>
+<header class="page-head">
+    <div>
+        <h1>Audit log</h1>
+        <p class="lede">Every sign-in and every change made here, newest first. Entries cannot be changed or removed, and never hold passwords, codes, keys or message content.</p>
+    </div>
+</header>
+<section class="panel">
 @if (Model.Entries.Count == 0)
 {
-    <p>Nothing yet.</p>
+    <div class="empty"><strong>Nothing yet</strong>Sign-ins and changes will appear here.</div>
 }
 else
 {
-    <table>
-        <thead><tr><th>When (UTC)</th><th>Action</th><th>Target</th><th>Address</th></tr></thead>
-        <tbody>
-        @foreach (var entry in Model.Entries)
-        {
-            <tr>
-                <td>@entry.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
-                <td>@entry.Action</td>
-                <td>@entry.Target</td>
-                <td>@entry.Address</td>
-            </tr>
-        }
-        </tbody>
-    </table>
-    <p>
-        @if (Model.PageNumber > 1)
-        {
-            <a href="/admin/audit?p=@(Model.PageNumber - 1)">Newer</a>
-        }
-        @if (Model.HasMore)
-        {
-            <a href="/admin/audit?p=@(Model.PageNumber + 1)">Older</a>
-        }
-    </p>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>When (UTC)</th><th>Action</th><th>Target</th><th>From address</th></tr></thead>
+            <tbody>
+            @foreach (var entry in Model.Entries)
+            {
+                <tr>
+                    <td class="nowrap">@entry.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td><span class="mono">@entry.Action</span></td>
+                    <td class="wrap">@entry.Target</td>
+                    <td class="nowrap muted">@entry.Address</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <nav class="pager" aria-label="Pages">
+        <span>Page @Model.PageNumber</span>
+        <span class="pager-links">
+            @if (Model.PageNumber > 1)
+            {
+                <a class="btn btn-small" href="/admin/audit?p=@(Model.PageNumber - 1)">Newer</a>
+            }
+            @if (Model.HasMore)
+            {
+                <a class="btn btn-small" href="/admin/audit?p=@(Model.PageNumber + 1)">Older</a>
+            }
+        </span>
+    </nav>
 }
+</section>

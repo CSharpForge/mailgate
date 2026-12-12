@@ -1,32 +1,53 @@
+@{
+    var path = Context.Request.Path.Value ?? string.Empty;
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    string? Current(string section) =>
+        path.Equals(section, StringComparison.OrdinalIgnoreCase) || path.StartsWith(section + "/", StringComparison.OrdinalIgnoreCase) ? "page" : null;
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>@ViewData["Title"] - mailgate admin</title>
+    <title>@ViewData["Title"] · mailgate</title>
     <link rel="stylesheet" href="/admin/admin.css" />
 </head>
 <body>
-<header>
-    <strong>mailgate</strong>
-    @if (User.Identity?.IsAuthenticated == true)
-    {
-        <nav>
-            <a href="/admin/home">Home</a>
-            <a href="/admin/sites">Sites</a>
-            <a href="/admin/messages">Messages</a>
-            <a href="/admin/providers">Providers</a>
-            <a href="/admin/suppressions">Suppression</a>
-            <a href="/admin/audit">Audit log</a>
-        </nav>
-        <form method="post" action="/admin/signout" asp-antiforgery="true">
-            <button type="submit">Sign out</button>
-        </form>
-    }
-</header>
-<main>
-    @RenderBody()
-</main>
+<a class="skip-link" href="#main">Skip to content</a>
+@if (signedIn)
+{
+    <div class="shell">
+        <aside class="sidebar">
+            <a class="brand" href="/admin/home"><span class="brand-name">mailgate</span><span class="brand-tag">admin</span></a>
+            <nav class="nav" aria-label="Sections">
+                <a href="/admin/home" aria-current="@Current("/admin/home")">Overview</a>
+                <a href="/admin/messages" aria-current="@Current("/admin/messages")">Messages</a>
+                <a href="/admin/sites" aria-current="@Current("/admin/sites")">Sites</a>
+                <a href="/admin/providers" aria-current="@Current("/admin/providers")">Providers</a>
+                <a href="/admin/suppressions" aria-current="@Current("/admin/suppressions")">Suppression list</a>
+                <a href="/admin/audit" aria-current="@Current("/admin/audit")">Audit log</a>
+            </nav>
+            <div class="account">
+                <strong>@User.Identity?.Name</strong>
+                <form method="post" action="/admin/signout" asp-antiforgery="true">
+                    <button type="submit" class="btn-small">Sign out</button>
+                </form>
+            </div>
+        </aside>
+        <main class="content" id="main">
+            @RenderBody()
+        </main>
+    </div>
+}
+else
+{
+    <main class="auth" id="main">
+        <div class="auth-box">
+            <div class="brand"><span class="brand-name">mailgate</span><span class="brand-tag">admin</span></div>
+            @RenderBody()
+        </div>
+    </main>
+}
 </body>
 </html>

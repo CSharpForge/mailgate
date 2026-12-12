@@ -3,36 +3,64 @@
 @{
     ViewData["Title"] = "New site";
 }
-<h1>New site</h1>
+<a class="back" href="/admin/sites">Sites</a>
 @if (Model.Key is not null)
 {
-    <p>Site <strong>@Model.CreatedId</strong> is ready. Give the site this key now (in its <code>Mailgate__ApiKey</code> setting).
-        <strong>It is shown only once</strong>; mailgate keeps just a hash and cannot show it again.</p>
-    <p><code id="site-key">@Model.Key</code></p>
-    <p><a href="/admin/sites">Back to the sites</a></p>
+    <header class="page-head">
+        <div>
+            <h1>@Model.CreatedId is ready</h1>
+            <p class="lede">Give the website this key now, in its <code>Mailgate__ApiKey</code> setting.</p>
+        </div>
+    </header>
+    <section class="panel">
+        <div class="panel-body">
+            <p class="alert caution"><strong>Shown only once.</strong> mailgate keeps just a hash and cannot show this key again.</p>
+            <div class="secret">
+                <span class="secret-label">API key</span>
+                <code id="site-key">@Model.Key</code>
+            </div>
+            <div class="form-actions"><a class="btn btn-primary" href="/admin/sites">Done</a></div>
+        </div>
+    </section>
 }
 else
 {
-    @if (Model.Errors.Count > 0)
-    {
-        <ul class="error" role="alert">
-        @foreach (var error in Model.Errors)
-        {
-            <li class="field-error" data-field="@error.Key">@error.Key: @error.Value</li>
-        }
-        </ul>
-    }
-    <form method="post" action="/admin/sites/new" asp-antiforgery="true">
-        <label for="Id">Id (letters, digits, dots, dashes, underscores; cannot be changed or reused)</label>
-        <input id="Id" name="Id" type="text" value="@Model.Form.Id" required />
-        <label for="DisplayName">Name (the From name of its emails)</label>
-        <input id="DisplayName" name="DisplayName" type="text" value="@Model.Form.DisplayName" required />
-        <label for="ReplyTo">Reply-To address (optional)</label>
-        <input id="ReplyTo" name="ReplyTo" type="text" value="@Model.Form.ReplyTo" />
-        <label for="RatePerMinute">Requests per minute</label>
-        <input id="RatePerMinute" name="RatePerMinute" type="text" inputmode="numeric" value="@Model.Form.RatePerMinute" required />
-        <label for="AllowedNetworks">Networks the key works from (optional; addresses or ranges, one per line)</label>
-        <textarea id="AllowedNetworks" name="AllowedNetworks" rows="3">@Model.Form.AllowedNetworks</textarea>
-        <button type="submit">Create site</button>
-    </form>
+    <header class="page-head">
+        <div>
+            <h1>New site</h1>
+            <p class="lede">A website that will send email through mailgate. It gets a key when you create it.</p>
+        </div>
+    </header>
+    <partial name="_Errors" model="Model.Errors" />
+    <section class="panel">
+        <form class="panel-body" method="post" action="/admin/sites/new" asp-antiforgery="true">
+            <div class="field">
+                <label for="Id">Id</label>
+                <input id="Id" name="Id" type="text" value="@Model.Form.Id" required spellcheck="false" aria-describedby="id-hint" />
+                <span class="hint" id="id-hint">Letters, digits, dots, dashes and underscores. It cannot be changed or reused later.</span>
+            </div>
+            <div class="field">
+                <label for="DisplayName">Name</label>
+                <input id="DisplayName" name="DisplayName" type="text" value="@Model.Form.DisplayName" required aria-describedby="name-hint" />
+                <span class="hint" id="name-hint">The From name on this site’s emails.</span>
+            </div>
+            <div class="field">
+                <label for="ReplyTo">Reply-To address <span class="muted">(optional)</span></label>
+                <input id="ReplyTo" name="ReplyTo" type="text" inputmode="email" value="@Model.Form.ReplyTo" />
+            </div>
+            <div class="field">
+                <label for="RatePerMinute">Requests per minute</label>
+                <input id="RatePerMinute" name="RatePerMinute" type="text" inputmode="numeric" value="@Model.Form.RatePerMinute" required />
+            </div>
+            <div class="field">
+                <label for="AllowedNetworks">Networks the key works from <span class="muted">(optional)</span></label>
+                <textarea id="AllowedNetworks" name="AllowedNetworks" rows="3" spellcheck="false" aria-describedby="networks-hint">@Model.Form.AllowedNetworks</textarea>
+                <span class="hint" id="networks-hint">Addresses or ranges, one per line, such as 192.168.1.20 or 10.0.0.0/8. Empty means any network mailgate already allows.</span>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn-primary">Create site</button>
+                <a class="btn btn-quiet" href="/admin/sites">Cancel</a>
+            </div>
+        </form>
+    </section>
 }

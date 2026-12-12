@@ -1,8 +1,20 @@
 @page
 @model HomeModel
 @{
-    ViewData["Title"] = "Home";
+    ViewData["Title"] = "Overview";
 }
-<h1>Home</h1>
-<p>Signed in as <strong>@User.Identity?.Name</strong>.</p>
-<p class="note">Manage your <a href="/admin/sites">sites</a> and their keys, follow the <a href="/admin/messages">messages</a>, check the <a href="/admin/providers">providers</a>' free quota, keep the <a href="/admin/suppressions">suppression list</a>, and read the <a href="/admin/audit">audit log</a>.</p>
+<header class="page-head">
+    <div>
+        <h1>Overview</h1>
+        <p class="lede">Everything mailgate keeps, one section each.</p>
+    </div>
+</header>
+<section class="panel">
+    <ul class="sections">
+        <li><a href="/admin/messages"><strong>Messages</strong><span>What happened to each email: sent, waiting, failed or bounced, and which provider took it.</span></a></li>
+        <li><a href="/admin/sites"><strong>Sites</strong><span>Your websites and their keys. Add one, change its From name or limit, make a new key or switch it off.</span></a></li>
+        <li><a href="/admin/providers"><strong>Providers</strong><span>How much of each free quota is used today or this month, and when it resets.</span></a></li>
+        <li><a href="/admin/suppressions"><strong>Suppression list</strong><span>Addresses mailgate will not send to after a bounce, complaint or unsubscribe.</span></a></li>
+        <li><a href="/admin/audit"><strong>Audit log</strong><span>Every sign-in and every change made here, newest first.</span></a></li>
+    </ul>
+</section>

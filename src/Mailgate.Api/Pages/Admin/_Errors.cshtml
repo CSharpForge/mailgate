@@ -1,0 +1,31 @@
+@model IReadOnlyDictionary<string, string>
+@{
+    // Field names as the owner sees them on the form; the data-field attribute keeps the form's own name.
+    static string Label(string field) => field switch
+    {
+        "Id" => "Id",
+        "DisplayName" => "Name",
+        "ReplyTo" => "Reply-To",
+        "RatePerMinute" => "Requests per minute",
+        "AllowedNetworks" => "Networks",
+        "Confirm" => "Confirmation",
+        "Address" => "Email address",
+        "status" => "Status",
+        "delivery" => "Delivery",
+        "from" => "From date",
+        "to" => "To date",
+        "recipient" => "Recipient",
+        _ => field,
+    };
+}
+@if (Model.Count > 0)
+{
+    <div class="alert" role="alert">
+        <ul>
+        @foreach (var error in Model)
+        {
+            <li class="field-error" data-field="@error.Key"><span class="field-name">@Label(error.Key)</span>: @error.Value</li>
+        }
+        </ul>
+    </div>
+}

@@ -190,29 +190,19 @@ public sealed class AdminHttpsMiddleware(RequestDelegate next, ILogger<AdminHttp
     }
 }
 
-/// <summary>The one style sheet of the admin pages, served by mailgate itself so the pages never load anything from another host.</summary>
+/// <summary>
+/// The one style sheet of the admin pages (Admin/admin.css, embedded in the assembly), served by mailgate itself so the pages never load
+/// anything from another host.
+/// </summary>
 public static class AdminStyles
 {
-    public const string Css = """
-        :root { color-scheme: light dark; }
-        body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: Canvas; color: CanvasText; }
-        header, main { max-width: 52rem; margin: 0 auto; padding: 1rem; }
-        header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; border-bottom: 1px solid GrayText; }
-        header a { margin-right: .75rem; }
-        header form { margin-left: auto; }
-        h1 { font-size: 1.4rem; margin-top: 0; }
-        label { display: block; margin: .75rem 0 .25rem; font-weight: 600; }
-        input { font: inherit; padding: .4rem; width: 100%; max-width: 28rem; box-sizing: border-box; }
-        button { font: inherit; padding: .4rem 1rem; margin-top: 1rem; cursor: pointer; }
-        .error { border-left: 4px solid #c00; padding: .25rem .75rem; margin: 1rem 0; }
-        .note { color: GrayText; }
-        code { font: 1.1rem ui-monospace, monospace; word-break: break-all; }
-        select { font: inherit; padding: .4rem; max-width: 28rem; }
-        textarea { font: inherit; padding: .4rem; width: 100%; max-width: 28rem; box-sizing: border-box; }
-        .notice { border-left: 4px solid #070; padding: .25rem .75rem; margin: 1rem 0; }
-        .filters { margin-bottom: 1rem; }
-        table { border-collapse: collapse; width: 100%; }
-        th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid GrayText; }
-        ul.codes { columns: 2; list-style: none; padding: 0; font: 1.1rem ui-monospace, monospace; }
-        """;
+    private static readonly Lazy<string> Sheet = new(() =>
+    {
+        using var stream = typeof(AdminStyles).Assembly.GetManifestResourceStream("Mailgate.Api.admin.css")
+            ?? throw new InvalidOperationException("The admin style sheet is missing from the build.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    });
+
+    public static string Css => Sheet.Value;
 }

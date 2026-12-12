@@ -3,30 +3,38 @@
 @{
     ViewData["Title"] = "Sites";
 }
-<h1>Sites</h1>
-<p><a href="/admin/sites/new">New site</a></p>
+<header class="page-head">
+    <div>
+        <h1>Sites</h1>
+        <p class="lede">Each of your websites that sends email has its own key, From name and request limit.</p>
+    </div>
+    <div class="actions"><a class="btn btn-primary" href="/admin/sites/new">New site</a></div>
+</header>
+<section class="panel">
 @if (Model.Sites.Count == 0)
 {
-    <p>No sites yet.</p>
+    <div class="empty"><strong>No sites yet</strong>Add one to give a website its key.</div>
 }
 else
 {
-    <table>
-        <thead><tr><th>Id</th><th>Name</th><th>Reply-To</th><th>Per minute</th><th>Networks</th><th>State</th><th>Key made (UTC)</th></tr></thead>
-        <tbody>
-        @foreach (var site in Model.Sites)
-        {
-            <tr>
-                <td><a href="/admin/sites/edit?id=@Uri.EscapeDataString(site.Id)">@site.Id</a></td>
-                <td>@site.DisplayName</td>
-                <td>@site.ReplyTo</td>
-                <td>@site.RatePerMinute</td>
-                <td>@(site.AllowedNetworks.Count == 0 ? "anywhere allowed" : string.Join(", ", site.AllowedNetworks))</td>
-                <td>@(site.Enabled ? "Enabled" : "Disabled")</td>
-                <td>@site.KeyCreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
-            </tr>
-        }
-        </tbody>
-    </table>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Site</th><th>Reply-To</th><th class="num">Per minute</th><th>Networks</th><th>State</th><th>Key made (UTC)</th></tr></thead>
+            <tbody>
+            @foreach (var site in Model.Sites)
+            {
+                <tr>
+                    <td><a href="/admin/sites/edit?id=@Uri.EscapeDataString(site.Id)">@site.Id</a><span class="sub">@site.DisplayName</span></td>
+                    <td class="wrap">@(site.ReplyTo ?? "—")</td>
+                    <td class="num">@site.RatePerMinute</td>
+                    <td class="wrap">@(site.AllowedNetworks.Count == 0 ? "Any allowed network" : string.Join(", ", site.AllowedNetworks))</td>
+                    <td><span class="@(site.Enabled ? "badge badge-ok" : "badge")">@(site.Enabled ? "Enabled" : "Disabled")</span></td>
+                    <td class="nowrap muted">@site.KeyCreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
 }
-<p class="note">Keys are never shown again after they are made: mailgate keeps only a hash. To replace a lost key, open the site and make a new one.</p>
+</section>
+<p class="hint">Keys are shown once, when they are made. mailgate keeps only a hash, so a lost key is replaced, not recovered: open the site and make a new one.</p>

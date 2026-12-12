@@ -3,45 +3,76 @@
 @{
     ViewData["Title"] = "Set up the owner";
 }
-<h1>Set up the owner account</h1>
-@if (Model.Error is not null)
-{
-    <p class="error" role="alert">@Model.Error</p>
-}
+<section class="panel">
+    <div class="panel-body">
 @if (Model.RecoveryCodes.Count > 0)
 {
-    <p>The owner account is ready. <a href="/admin/signin">Sign in</a>.</p>
-    <p><strong>Keep these recovery codes somewhere safe. They are shown only now.</strong> Each one works once, in place of the authenticator code.</p>
-    <ul class="codes">
-    @foreach (var code in Model.RecoveryCodes)
-    {
-        <li class="recovery-code">@code</li>
-    }
-    </ul>
+        <h1>The owner account is ready</h1>
+        <p class="lede">Save these recovery codes somewhere safe. They are shown only now. Each one works once, in place of the authenticator code.</p>
+        <ul class="codes">
+        @foreach (var code in Model.RecoveryCodes)
+        {
+            <li class="recovery-code">@code</li>
+        }
+        </ul>
+        <div class="form-actions">
+            <a class="btn btn-primary btn-block" href="/admin/signin">Continue to sign in</a>
+        </div>
 }
 else if (Model.Key is not null)
 {
-    <p>Add this account to your authenticator app by choosing "enter a setup key", then type the key below. Choose a time-based key (6 digits, 30 seconds).</p>
-    <p>Key: <code id="authenticator-key">@Model.Key</code></p>
-    <form method="post" action="/admin/setup?handler=Complete" asp-antiforgery="true">
-        <input type="hidden" name="Step" value="@Model.Step" />
-        <label for="Code">Code shown in the app</label>
-        <input id="Code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" required />
-        <button type="submit">Finish setup</button>
-    </form>
+        <h1>Add your authenticator</h1>
+        <p class="lede">Step 2 of 2. In your authenticator app choose “enter a setup key”, time-based, 6 digits. Then type the code it shows.</p>
+        @if (Model.Error is not null)
+        {
+            <p class="alert" role="alert">@Model.Error</p>
+        }
+        <div class="secret">
+            <span class="secret-label">Setup key</span>
+            <code id="authenticator-key">@Model.Key</code>
+        </div>
+        <form method="post" action="/admin/setup?handler=Complete" asp-antiforgery="true">
+            <input type="hidden" name="Step" value="@Model.Step" />
+            <div class="field">
+                <label for="Code">Code shown in the app</label>
+                <input id="Code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" required />
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn-primary btn-block">Finish setup</button>
+            </div>
+        </form>
 }
 else
 {
-    <p>Find the one-time setup code in mailgate's log: <code>docker compose logs mailgate</code>. It changes every time mailgate starts.</p>
-    <form method="post" action="/admin/setup?handler=Begin" asp-antiforgery="true">
-        <label for="SetupCode">Setup code</label>
-        <input id="SetupCode" name="SetupCode" type="text" autocomplete="off" required />
-        <label for="UserName">Your name (3 to 64 characters)</label>
-        <input id="UserName" name="UserName" type="text" autocomplete="username" required />
-        <label for="Password">Password (at least 14 characters)</label>
-        <input id="Password" name="Password" type="password" autocomplete="new-password" required />
-        <label for="ConfirmPassword">Password again</label>
-        <input id="ConfirmPassword" name="ConfirmPassword" type="password" autocomplete="new-password" required />
-        <button type="submit">Continue</button>
-    </form>
+        <h1>Set up the owner account</h1>
+        <p class="lede">Step 1 of 2. The one-time setup code is in mailgate’s log (<code>docker compose logs mailgate</code>). It changes every time mailgate starts.</p>
+        @if (Model.Error is not null)
+        {
+            <p class="alert" role="alert">@Model.Error</p>
+        }
+        <form method="post" action="/admin/setup?handler=Begin" asp-antiforgery="true">
+            <div class="field">
+                <label for="SetupCode">Setup code</label>
+                <input id="SetupCode" name="SetupCode" type="text" autocomplete="off" spellcheck="false" required />
+            </div>
+            <div class="field">
+                <label for="UserName">Your name</label>
+                <input id="UserName" name="UserName" type="text" autocomplete="username" required aria-describedby="name-hint" />
+                <span class="hint" id="name-hint">3 to 64 characters. You sign in with it.</span>
+            </div>
+            <div class="field">
+                <label for="Password">Password</label>
+                <input id="Password" name="Password" type="password" autocomplete="new-password" required aria-describedby="password-hint" />
+                <span class="hint" id="password-hint">At least 14 characters. A long phrase is best.</span>
+            </div>
+            <div class="field">
+                <label for="ConfirmPassword">Password again</label>
+                <input id="ConfirmPassword" name="ConfirmPassword" type="password" autocomplete="new-password" required />
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn-primary btn-block">Continue</button>
+            </div>
+        </form>
 }
+    </div>
+</section>
