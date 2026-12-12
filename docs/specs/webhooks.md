@@ -15,8 +15,8 @@ update the message's delivery state (see delivery.md) and add addresses to the s
 Endpoint and processing:
 
 - **HOK-001** `POST /webhooks/{provider}` MUST answer 404 when no receiver is configured for that provider. — tests: WebhookApiTests
-- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, MailtrapWebhookReceiverTests, ResendWebhookReceiverTests
-- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, MailtrapWebhookReceiverTests, ResendWebhookReceiverTests
+- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, MailtrapWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests
+- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, MailtrapWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests
 - **HOK-004** A verified request MUST get 200 once its events are processed, including requests with only event types mailgate ignores (opens, clicks, sent). — tests: WebhookApiTests
 - **HOK-005** Each event MUST update the delivery state of the message with that provider and provider message id when there is one, and MUST add the recipient to the suppression list when the policy says so, even when no message matches. — tests: DeliveryEventProcessorTests, WebhookApiTests
 - **HOK-006** The delivery detail MUST NOT contain the recipient address. — tests: DeliveryEventProcessorTests
@@ -48,6 +48,12 @@ Resend (Svix signature):
 - **HOK-042** Resend events MUST be mapped: `email.delivered` to delivered, `email.delivery_delayed` to deferred, `email.bounced` with bounce type `Permanent` to hard bounce and any other bounce to soft bounce, `email.complained` to complaint, `email.suppressed` to blocked; all other types MUST be ignored. — tests: ResendWebhookReceiverTests
 - **HOK-043** The recipient MUST come from `data.to` (first entry), the message id from `data.email_id`, the detail from `data.bounce.message` and the time from `created_at`. — tests: ResendWebhookReceiverTests
 
+SMTP2GO (shared secret):
+
+- **HOK-060** SMTP2GO calls MUST be accepted only with the shared secret, in the same three forms as Brevo (SMTP2GO sends it as an `Authorization` header set on the webhook, or as Basic authentication in the URL). — tests: Smtp2goWebhookReceiverTests
+- **HOK-061** SMTP2GO events MUST be mapped: `delivered` to delivered, `bounce` with `bounce` `hard` to hard bounce and any other bounce to soft bounce, `spam` to complaint, `unsubscribe` to unsubscribed, `reject` to blocked; all other events MUST be ignored. — tests: Smtp2goWebhookReceiverTests
+- **HOK-062** The recipient MUST come from `rcpt`, the message id from `email_id`, the detail from `message` (or else `context`), and the time from `time`, read as Unix seconds or as an ISO 8601 date; a single object and an array MUST both be accepted. A form-encoded body MUST be treated as malformed. — tests: Smtp2goWebhookReceiverTests
+
 Startup:
 
 - **HOK-050** The application MUST refuse to start when a webhook secret is set for a provider but is invalid (for Resend: not `whsec_` followed by base64), naming the setting. — tests: ApiStartupTests
@@ -55,12 +61,14 @@ Startup:
 
 ## Behaviour and edge cases
 
-- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/mailtrap`, `/webhooks/resend`.
+- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/mailtrap`, `/webhooks/resend`, `/webhooks/smtp2go`.
 - Providers retry on any non-200 answer, so authenticated requests with unknown event types still get 200.
 - A provider message id that matches nothing is not an error (the account may send other mail): suppression still applies.
 - Mailtrap batches up to 500 events per request.
 - Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (a custom header at Brevo, Basic
   authentication in the URL at Mailjet) and, where the proxy allows, also restrict the source IP addresses the providers publish.
+- SMTP2GO does not sign requests either. Put the shared secret in the webhook's "Authorization header" field as
+  `Bearer <secret>` and choose the JSON output type. The free plan allows one webhook.
 - Opens and clicks are ignored.
 
 ## Security and privacy notes
@@ -71,7 +79,7 @@ verification is logged with the provider name only.
 
 ## Configuration
 
-- `Mailgate:Webhooks:Brevo:Secret`, `Mailgate:Webhooks:Mailjet:Secret`: shared secrets.
+- `Mailgate:Webhooks:Brevo:Secret`, `Mailgate:Webhooks:Mailjet:Secret`, `Mailgate:Webhooks:Smtp2go:Secret`: shared secrets.
 - `Mailgate:Webhooks:Mailtrap:SigningSecret`: the webhook's signing secret from Mailtrap.
 - `Mailgate:Webhooks:Resend:SigningSecret`: the `whsec_…` secret from Resend.
 
@@ -86,6 +94,8 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 - Mailjet's payload field names and Brevo's and Mailtrap's message id formats are not confirmed by their documentation; parsing is
   tolerant, and suppression does not depend on matching ids.
+- SMTP2GO's webhook time format and whether it sends one event or a list per call are not stated in its documentation; both
+  forms are accepted.
 - Whether Mailtrap's and Resend's webhook ids equal the ids returned when sending is unconfirmed, so delivery states may not attach.
 - Brevo's custom webhook header is documented in its API but unproven here.
 - No event history is kept, only the latest delivery state per message.
@@ -94,4 +104,5 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 ## Change log
 
+- 2026-12-12: Added SMTP2GO (HOK-060 to HOK-062).
 - 2026-12-04: Initial spec and implementation (HOK-001 to HOK-051).

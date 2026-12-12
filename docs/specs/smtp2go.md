@@ -1,0 +1,67 @@
+# Spec: SMTP2GO provider adapter
+
+Status: Implemented
+ID prefix: SGO
+Owner area: src/Mailgate.Infrastructure/Providers/Smtp2go; src/Mailgate.Api (registration)
+
+## Purpose
+
+Sends one queued message through SMTP2GO's email API (`POST https://api.smtp2go.com/v3/email/send`) and translates
+SMTP2GO's answer into the outcomes the dispatcher understands (see queue.md).
+
+## Requirements
+
+- **SGO-001** The adapter MUST POST to `https://api.smtp2go.com/v3/email/send` with the header `X-Smtp2go-Api-Key: <key>` and a JSON body with `sender` (the site's display name and the configured sender address), `to` (the single recipient), `subject`, `html_body` and `text_body` (each only when present) and, only when a Reply-To is set, `custom_headers` holding one `{"header":"Reply-To","value":<address>}` entry. — tests: Smtp2goProviderTests
+- **SGO-002** A display name MUST be reduced to letters, digits, spaces and `. - _ ' &` before being put in `sender`; when nothing is left the bare address MUST be used. — tests: Smtp2goProviderTests
+- **SGO-003** A 2xx answer MUST be reported as sent only when `data.failed` is absent or 0 and `data.failures` is absent or empty. — tests: Smtp2goProviderTests
+- **SGO-004** A 2xx answer with `data.failed` above 0 or a non-empty `data.failures` MUST be reported as a temporary failure (SMTP2GO answers 200 even when a send fails). — tests: Smtp2goProviderTests
+- **SGO-005** HTTP 402 ("the parameters were valid but the request failed") MUST be reported as quota exhausted, so mail moves to the next provider. — tests: Smtp2goProviderTests
+- **SGO-006** HTTP 429 MUST be reported as a temporary failure, not as quota exhausted. — tests: Smtp2goProviderTests
+- **SGO-007** HTTP 401 and 403 MUST be reported as a temporary failure saying the key or account needs attention. — tests: Smtp2goProviderTests
+- **SGO-008** Other 4xx answers (except 408, 409, 402 and 429) MUST be reported as a permanent failure naming SMTP2GO's `error_code`, read from `data` or from the top level of the body. — tests: Smtp2goProviderTests
+- **SGO-009** HTTP 408, 409, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: Smtp2goProviderTests
+- **SGO-010** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: Smtp2goProviderTests
+- **SGO-011** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: Smtp2goProviderTests
+- **SGO-012** On success the adapter MUST return `data.email_id` as the provider message id. — tests: Smtp2goProviderTests
+- **SGO-013** When `smtp2go` is in the rotation list the application MUST refuse to start if the API key or sender address is missing, naming the setting, and MUST start when both are present. — tests: ApiStartupTests
+
+## Behaviour and edge cases
+
+- The adapter name is `smtp2go`. Use it in `Mailgate:Rotation:Providers`.
+- SMTP2GO's free plan allows 1,000 emails per month (https://www.smtp2go.com/pricing/). Other sites report a 200-per-day cap
+  as well; SMTP2GO's own pricing page does not state one. Configure `Limit` 1000 and `Window` `Monthly`.
+- `fastaccept` is not set: with it SMTP2GO leaves out `succeeded`, `failed` and `failures`, and SGO-003 needs them.
+- A failure inside a 200 answer is treated as temporary on purpose: the documentation does not say what such a failure means,
+  and retrying cannot lose mail, while a permanent failure would.
+- SMTP2GO documents no answer for a used-up quota. HTTP 402 is the only status that fits, so it moves mail to the next provider
+  until the window resets. The local count (`Limit`) is the main guard.
+- An address that sends too many requests or errors gets 429 for at least one minute; that is a retry, not a used-up quota.
+- A 401 or 403 is treated as temporary on purpose: a wrong key or a key without permission is fixable by the owner.
+
+## Security and privacy notes
+
+The API key is sent only in a request header to SMTP2GO's HTTPS endpoint (not in the JSON body, which SMTP2GO also accepts).
+It comes from configuration (environment variable or user-secrets), never from the repository, and is never logged or stored
+in a message error.
+
+## Configuration
+
+- `Mailgate:Smtp2go:ApiKey`: secret (`Mailgate__Smtp2go__ApiKey` or user-secrets).
+- `Mailgate:Sender:Address`: From address on a sender domain verified in SMTP2GO.
+- `Mailgate:Rotation:Providers`: entry `smtp2go` with `Limit` 1000 and `Window` `Monthly`.
+
+## Verification
+
+Unit tests drive the adapter through a fake HTTP handler. No test calls the provider. A real send is a manual check once
+the owner has an account, a verified sender domain and an API key. Startup behaviour is tested through the real host.
+
+## Known limitations
+
+- Not confirmed from SMTP2GO's pages: which status or error code a used-up monthly quota gets (SGO-005 assumes 402), and
+  what a failure inside a 200 answer looks like beyond the `failed` count and `failures` list.
+- The regional endpoints (`us-api`, `eu-api`, `au-api`) are not used; the global endpoint is.
+- SMTP2GO counts every To, CC and BCC recipient toward its quota; mailgate sends one recipient per message.
+
+## Change log
+
+- 2026-12-12: Initial spec and implementation (SGO-001 to SGO-013).

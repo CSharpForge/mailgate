@@ -18,6 +18,8 @@ public sealed class MailgateOptions
 
     public ResendSettings Resend { get; set; } = new();
 
+    public Smtp2goSettings Smtp2go { get; set; } = new();
+
     public WebhookSettings Webhooks { get; set; } = new();
 
     public AccessSettings Access { get; set; } = new();
@@ -186,6 +188,12 @@ public sealed class ResendSettings
     public string ApiKey { get; set; } = string.Empty;
 }
 
+public sealed class Smtp2goSettings
+{
+    /// <summary>Secret. Environment variable Mailgate__Smtp2go__ApiKey or user-secrets.</summary>
+    public string ApiKey { get; set; } = string.Empty;
+}
+
 /// <summary>Secrets that prove a webhook call really came from the provider. A provider without one has no webhook endpoint.</summary>
 public sealed class WebhookSettings
 {
@@ -196,6 +204,8 @@ public sealed class WebhookSettings
     public SigningSecretSettings Mailtrap { get; set; } = new();
 
     public SigningSecretSettings Resend { get; set; } = new();
+
+    public SharedSecretSettings Smtp2go { get; set; } = new();
 }
 
 public sealed class SharedSecretSettings

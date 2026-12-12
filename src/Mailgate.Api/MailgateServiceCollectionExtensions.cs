@@ -14,6 +14,7 @@ using Mailgate.Infrastructure.Suppression;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Mailtrap;
 using Mailgate.Infrastructure.Providers.Resend;
+using Mailgate.Infrastructure.Providers.Smtp2go;
 using Mailgate.Infrastructure.Queue;
 using Mailgate.Infrastructure.Rotation;
 using Microsoft.EntityFrameworkCore;
@@ -145,6 +146,15 @@ public static class MailgateServiceCollectionExtensions
                 return new ResendOptions { ApiKey = o.Resend.ApiKey, SenderAddress = o.Sender.Address };
             });
         }
+
+        if (Listed(Smtp2goProvider.ProviderName))
+        {
+            AddAdapter<Smtp2goProvider, Smtp2goOptions>(services, "https://api.smtp2go.com/v3/", sp =>
+            {
+                var o = Options(sp);
+                return new Smtp2goOptions { ApiKey = o.Smtp2go.ApiKey, SenderAddress = o.Sender.Address };
+            });
+        }
     }
 
     /// <summary>
@@ -168,6 +178,7 @@ public static class MailgateServiceCollectionExtensions
         Add(MailjetProvider.ProviderName, "Mailgate:Webhooks:Mailjet:Secret", o => o.Webhooks.Mailjet.Secret, s => new MailjetWebhookReceiver(s));
         Add(MailtrapProvider.ProviderName, "Mailgate:Webhooks:Mailtrap:SigningSecret", o => o.Webhooks.Mailtrap.SigningSecret, s => new MailtrapWebhookReceiver(s));
         Add(ResendProvider.ProviderName, "Mailgate:Webhooks:Resend:SigningSecret", o => o.Webhooks.Resend.SigningSecret, s => new ResendWebhookReceiver(s));
+        Add(Smtp2goProvider.ProviderName, "Mailgate:Webhooks:Smtp2go:Secret", o => o.Webhooks.Smtp2go.Secret, s => new Smtp2goWebhookReceiver(s));
     }
 
     /// <summary>One HTTP adapter: its own HttpClient (fixed HTTPS base address, 30 s timeout, rotating connections) and options.</summary>
