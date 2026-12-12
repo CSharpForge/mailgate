@@ -22,6 +22,8 @@ public sealed class MailgateOptions
 
     public MailgunSettings Mailgun { get; set; } = new();
 
+    public ElasticEmailSettings ElasticEmail { get; set; } = new();
+
     public WebhookSettings Webhooks { get; set; } = new();
 
     public AccessSettings Access { get; set; } = new();
@@ -206,6 +208,12 @@ public sealed class MailgunSettings
 
     /// <summary>US (default) or EU: the region the domain was created in.</summary>
     public string Region { get; set; } = "US";
+}
+
+public sealed class ElasticEmailSettings
+{
+    /// <summary>Secret, with the SendHttp access level. Environment variable Mailgate__ElasticEmail__ApiKey or user-secrets.</summary>
+    public string ApiKey { get; set; } = string.Empty;
 }
 
 /// <summary>Secrets that prove a webhook call really came from the provider. A provider without one has no webhook endpoint.</summary>

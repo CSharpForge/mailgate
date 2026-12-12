@@ -77,6 +77,7 @@ Startup:
 - SMTP2GO does not sign requests either. Put the shared secret in the webhook's "Authorization header" field as
   `Bearer <secret>` and choose the JSON output type. The free plan allows one webhook.
 - Opens and clicks are ignored.
+- Elastic Email has no webhook endpoint: webhooks are not included on its free plan (see elasticemail.md).
 
 ## Security and privacy notes
 
@@ -115,6 +116,7 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 ## Change log
 
+- 2026-12-12: Noted that Elastic Email has no webhook endpoint (no requirement changed).
 - 2026-12-12: Added Mailgun (HOK-070 to HOK-073).
 - 2026-12-12: Added SMTP2GO (HOK-060 to HOK-062).
 - 2026-12-04: Initial spec and implementation (HOK-001 to HOK-051).

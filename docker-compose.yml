@@ -28,6 +28,7 @@ services:
       Mailgate__Mailgun__ApiKey: ${MAILGUN_API_KEY:-}
       Mailgate__Mailgun__Domain: ${MAILGUN_DOMAIN:-}
       Mailgate__Mailgun__Region: ${MAILGUN_REGION:-US}
+      Mailgate__ElasticEmail__ApiKey: ${ELASTICEMAIL_API_KEY:-}
       # Webhook secrets. A provider without one has no webhook endpoint (bounces are then not tracked).
       Mailgate__Webhooks__Brevo__Secret: ${BREVO_WEBHOOK_SECRET:-}
       Mailgate__Webhooks__Mailjet__Secret: ${MAILJET_WEBHOOK_SECRET:-}

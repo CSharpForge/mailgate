@@ -9,6 +9,7 @@ using Mailgate.Infrastructure.Delivery;
 using Mailgate.Core.Suppression;
 using Mailgate.Core.Webhooks;
 using Mailgate.Infrastructure.Providers.Brevo;
+using Mailgate.Infrastructure.Providers.ElasticEmail;
 using Mailgate.Infrastructure.Sites;
 using Mailgate.Infrastructure.Suppression;
 using Mailgate.Infrastructure.Providers.Mailgun;
@@ -165,6 +166,16 @@ public static class MailgateServiceCollectionExtensions
             {
                 var o = Options(sp);
                 return new MailgunOptions { ApiKey = o.Mailgun.ApiKey, Domain = o.Mailgun.Domain, SenderAddress = o.Sender.Address };
+            });
+        }
+
+        // No webhook receiver: Elastic Email's free plan has no webhooks (docs/specs/elasticemail.md).
+        if (Listed(ElasticEmailProvider.ProviderName))
+        {
+            AddAdapter<ElasticEmailProvider, ElasticEmailOptions>(services, "https://api.elasticemail.com/v4/", sp =>
+            {
+                var o = Options(sp);
+                return new ElasticEmailOptions { ApiKey = o.ElasticEmail.ApiKey, SenderAddress = o.Sender.Address };
             });
         }
     }

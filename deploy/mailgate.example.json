@@ -7,6 +7,7 @@
         { "Name": "mailtrap", "Limit": 150, "Window": "Daily" },
         { "Name": "resend",   "Limit": 100, "Window": "Daily" },
         { "Name": "mailgun",  "Limit": 100, "Window": "Daily" },
+        { "Name": "elasticemail", "Limit": 100, "Window": "Daily" },
         { "Name": "smtp2go",  "Limit": 1000, "Window": "Monthly" }
       ]
     },
