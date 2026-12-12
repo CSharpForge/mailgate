@@ -6,7 +6,7 @@
 <section class="panel">
     <div class="panel-body">
         <h1>Sign in</h1>
-        <p class="lede">Your name, your password and the code from your authenticator app.</p>
+        <p class="lede">The owner’s name and password.</p>
         @if (Model.Failed)
         {
             <p class="alert" role="alert">Sign-in failed. Check the details and try again.</p>
@@ -19,11 +19,6 @@
             <div class="field">
                 <label for="Password">Password</label>
                 <input id="Password" name="Password" type="password" autocomplete="current-password" required />
-            </div>
-            <div class="field">
-                <label for="Code">Code</label>
-                <input id="Code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" required aria-describedby="code-hint" />
-                <span class="hint" id="code-hint">Six digits from your authenticator app, or one of your recovery codes.</span>
             </div>
             <div class="form-actions">
                 <button type="submit" class="btn-primary btn-block">Sign in</button>

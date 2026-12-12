@@ -25,8 +25,8 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-002** Every admin path MUST be subject to the same network check as the site API (ACS-001, ACS-005, ACS-006) and MUST NOT be reachable through the webhook paths' exemption. — tests: AdminAccessTests
 - **ADM-003** Every admin page and action except sign-in MUST require a signed-in owner. An unauthenticated request MUST be sent to sign-in (pages) or refused with 401 (actions) and MUST reveal nothing about the data behind it. — tests: AdminAccessTests
 - **ADM-004** There MUST be exactly one owner account. Apart from the one-time setup of ADM-050, there MUST be no way to register an account. Its password MUST be stored only as a salted slow hash, and a password shorter than 14 characters MUST be refused when it is set. — tests: AdminSetupTests, AdminSignInTests
-- **ADM-005** Signing in MUST need a second factor in addition to the password: a time-based one-time code (TOTP) from an authenticator app. A recovery code (ADM-053) MUST be accepted in place of the code, once each. — tests: AdminSignInTests, AdminSetupTests
-- **ADM-006** A wrong user name, a wrong password and a wrong second factor MUST all give the same answer. Failed sign-ins MUST be limited by caller address and by account (temporary lockout) and MUST be logged with the caller's address and without the password or code. — tests: AdminSignInTests, AdminSetupTests, AttemptLimiterTests
+- **ADM-005** Signing in MUST need the owner's name and password, and nothing else: there is no second factor (see Decisions, 2026-12-12). — tests: AdminSignInTests, AdminSetupTests
+- **ADM-006** A wrong user name and a wrong password MUST give the same answer. Failed sign-ins MUST be limited by caller address and by account (temporary lockout) and MUST be logged with the caller's address and without the name or password that was typed. — tests: AdminSignInTests, AdminSetupTests, AttemptLimiterTests
 - **ADM-007** The session cookie MUST be HttpOnly and SameSite=Strict, MUST be Secure whenever the request is HTTPS (which ADM-072 makes every request except one from this machine), MUST expire after a set idle time, and MUST be invalidated on sign-out. — tests: AdminSignInTests
 - **ADM-072** The admin interface MUST be served only over HTTPS, as the request reached the application: behind the trusted proxy that is the scheme the proxy forwards. A request over plain HTTP MUST be refused with an empty 403 and a log line saying why, except from a loopback address or a local socket (development, and the container's own checks). It MUST NOT fail with a server error. — tests: AdminAccessTests
 - **ADM-008** Every state-changing admin action MUST be protected against cross-site request forgery, and a form post without a valid token MUST be refused. — tests: AdminSignInTests
@@ -38,10 +38,10 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-051** The setup page MUST be subject to the network check of ADM-002, and two setups at the same moment MUST end with exactly one owner account. — tests: AdminSetupTests, AdminAccessTests
 - **ADM-056** When mailgate starts with the admin interface enabled and no owner account, it MUST generate a random one-time setup code of at least 128 bits, write it to the log once, and keep it in memory only (never in the database or a file). The setup page MUST refuse every setup that does not carry that code, and a restart before setup finishes MUST replace the code with a new one. — tests: AdminSetupTests, SetupCodeVaultTests
 - **ADM-057** The setup code MUST be compared in constant time, wrong codes MUST be limited and logged like failed sign-ins (ADM-006) without the code that was typed, and once the owner account exists the code MUST stop working and MUST NOT be written to any log again. — tests: AdminSetupTests, SetupCodeVaultTests, AttemptLimiterTests
-- **ADM-052** Setup MUST show the authenticator secret key as text (no script, no QR code) and MUST NOT make the account usable until the owner has entered a valid code from the authenticator app. A setup left unfinished MUST NOT leave a usable account and MUST be restartable. — tests: AdminSetupTests
-- **ADM-053** Setup MUST show ten single-use recovery codes exactly once, after the first valid code. — tests: AdminSetupTests
+- **ADM-052** Setup MUST be a single step: the setup code, a name and the password (typed twice). A refused setup MUST create nothing. — tests: AdminSetupTests
+- **ADM-053** Setup MUST NOT ask for or show an authenticator key or recovery codes, and the owner account MUST be usable for sign-in as soon as setup finishes. — tests: AdminSetupTests
 - **ADM-054** Creating the owner account MUST be recorded in the audit log (ADM-040) with the caller's address. — tests: AdminSetupTests
-- **ADM-055** Resetting the owner (after a lost password, authenticator or recovery codes) MUST be possible only from the host, by a documented command or database action, and MUST NOT be possible from the interface or by email. After a reset nobody MUST be able to sign in until setup (ADM-050) has been completed again. — tests: AdminSetupTests
+- **ADM-055** Resetting the owner (after a lost password) MUST be possible only from the host, by a documented command or database action, and MUST NOT be possible from the interface or by email. After a reset nobody MUST be able to sign in until setup (ADM-050) has been completed again. — tests: AdminSetupTests
 
 ### Sites and keys
 
@@ -97,22 +97,22 @@ queue behaviour that the admin work introduced; they stay here with their IDs, a
 - **Where it is served.** Under its own path prefix (for example `/admin`), so the proxy can keep it off the public webhook host. The deployment guide
   already publishes only `/webhooks/` to the internet, so the admin interface is private by that rule as well as by ADM-002.
 - **Keys are shown once.** After creating a site or rotating its key the page shows the key a single time with a warning. Mailgate keeps only the hash and cannot show it again.
-- **Sign-in is one step.** The name, the password and the code are sent together, so every kind of failure (unknown name, wrong password, wrong code, locked account, blocked address) gets the same answer. The sign-in page never echoes the name, password or code back.
-- **Setup is two steps.** Step one (setup code, name, password) makes an account that cannot sign in and shows the authenticator key; step two (a code from the app) finishes it and shows the recovery codes. A step-two form carries a sealed, 20-minute token for the half-made account; starting again replaces any half-made account.
+- **Sign-in is one step.** The name and the password are sent together, so every kind of failure (unknown name, wrong password, locked account, blocked address) gets the same answer. The sign-in page never echoes the name or password back.
+- **Setup is one step.** The setup code, a name and the password make the owner account, which can sign in at once. The page then points to sign-in.
 - **Sites pages.** The list, "New site" and one page per site (settings, a new key behind a confirmation, disable and enable). A key is shown in the one response that makes it and on no other page. Each change reloads the key check at once, so it applies to the next request; the per-site rate limiter is keyed by site id and rate, so a new rate also takes effect at once. The last save wins (one owner).
 - **HTTPS only.** A password is typed on these pages, so plain HTTP is refused (ADM-072). In production the TLS proxy (Nginx Proxy Manager) terminates HTTPS and mailgate sees the forwarded scheme from the proxy it trusts (`TRUSTED_PROXIES`); a direct plain-HTTP request from another machine gets a 403 and a log line. The smoke test reached this: ASP.NET Core refuses to issue a form token for a Secure cookie on a plain-HTTP request, which first showed as a 500.
 - **Signing out** changes the account's security stamp, which ends every copy of the session cookie at once, and is checked on every request.
 - **One owner, so no edit conflicts.** There is one person using the interface, so there is no locking and no "someone else changed this" handling: if the same page is open in two tabs, the last save wins.
   The one concurrency rule that stays is ADM-051 (two setups at once give one account), because that guards against an outsider racing the owner, not against a second user.
 - **Messages in flight.** Rotating or disabling a key never touches messages already accepted; they are still sent.
-- **Locked out.** If the owner loses the password or second factor, recovery is done outside the interface (a documented command or setting on the host), never through a
+- **Locked out.** If the owner loses the password, recovery is done outside the interface (a documented command or setting on the host), never through a
   "forgot password" email, because mailgate is the mail system and there must be no recovery path that anyone but the host's owner can reach.
 - **Empty states.** A fresh install shows empty lists and a prompt to add the first site; the log and suppression pages show "nothing yet".
 
 ## Security and privacy notes
 
 The admin interface is the most powerful door in mailgate (it can create keys and un-suppress addresses), so it is the most protected: network check first
-(ADM-002), then password and second factor (ADM-004 to ADM-006), then a session with CSRF protection (ADM-007, ADM-008). It adds a place where the owner types a
+(ADM-002), then the password (ADM-004 to ADM-006), then a session with CSRF protection (ADM-007, ADM-008). It adds a place where the owner types a
 password, so the proxy must serve it over TLS only and the cookie is Secure.
 
 The weakest moment is the setup window: from the time the admin interface is enabled until the owner finishes setup, the setup page can be reached by anyone the network check lets in. It
@@ -120,14 +120,14 @@ does nothing without the setup code (ADM-056), which only someone who can read t
 host-side reset (ADM-055) the same window opens again, with a new code. The setup code in the log is the one place a secret is deliberately logged (see Decisions); it is random, in memory
 only, and dead once setup is done (ADM-057).
 
-What it stores: the owner's password hash, the second factor's secret, the audit log and (if site settings move to the database, see Open questions) site settings and key hashes.
-What it deliberately never stores, logs or shows: plain keys after creation, passwords, one-time codes, message subjects and bodies.
+What it stores: the owner's password hash, the audit log, and the sites with their key hashes.
+What it deliberately never stores, logs or shows: plain keys after creation, passwords, the setup code (except the one log line of ADM-056), message subjects and bodies.
 
 ## Configuration
 
 - `Mailgate:Admin:Enabled`: default false (ADM-001). In Docker, `ADMIN_ENABLED` in `.env`.
 - `Mailgate:Admin:SessionIdleMinutes` (default 20): a session ends after this long without a request (ADM-007).
-- `Mailgate:Admin:MaxFailedSignIns` (default 5) and `Mailgate:Admin:LockoutMinutes` (default 15): this many wrong passwords or codes in a row lock the account for that long (ADM-006).
+- `Mailgate:Admin:MaxFailedSignIns` (default 5) and `Mailgate:Admin:LockoutMinutes` (default 15): this many wrong passwords in a row lock the account for that long (ADM-006).
 - `Mailgate:Admin:MaxFailuresPerAddress` (default 10) and `Mailgate:Admin:FailureWindowMinutes` (default 15): a caller address with this many failures (sign-in or setup) inside the window is refused until the window passes (ADM-006, ADM-057).
 - A number below 1 in any of these stops the start, naming the setting. The admin pages also have their own allowance of 120 requests per minute per address.
 - `Mailgate:Retention:ContentDays` (default 7) and `Mailgate:Retention:RowDays` (default 90): see ADM-061, ADM-062, ADM-064.
@@ -155,10 +155,15 @@ are done by hand in Chrome against a local instance. Until then every requiremen
   - Identity's tables are added to the Mailgate database through the EF Core store that Identity provides. The package is `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.15 (Microsoft, MIT licence), confirmed by the owner on 2026-12-05; the existing EF Core packages moved from 10.0.14 to 10.0.15 with it. It uses the roleless `IdentityUserContext`, so only the users, claims, logins and tokens tables are added (plus the audit table).
   - Microsoft's QR-code guidance relies on a script or a third-party library, so setup shows the secret key as text instead (ADM-052). Authenticator apps accept a typed key.
   - Defaults are tightened: the 14-character password minimum (ADM-004) replaces Identity's default of 6, and lockout (ADM-006) is set explicitly rather than left to defaults.
+- **2026-12-12, no second factor: the owner signs in with name and password only, chosen by the owner** (this replaces the authenticator-app code of the 2026-12-05 decision above).
+  The admin interface is only for the owner and only reachable from the owner's own networks over HTTPS (ADM-002, ADM-072), and the owner judged the authenticator step not worth it there.
+  What still protects it: the network check, HTTPS, a 14-character minimum password stored as a slow hash (ADM-004), the account lockout and the per-address limit (ADM-006), the one-time
+  setup code (ADM-056), CSRF protection and short sessions. The risk accepted: anyone on an allowed network who learns or guesses the password can sign in. Identity is still used for the
+  password hash, lockout and sign-in; its token providers (authenticator codes, recovery codes) are no longer registered. Owner accounts made before this change keep their stored authenticator
+  key in the database, unused; a host-side reset (ADM-055) removes it.
 - **2026-12-05, creating the owner account: a first-run setup page, chosen by the owner** (the recommendation was a one-off host command, which has no page for anyone to reach first).
   The risk of this choice is that whoever reaches the setup page first becomes the owner. It is limited by: the admin interface is off by default, so the owner turns it on on purpose
-  (ADM-001); the setup page obeys the network check (ADM-051); it vanishes for good once an owner exists (ADM-050); and the account is not usable until a valid authenticator code is
-  entered (ADM-052).
+  (ADM-001); the setup page obeys the network check (ADM-051); it vanishes for good once an owner exists (ADM-050); and it needs the one-time setup code from the log (ADM-056).
 - **2026-12-05, where sites live: in the database, with the config file as a one-time seed, chosen by the owner** (the recommended option). Today sites are read from `config/mailgate.json`
   at startup and the file is mounted read-only (sites.md, operations.md), so any change means editing a file and restarting. The alternatives were keeping the file as the only source (the
   interface would only list sites and generate keys) and merging both (two places to look and a rule for clashing ids). Consequences, all made in the same commits as the code:
@@ -192,8 +197,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 - SQL on the `Sites` table (deploy/README.md) remains as a fallback, but it needs a restart because the database is only read at start and after a change made in the interface.
 - The keys behind the session and form tokens are kept in memory only (the container's disk is read-only), so a restart signs the owner out and an unfinished setup step has to be repeated.
-- An authenticator code can be used again within its short validity (about 30 seconds): Identity does not remember used codes. Recovery codes work once.
-- The authenticator key is kept in the database as Identity stores it (not encrypted by mailgate): treat the database login as private.
+- Sign-in is by password only (no second factor): a password known to someone on an allowed network is enough. See Decisions, 2026-12-12.
 - Failure counts per address are held in memory, so a restart forgets them; the account lockout is kept in the database.
 - One owner only: no roles, no extra users, no per-site logins.
 - It does not edit provider order, quotas or credentials; those stay in configuration (restart needed).
@@ -206,6 +210,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Change log
 
+- 2026-12-12: Removed the second factor at the owner's request (see Decisions): sign-in is name and password, setup is one step with no authenticator key or recovery codes. Reworded ADM-005, ADM-006, ADM-052, ADM-053 (now: setup shows no key or codes) and ADM-055. Unknown setup actions now answer like the page itself (404 once an owner exists).
 - 2026-12-12: Restyled the admin pages (no requirement changed). One embedded style sheet (`Admin/admin.css`), still self-served with no script, web font or outside resource (ADM-044):
   a sidebar with the current section marked, light and dark themes from the system setting, status shown as text badges (never by colour alone), a native meter for each provider's quota, labelled
   fields with hints, a shared error list naming each field, and plain counts ("1 message", "3 addresses"). The message log shows attempts as "N failed tries" under the status when there were any, the

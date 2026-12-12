@@ -5,52 +5,23 @@
 }
 <section class="panel">
     <div class="panel-body">
-@if (Model.RecoveryCodes.Count > 0)
+@if (Model.Done)
 {
         <h1>The owner account is ready</h1>
-        <p class="lede">Save these recovery codes somewhere safe. They are shown only now. Each one works once, in place of the authenticator code.</p>
-        <ul class="codes">
-        @foreach (var code in Model.RecoveryCodes)
-        {
-            <li class="recovery-code">@code</li>
-        }
-        </ul>
+        <p class="lede">Sign in with the name and password you just chose. The setup page is now closed for good.</p>
         <div class="form-actions">
             <a class="btn btn-primary btn-block" href="/admin/signin">Continue to sign in</a>
         </div>
 }
-else if (Model.Key is not null)
-{
-        <h1>Add your authenticator</h1>
-        <p class="lede">Step 2 of 2. In your authenticator app choose “enter a setup key”, time-based, 6 digits. Then type the code it shows.</p>
-        @if (Model.Error is not null)
-        {
-            <p class="alert" role="alert">@Model.Error</p>
-        }
-        <div class="secret">
-            <span class="secret-label">Setup key</span>
-            <code id="authenticator-key">@Model.Key</code>
-        </div>
-        <form method="post" action="/admin/setup?handler=Complete" asp-antiforgery="true">
-            <input type="hidden" name="Step" value="@Model.Step" />
-            <div class="field">
-                <label for="Code">Code shown in the app</label>
-                <input id="Code" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" required />
-            </div>
-            <div class="form-actions">
-                <button type="submit" class="btn-primary btn-block">Finish setup</button>
-            </div>
-        </form>
-}
 else
 {
         <h1>Set up the owner account</h1>
-        <p class="lede">Step 1 of 2. The one-time setup code is in mailgate’s log (<code>docker compose logs mailgate</code>). It changes every time mailgate starts.</p>
+        <p class="lede">The one-time setup code is in mailgate’s log (<code>docker compose logs mailgate</code>). It changes every time mailgate starts.</p>
         @if (Model.Error is not null)
         {
             <p class="alert" role="alert">@Model.Error</p>
         }
-        <form method="post" action="/admin/setup?handler=Begin" asp-antiforgery="true">
+        <form method="post" action="/admin/setup" asp-antiforgery="true">
             <div class="field">
                 <label for="SetupCode">Setup code</label>
                 <input id="SetupCode" name="SetupCode" type="text" autocomplete="off" spellcheck="false" required />
@@ -70,7 +41,7 @@ else
                 <input id="ConfirmPassword" name="ConfirmPassword" type="password" autocomplete="new-password" required />
             </div>
             <div class="form-actions">
-                <button type="submit" class="btn-primary btn-block">Continue</button>
+                <button type="submit" class="btn-primary btn-block">Create the owner account</button>
             </div>
         </form>
 }

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Mailgate.Api.Tests.Data;
 using Mailgate.Infrastructure.Data;
@@ -98,30 +97,22 @@ internal sealed partial class AdminHarness : IDisposable
         return await PostAsync(browser, postPath, fields, html);
     }
 
-    /// <summary>Runs the whole first-run setup and returns what the owner would keep: name, authenticator key and recovery codes.</summary>
+    /// <summary>Runs the first-run setup (one step) and returns what the owner would keep: the name and the password.</summary>
     public async Task<OwnerCredentials> CompleteSetupAsync(string userName = "owner", string password = Password)
     {
         var browser = NewBrowser();
-        var begin = await SubmitAsync(browser, "/admin/setup", "/admin/setup?handler=Begin", new Dictionary<string, string>
+        var result = await SubmitAsync(browser, "/admin/setup", "/admin/setup", new Dictionary<string, string>
         {
             ["SetupCode"] = SetupCode ?? throw new InvalidOperationException("No setup code was logged."),
             ["UserName"] = userName,
             ["Password"] = password,
             ["ConfirmPassword"] = password,
         });
-        Assert.Equal(HttpStatusCode.OK, begin.Response.StatusCode);
-        var key = KeyFrom(begin.Html);
-
-        var complete = await PostAsync(browser, "/admin/setup?handler=Complete", new Dictionary<string, string>
-        {
-            ["Step"] = StepFrom(begin.Html),
-            ["Code"] = Totp.Code(key, DateTimeOffset.UtcNow),
-        }, begin.Html);
-        Assert.Equal(HttpStatusCode.OK, complete.Response.StatusCode);
-        return new OwnerCredentials(userName, password, key, RecoveryCodesFrom(complete.Html));
+        Assert.Equal(HttpStatusCode.OK, result.Response.StatusCode);
+        return new OwnerCredentials(userName, password);
     }
 
-    /// <summary>Signs the owner in with a fresh authenticator code and returns the browser that now holds the session.</summary>
+    /// <summary>Signs the owner in and returns the browser that now holds the session.</summary>
     public async Task<HttpClient> SignInAsync(OwnerCredentials owner, string? address = null)
     {
         var browser = NewBrowser(address);
@@ -129,7 +120,6 @@ internal sealed partial class AdminHarness : IDisposable
         {
             ["UserName"] = owner.UserName,
             ["Password"] = owner.Password,
-            ["Code"] = Totp.Code(owner.Key, DateTimeOffset.UtcNow),
         });
         Assert.Equal(HttpStatusCode.Redirect, result.Response.StatusCode);
         return browser;
@@ -140,15 +130,6 @@ internal sealed partial class AdminHarness : IDisposable
 
     public static string TokenFrom(string html) =>
         TokenRegex().Match(html) is { Success: true } m ? m.Groups[1].Value : throw new InvalidOperationException("No antiforgery token in the page.");
-
-    public static string KeyFrom(string html) =>
-        KeyRegex().Match(html) is { Success: true } m ? m.Groups[1].Value.Replace(" ", "") : throw new InvalidOperationException("No authenticator key in the page.");
-
-    public static string StepFrom(string html) =>
-        StepRegex().Match(html) is { Success: true } m ? System.Net.WebUtility.HtmlDecode(m.Groups[1].Value) : throw new InvalidOperationException("No setup step in the page.");
-
-    public static IReadOnlyList<string> RecoveryCodesFrom(string html) =>
-        RecoveryRegex().Matches(html).Select(m => m.Groups[1].Value).ToList();
 
     public void Dispose()
     {
@@ -163,56 +144,8 @@ internal sealed partial class AdminHarness : IDisposable
     [GeneratedRegex("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"")]
     private static partial Regex TokenRegex();
 
-    [GeneratedRegex("id=\"authenticator-key\">([^<]+)<")]
-    private static partial Regex KeyRegex();
-
-    [GeneratedRegex("name=\"Step\"[^>]*value=\"([^\"]+)\"")]
-    private static partial Regex StepRegex();
-
-    [GeneratedRegex("<li class=\"recovery-code\">([^<]+)</li>")]
-    private static partial Regex RecoveryRegex();
-
     [GeneratedRegex("[A-Z2-7]{4}(?:-[A-Z2-7]{4}){7}")]
     private static partial Regex SetupCodeRegex();
 }
 
-internal sealed record OwnerCredentials(string UserName, string Password, string Key, IReadOnlyList<string> RecoveryCodes);
-
-/// <summary>An authenticator app in a few lines: RFC 6238, HMAC-SHA1, 30 seconds, 6 digits.</summary>
-internal static class Totp
-{
-    public static string Code(string base32Key, DateTimeOffset at)
-    {
-        var key = Decode(base32Key);
-        var step = BitConverter.GetBytes(at.ToUnixTimeSeconds() / 30);
-        if (BitConverter.IsLittleEndian)
-        {
-            Array.Reverse(step);
-        }
-
-        var hash = HMACSHA1.HashData(key, step);
-        var offset = hash[^1] & 0xF;
-        var binary = ((hash[offset] & 0x7F) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
-        return (binary % 1_000_000).ToString("D6");
-    }
-
-    private static byte[] Decode(string input)
-    {
-        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-        var bytes = new List<byte>();
-        var buffer = 0;
-        var bits = 0;
-        foreach (var c in input.TrimEnd('=').ToUpperInvariant())
-        {
-            buffer = (buffer << 5) | alphabet.IndexOf(c);
-            bits += 5;
-            if (bits >= 8)
-            {
-                bytes.Add((byte)((buffer >> (bits - 8)) & 0xFF));
-                bits -= 8;
-            }
-        }
-
-        return [.. bytes];
-    }
-}
+internal sealed record OwnerCredentials(string UserName, string Password);

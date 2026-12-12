@@ -60,8 +60,7 @@ public static class AdminSetup
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(admin.LockoutMinutes);
             })
             .AddEntityFrameworkStores<MailgateDbContext>()
-            .AddSignInManager()
-            .AddDefaultTokenProviders();
+            .AddSignInManager();
 
         // One owner, so a slow hash costs nothing: more iterations than Identity's default.
         services.Configure<PasswordHasherOptions>(options => options.IterationCount = 600_000);

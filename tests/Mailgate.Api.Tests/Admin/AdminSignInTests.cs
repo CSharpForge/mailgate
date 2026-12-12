@@ -7,15 +7,15 @@ using Mailgate.TestSupport;
 
 namespace Mailgate.Api.Tests.Admin;
 
-/// <summary>ADM-003 to ADM-008, ADM-041, ADM-071: signing in with a password and an authenticator code, and the session after it.</summary>
+/// <summary>ADM-003 to ADM-008, ADM-041, ADM-071: signing in with a name and password, and the session after it.</summary>
 [Collection(SqlServerCollection.Name)]
 public partial class AdminSignInTests(SqlServerFixture sql)
 {
-    private static Dictionary<string, string> Fields(string user, string password, string code) =>
-        new() { ["UserName"] = user, ["Password"] = password, ["Code"] = code };
+    private static Dictionary<string, string> Fields(string user, string password) =>
+        new() { ["UserName"] = user, ["Password"] = password };
 
-    private static Task<(HttpResponseMessage Response, string Html)> SignInAsync(AdminHarness admin, HttpClient browser, string user, string password, string code) =>
-        admin.SubmitAsync(browser, "/admin/signin", "/admin/signin", Fields(user, password, code));
+    private static Task<(HttpResponseMessage Response, string Html)> SignInAsync(AdminHarness admin, HttpClient browser, string user, string password) =>
+        admin.SubmitAsync(browser, "/admin/signin", "/admin/signin", Fields(user, password));
 
     private static string WithoutTokens(string html) => TokenValue().Replace(html, "value=\"\"");
 
@@ -26,13 +26,13 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         new SqlAuditLog(new TestDbFactory(admin)).ListAsync(0, 100).GetAwaiter().GetResult();
 
     [Fact]
-    public async Task The_right_name_password_and_code_open_the_interface()
+    public async Task The_right_name_and_password_open_the_interface()
     {
         using var admin = await AdminHarness.StartAsync(sql);
         var owner = await admin.CompleteSetupAsync("the-owner");
         var browser = admin.NewBrowser();
 
-        var (response, _) = await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var (response, _) = await SignInAsync(admin, browser, owner.UserName, owner.Password);
         var home = await admin.GetAsync(browser, "/admin/home");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
@@ -48,7 +48,7 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         var owner = await admin.CompleteSetupAsync();
         var browser = admin.NewBrowser();
 
-        var (response, _) = await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var (response, _) = await SignInAsync(admin, browser, owner.UserName, owner.Password);
 
         var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("mailgate.admin=", StringComparison.Ordinal));
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
@@ -59,18 +59,16 @@ public partial class AdminSignInTests(SqlServerFixture sql)
     }
 
     [Fact]
-    public async Task A_wrong_name_password_or_code_all_get_exactly_the_same_answer()
+    public async Task A_wrong_name_or_password_get_exactly_the_same_answer()
     {
         using var admin = await AdminHarness.StartAsync(sql);
         var owner = await admin.CompleteSetupAsync();
-        var good = Totp.Code(owner.Key, DateTimeOffset.UtcNow);
 
-        var wrongName = await SignInAsync(admin, admin.NewBrowser(), "someone-else", owner.Password, good);
-        var wrongPassword = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, "not the password at all", good);
-        var wrongCode = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, "000000");
-        var noCode = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, "");
+        var wrongName = await SignInAsync(admin, admin.NewBrowser(), "someone-else", owner.Password);
+        var wrongPassword = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, "not the password at all");
+        var noPassword = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, "");
 
-        foreach (var attempt in new[] { wrongPassword, wrongCode, noCode })
+        foreach (var attempt in new[] { wrongPassword, noPassword })
         {
             Assert.Equal(wrongName.Response.StatusCode, attempt.Response.StatusCode);
             Assert.Equal(WithoutTokens(wrongName.Html), WithoutTokens(attempt.Html));
@@ -82,19 +80,16 @@ public partial class AdminSignInTests(SqlServerFixture sql)
     }
 
     [Fact]
-    public async Task A_recovery_code_works_in_place_of_the_authenticator_code_but_only_once()
+    public async Task The_sign_in_page_asks_only_for_the_name_and_the_password()
     {
         using var admin = await AdminHarness.StartAsync(sql);
-        var owner = await admin.CompleteSetupAsync();
-        var recovery = owner.RecoveryCodes[0];
+        await admin.CompleteSetupAsync();
 
-        var first = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, recovery);
-        var again = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, recovery);
-        var other = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, owner.RecoveryCodes[1]);
+        var (_, html) = await admin.GetAsync(admin.NewBrowser(), "/admin/signin");
 
-        Assert.Equal(HttpStatusCode.Redirect, first.Response.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, again.Response.StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, other.Response.StatusCode);
+        var fields = Regex.Matches(html, "<input[^>]*name=\"([^\"]+)\"").Select(m => m.Groups[1].Value).Where(n => n != "__RequestVerificationToken").ToList();
+        Assert.Equal(["UserName", "Password"], fields);
+        Assert.DoesNotContain("authenticator", html, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -104,10 +99,10 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         var owner = await admin.CompleteSetupAsync();
         for (var i = 0; i < 3; i++)
         {
-            await SignInAsync(admin, admin.NewBrowser(), owner.UserName, "wrong password number " + i, "000000");
+            await SignInAsync(admin, admin.NewBrowser(), owner.UserName, "wrong password number " + i);
         }
 
-        var locked = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var locked = await SignInAsync(admin, admin.NewBrowser(), owner.UserName, owner.Password);
 
         Assert.Equal(HttpStatusCode.OK, locked.Response.StatusCode);
         Assert.Contains("Sign-in failed", locked.Html);
@@ -121,11 +116,11 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         var attacker = admin.NewBrowser("10.0.0.50");
         for (var i = 0; i < 3; i++)
         {
-            await SignInAsync(admin, attacker, "nobody", "nothing at all " + i, "000000");
+            await SignInAsync(admin, attacker, "nobody", "nothing at all " + i);
         }
 
-        var blocked = await SignInAsync(admin, attacker, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
-        var elsewhere = await SignInAsync(admin, admin.NewBrowser("10.0.0.51"), owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var blocked = await SignInAsync(admin, attacker, owner.UserName, owner.Password);
+        var elsewhere = await SignInAsync(admin, admin.NewBrowser("10.0.0.51"), owner.UserName, owner.Password);
 
         Assert.Equal(HttpStatusCode.OK, blocked.Response.StatusCode);
         Assert.Contains("Sign-in failed", blocked.Html);
@@ -139,25 +134,24 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         using var admin = await AdminHarness.StartAsync(sql, clock: clock, settings: new() { ["Mailgate:Admin:MaxFailuresPerAddress"] = "2", ["Mailgate:Admin:FailureWindowMinutes"] = "15", ["Mailgate:Admin:MaxFailedSignIns"] = "50" });
         var owner = await admin.CompleteSetupAsync();
         var browser = admin.NewBrowser("10.0.0.50");
-        await SignInAsync(admin, browser, "nobody", "nothing at all 1", "000000");
-        await SignInAsync(admin, browser, "nobody", "nothing at all 2", "000000");
-        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow))).Response.StatusCode);
+        await SignInAsync(admin, browser, "nobody", "nothing at all 1");
+        await SignInAsync(admin, browser, "nobody", "nothing at all 2");
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(admin, browser, owner.UserName, owner.Password)).Response.StatusCode);
 
         clock.Set(clock.GetUtcNow().AddMinutes(16));
 
-        Assert.Equal(HttpStatusCode.Redirect, (await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow))).Response.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await SignInAsync(admin, browser, owner.UserName, owner.Password)).Response.StatusCode);
     }
 
     [Fact]
-    public async Task Failed_sign_ins_are_logged_and_audited_without_the_name_password_or_code_that_was_typed()
+    public async Task Failed_sign_ins_are_logged_and_audited_without_the_name_or_password_that_was_typed()
     {
         using var admin = await AdminHarness.StartAsync(sql);
         var owner = await admin.CompleteSetupAsync();
         const string typedName = "typed-name-xyz";
         const string typedPassword = "typed password 12345 abc";
-        const string typedCode = "987654";
 
-        await SignInAsync(admin, admin.NewBrowser("10.0.0.77"), typedName, typedPassword, typedCode);
+        await SignInAsync(admin, admin.NewBrowser("10.0.0.77"), typedName, typedPassword);
 
         var entries = Audit(admin);
         var failed = Assert.Single(entries, e => e.Action == "signin.failed");
@@ -166,7 +160,6 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         var everything = string.Join('\n', admin.Factory.Logs.Lines) + string.Join('\n', entries.Select(e => $"{e.Action} {e.Target} {e.Address}"));
         Assert.DoesNotContain(typedName, everything);
         Assert.DoesNotContain(typedPassword, everything);
-        Assert.DoesNotContain(typedCode, everything);
         Assert.DoesNotContain(owner.Password, everything);
         Assert.Contains(admin.Factory.Logs.Lines, l => l.Contains("10.0.0.77") && l.Contains("sign-in", StringComparison.OrdinalIgnoreCase));
     }
@@ -194,7 +187,7 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         using var admin = await AdminHarness.StartAsync(sql);
         var owner = await admin.CompleteSetupAsync();
         var browser = admin.NewBrowser();
-        var signIn = await SignInAsync(admin, browser, owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var signIn = await SignInAsync(admin, browser, owner.UserName, owner.Password);
         var cookie = signIn.Response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("mailgate.admin=", StringComparison.Ordinal)).Split(';')[0];
         var (_, home) = await admin.GetAsync(browser, "/admin/home");
 
@@ -235,7 +228,7 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         var owner = await admin.CompleteSetupAsync();
         var browser = admin.NewBrowser();
         var (_, page) = await admin.GetAsync(browser, "/admin/signin");
-        var fields = Fields(owner.UserName, owner.Password, Totp.Code(owner.Key, DateTimeOffset.UtcNow));
+        var fields = Fields(owner.UserName, owner.Password);
 
         var noToken = await admin.PostAsync(browser, "/admin/signin", fields, page, withToken: false);
         var badToken = await browser.PostAsync("/admin/signin", new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["__RequestVerificationToken"] = "not-a-token" }));

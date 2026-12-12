@@ -1,14 +1,15 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Mailgate.Api.Tests.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mailgate.Api.Tests.Admin;
 
-/// <summary>ADM-004, ADM-005, ADM-050 to ADM-057: creating the one owner account on the first-run setup page.</summary>
+/// <summary>ADM-004, ADM-005, ADM-050 to ADM-057: creating the one owner account on the first-run setup page (one step, no second factor).</summary>
 [Collection(SqlServerCollection.Name)]
-public class AdminSetupTests(SqlServerFixture sql)
+public partial class AdminSetupTests(SqlServerFixture sql)
 {
-    private static Dictionary<string, string> Begin(string code, string user = "owner", string password = AdminHarness.Password, string? confirm = null) => new()
+    private static Dictionary<string, string> Fields(string code, string user = "owner", string password = AdminHarness.Password, string? confirm = null) => new()
     {
         ["SetupCode"] = code,
         ["UserName"] = user,
@@ -16,8 +17,17 @@ public class AdminSetupTests(SqlServerFixture sql)
         ["ConfirmPassword"] = confirm ?? password,
     };
 
-    private static Task<(HttpResponseMessage Response, string Html)> BeginAsync(AdminHarness admin, HttpClient browser, Dictionary<string, string> fields) =>
-        admin.SubmitAsync(browser, "/admin/setup", "/admin/setup?handler=Begin", fields);
+    private static Task<(HttpResponseMessage Response, string Html)> SetupAsync(AdminHarness admin, HttpClient browser, Dictionary<string, string> fields) =>
+        admin.SubmitAsync(browser, "/admin/setup", "/admin/setup", fields);
+
+    private static async Task<int> UserCountAsync(AdminHarness admin)
+    {
+        await using var db = admin.OpenDatabase();
+        return await db.Users.CountAsync();
+    }
+
+    [GeneratedRegex("<input[^>]*name=\"([^\"]+)\"")]
+    private static partial Regex InputName();
 
     [Fact]
     public async Task With_the_interface_on_and_no_owner_a_one_time_code_is_written_to_the_log_once()
@@ -40,17 +50,16 @@ public class AdminSetupTests(SqlServerFixture sql)
         }
 
         using var second = await AdminHarness.StartAsync(sql, connection);
-        var result = await BeginAsync(second, second.NewBrowser(), Begin(oldCode));
+        var result = await SetupAsync(second, second.NewBrowser(), Fields(oldCode));
 
         Assert.NotEqual(oldCode, second.SetupCode);
         Assert.Equal(HttpStatusCode.OK, result.Response.StatusCode);
         Assert.Contains("setup code", result.Html, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("authenticator-key", result.Html);
-        Assert.Empty(await second.OpenDatabase().Users.ToListAsync());
+        Assert.Equal(0, await UserCountAsync(second));
     }
 
     [Fact]
-    public async Task The_whole_setup_creates_one_owner_with_a_hashed_password_and_two_factor_on()
+    public async Task Setup_creates_one_owner_with_a_hashed_password_who_can_sign_in_at_once()
     {
         using var admin = await AdminHarness.StartAsync(sql);
 
@@ -59,29 +68,41 @@ public class AdminSetupTests(SqlServerFixture sql)
         await using var db = admin.OpenDatabase();
         var user = await db.Users.SingleAsync();
         Assert.Equal("the-owner", user.UserName);
-        Assert.True(user.TwoFactorEnabled);
         Assert.NotNull(user.PasswordHash);
         Assert.DoesNotContain(AdminHarness.Password, user.PasswordHash);
-        Assert.Equal(10, owner.RecoveryCodes.Count);
-        Assert.Equal(10, owner.RecoveryCodes.Distinct().Count());
+        Assert.False(user.TwoFactorEnabled);
+        Assert.Empty(await db.UserTokens.ToListAsync()); // no authenticator key, no recovery codes
+        await admin.SignInAsync(owner);
     }
 
     [Fact]
-    public async Task The_setup_page_shows_the_secret_key_as_text_and_no_qr_code_or_script()
+    public async Task Setup_asks_for_the_code_a_name_and_the_password_and_shows_no_authenticator_key_or_recovery_codes()
     {
         using var admin = await AdminHarness.StartAsync(sql);
+        var browser = admin.NewBrowser();
 
-        var (response, html) = await BeginAsync(admin, admin.NewBrowser(), Begin(admin.SetupCode!));
+        var (_, page) = await admin.GetAsync(browser, "/admin/setup");
+        var (response, done) = await SetupAsync(admin, browser, Fields(admin.SetupCode!));
 
+        var fields = InputName().Matches(page).Select(m => m.Groups[1].Value).Where(n => n != "__RequestVerificationToken").ToList();
+        Assert.Equal(["SetupCode", "UserName", "Password", "ConfirmPassword"], fields);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Matches("id=\"authenticator-key\">[A-Z2-7 ]{32,}<", html);
-        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("<img", html, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("<canvas", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/admin/signin", done);
+        foreach (var html in new[] { page, done })
+        {
+            Assert.DoesNotContain("authenticator", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("recovery", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("<img", html, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
-    [Fact]
-    public async Task Once_an_owner_exists_the_setup_page_and_its_actions_answer_like_an_unknown_path_and_the_code_is_dead()
+    [Theory]
+    [InlineData("/admin/setup")]
+    [InlineData("/admin/setup?handler=Begin")]
+    [InlineData("/admin/setup?handler=Complete")]
+    [InlineData("/admin/setup?handler=Anything")]
+    public async Task Once_an_owner_exists_the_setup_page_and_any_action_on_it_answer_like_an_unknown_path_and_the_code_is_dead(string path)
     {
         using var admin = await AdminHarness.StartAsync(sql);
         var code = admin.SetupCode!;
@@ -89,14 +110,12 @@ public class AdminSetupTests(SqlServerFixture sql)
         var browser = admin.NewBrowser();
         var (_, page) = await admin.GetAsync(browser, "/admin/signin");
 
-        var get = await browser.GetAsync("/admin/setup");
-        var post = await admin.PostAsync(browser, "/admin/setup?handler=Begin", Begin(code, "second-owner"), page);
-        var complete = await admin.PostAsync(browser, "/admin/setup?handler=Complete", new Dictionary<string, string> { ["Step"] = "x", ["Code"] = "123456" }, page);
+        var get = await browser.GetAsync(path);
+        var post = await admin.PostAsync(browser, path, Fields(code, "second-owner"), page);
 
         Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, post.Response.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, complete.Response.StatusCode);
-        Assert.Equal(1, await admin.OpenDatabase().Users.CountAsync());
+        Assert.Equal(1, await UserCountAsync(admin));
         Assert.Equal(1, admin.Factory.Logs.Lines.Count(l => l.Contains(code)));
     }
 
@@ -106,11 +125,10 @@ public class AdminSetupTests(SqlServerFixture sql)
         using var admin = await AdminHarness.StartAsync(sql);
         const string typed = "WRNG-CODE-WRNG-CODE-WRNG-CODE-WRNG-CODE";
 
-        var (response, html) = await BeginAsync(admin, admin.NewBrowser(), Begin(typed));
+        var (response, _) = await SetupAsync(admin, admin.NewBrowser(), Fields(typed));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.DoesNotContain("authenticator-key", html);
-        Assert.Empty(await admin.OpenDatabase().Users.ToListAsync());
+        Assert.Equal(0, await UserCountAsync(admin));
         Assert.DoesNotContain(admin.Factory.Logs.Lines, l => l.Contains(typed) || l.Contains(AdminHarness.Password));
         Assert.Contains(admin.Factory.Logs.Lines, l => l.Contains("setup code", StringComparison.OrdinalIgnoreCase) && l.Contains("refused", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(await new Mailgate.Infrastructure.Audit.SqlAuditLog(new TestDbFactory(admin)).ListAsync(0, 10), e => e.Action == "setup.failed");
@@ -123,14 +141,14 @@ public class AdminSetupTests(SqlServerFixture sql)
         var attacker = admin.NewBrowser("10.0.0.50");
         for (var i = 0; i < 3; i++)
         {
-            await BeginAsync(admin, attacker, Begin("AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"));
+            await SetupAsync(admin, attacker, Fields("AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"));
         }
 
-        var blocked = await BeginAsync(admin, attacker, Begin(admin.SetupCode!));
-        var elsewhere = await BeginAsync(admin, admin.NewBrowser("10.0.0.51"), Begin(admin.SetupCode!));
+        await SetupAsync(admin, attacker, Fields(admin.SetupCode!));
+        Assert.Equal(0, await UserCountAsync(admin));
 
-        Assert.DoesNotContain("authenticator-key", blocked.Html);
-        Assert.Contains("authenticator-key", elsewhere.Html);
+        await SetupAsync(admin, admin.NewBrowser("10.0.0.51"), Fields(admin.SetupCode!));
+        Assert.Equal(1, await UserCountAsync(admin));
     }
 
     [Theory]
@@ -140,12 +158,11 @@ public class AdminSetupTests(SqlServerFixture sql)
     {
         using var admin = await AdminHarness.StartAsync(sql);
 
-        var (response, html) = await BeginAsync(admin, admin.NewBrowser(), Begin(admin.SetupCode!, password: password, confirm: confirm));
+        var (response, html) = await SetupAsync(admin, admin.NewBrowser(), Fields(admin.SetupCode!, password: password, confirm: confirm));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains(expected, html);
-        Assert.DoesNotContain("authenticator-key", html);
-        Assert.Empty(await admin.OpenDatabase().Users.ToListAsync());
+        Assert.Equal(0, await UserCountAsync(admin));
     }
 
     [Theory]
@@ -155,89 +172,52 @@ public class AdminSetupTests(SqlServerFixture sql)
     {
         using var admin = await AdminHarness.StartAsync(sql);
 
-        var (_, html) = await BeginAsync(admin, admin.NewBrowser(), Begin(admin.SetupCode!, user: user));
+        await SetupAsync(admin, admin.NewBrowser(), Fields(admin.SetupCode!, user: user));
 
-        Assert.DoesNotContain("authenticator-key", html);
-        Assert.Empty(await admin.OpenDatabase().Users.ToListAsync());
+        Assert.Equal(0, await UserCountAsync(admin));
     }
 
     [Fact]
-    public async Task A_wrong_authenticator_code_does_not_finish_setup_and_the_account_cannot_sign_in()
-    {
-        using var admin = await AdminHarness.StartAsync(sql);
-        var browser = admin.NewBrowser();
-        var begin = await BeginAsync(admin, browser, Begin(admin.SetupCode!));
-        var key = AdminHarness.KeyFrom(begin.Html);
-        var wrong = Totp.Code(key, DateTimeOffset.UtcNow.AddHours(-5));
-
-        var complete = await admin.PostAsync(browser, "/admin/setup?handler=Complete",
-            new Dictionary<string, string> { ["Step"] = AdminHarness.StepFrom(begin.Html), ["Code"] = wrong }, begin.Html);
-
-        Assert.Equal(HttpStatusCode.OK, complete.Response.StatusCode);
-        Assert.Empty(AdminHarness.RecoveryCodesFrom(complete.Html));
-        Assert.False((await admin.OpenDatabase().Users.SingleAsync()).TwoFactorEnabled);
-
-        var signIn = await admin.SubmitAsync(admin.NewBrowser(), "/admin/signin", "/admin/signin", new Dictionary<string, string>
-        {
-            ["UserName"] = "owner", ["Password"] = AdminHarness.Password, ["Code"] = Totp.Code(key, DateTimeOffset.UtcNow),
-        });
-        Assert.Equal(HttpStatusCode.OK, signIn.Response.StatusCode); // refused, not redirected into the interface
-        Assert.True(admin.SetupCode is not null);
-    }
-
-    [Fact]
-    public async Task An_unfinished_setup_can_be_restarted_and_leaves_only_the_new_account()
-    {
-        using var admin = await AdminHarness.StartAsync(sql);
-        await BeginAsync(admin, admin.NewBrowser(), Begin(admin.SetupCode!, user: "first-try"));
-
-        var owner = await admin.CompleteSetupAsync("second-try");
-
-        var users = await admin.OpenDatabase().Users.ToListAsync();
-        var user = Assert.Single(users);
-        Assert.Equal("second-try", user.UserName);
-        Assert.True(user.TwoFactorEnabled);
-        Assert.Equal(10, owner.RecoveryCodes.Count);
-    }
-
-    [Fact]
-    public async Task Two_setups_that_overlap_end_with_exactly_one_owner()
+    public async Task Two_setups_at_the_same_moment_end_with_exactly_one_owner()
     {
         using var admin = await AdminHarness.StartAsync(sql);
         var a = admin.NewBrowser();
         var b = admin.NewBrowser();
-        var beginA = await BeginAsync(admin, a, Begin(admin.SetupCode!, user: "owner-a"));
-        var beginB = await BeginAsync(admin, b, Begin(admin.SetupCode!, user: "owner-b"));
+        var (_, pageA) = await admin.GetAsync(a, "/admin/setup");
+        var (_, pageB) = await admin.GetAsync(b, "/admin/setup");
 
-        var finish = await Task.WhenAll(
-            Complete(admin, a, beginA.Html),
-            Complete(admin, b, beginB.Html));
+        await Task.WhenAll(
+            admin.PostAsync(a, "/admin/setup", Fields(admin.SetupCode!, user: "owner-a"), pageA),
+            admin.PostAsync(b, "/admin/setup", Fields(admin.SetupCode!, user: "owner-b"), pageB));
 
-        var owners = await admin.OpenDatabase().Users.Where(u => u.TwoFactorEnabled).ToListAsync();
-        Assert.Single(owners);
-        Assert.Single(finish, f => f.Count == 10);
+        Assert.Equal(1, await UserCountAsync(admin));
     }
 
-    private static async Task<IReadOnlyList<string>> Complete(AdminHarness admin, HttpClient browser, string beginHtml)
+    [Fact]
+    public async Task An_owner_made_before_the_second_factor_was_removed_signs_in_with_the_password_alone()
     {
-        var key = AdminHarness.KeyFrom(beginHtml);
-        var result = await admin.PostAsync(browser, "/admin/setup?handler=Complete",
-            new Dictionary<string, string> { ["Step"] = AdminHarness.StepFrom(beginHtml), ["Code"] = Totp.Code(key, DateTimeOffset.UtcNow) }, beginHtml);
-        return AdminHarness.RecoveryCodesFrom(result.Html);
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        await using (var db = admin.OpenDatabase())
+        {
+            await db.Database.ExecuteSqlRawAsync("UPDATE AspNetUsers SET TwoFactorEnabled = 1");
+        }
+
+        await admin.SignInAsync(owner);
     }
 
     [Fact]
     public async Task Creating_the_owner_is_recorded_in_the_audit_log_with_the_callers_address_and_no_secret()
     {
         using var admin = await AdminHarness.StartAsync(sql);
-        var owner = await admin.CompleteSetupAsync("the-owner");
+        await admin.CompleteSetupAsync("the-owner");
 
         var entries = await new Mailgate.Infrastructure.Audit.SqlAuditLog(new TestDbFactory(admin)).ListAsync(0, 20);
 
         var created = Assert.Single(entries, e => e.Action == "owner.created");
         Assert.Equal("the-owner", created.Target);
         Assert.Equal("local", created.Address);
-        Assert.DoesNotContain(entries, e => (e.Target ?? "").Contains(AdminHarness.Password) || (e.Target ?? "").Contains(owner.Key));
+        Assert.DoesNotContain(entries, e => (e.Target ?? "").Contains(AdminHarness.Password));
     }
 
     [Fact]
@@ -271,14 +251,14 @@ public class AdminSetupTests(SqlServerFixture sql)
         using var second = await AdminHarness.StartAsync(sql, connection);
         var attempt = await second.SubmitAsync(second.NewBrowser(), "/admin/signin", "/admin/signin", new Dictionary<string, string>
         {
-            ["UserName"] = owner.UserName, ["Password"] = owner.Password, ["Code"] = Totp.Code(owner.Key, DateTimeOffset.UtcNow),
+            ["UserName"] = owner.UserName, ["Password"] = owner.Password,
         });
         Assert.Equal(HttpStatusCode.OK, attempt.Response.StatusCode);
 
         Assert.NotNull(second.SetupCode);
         Assert.Equal(HttpStatusCode.OK, (await second.NewBrowser().GetAsync("/admin/setup")).StatusCode);
         var again = await second.CompleteSetupAsync("new-owner");
-        Assert.Equal(10, again.RecoveryCodes.Count);
+        await second.SignInAsync(again);
     }
 }
 
