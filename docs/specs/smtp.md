@@ -1,0 +1,67 @@
+# Spec: SMTP provider adapter
+
+Status: Implemented
+ID prefix: SMT
+Owner area: src/Mailgate.Infrastructure/Providers/Smtp; src/Mailgate.Infrastructure/Providers/ProviderAdapters.cs (registration)
+
+## Purpose
+
+Sends one queued message through an SMTP server the owner already has, such as the IONOS mailbox of a domain whose mail is hosted
+there, and translates the server's answer into the outcomes the dispatcher understands (see queue.md): sent, quota exhausted, temporary
+failure, permanent failure. The domain's existing SPF and DKIM records already cover that server, so no new DNS records are needed.
+
+## Requirements
+
+- **SMT-001** The adapter MUST connect to the configured host and port with TLS, either from the start (`SSL/TLS`, usually port 465) or by STARTTLS (`STARTTLS`, usually port 587). It MUST NOT send over an unencrypted connection, and the server's certificate MUST be validated. — tests: SmtpProviderTests
+- **SMT-002** It MUST authenticate with the configured user name and password before sending. — tests: SmtpProviderTests
+- **SMT-003** The message MUST have the From address with the site's display name, the single recipient, a Reply-To only when one is set, the subject, and the bodies: text only, HTML only, or both as `multipart/alternative`. — tests: SmtpProviderTests
+- **SMT-004** A message the server accepts MUST be reported as sent, with the message's `Message-Id` as the provider message id. — tests: SmtpProviderTests
+- **SMT-005** A temporary (4xx) reply whose text speaks of a limit, quota, rate or too many messages MUST be reported as quota exhausted, so rotation moves on. Any other 4xx reply MUST be reported as a temporary failure. — tests: SmtpProviderTests
+- **SMT-006** A failed authentication MUST be reported as a temporary failure saying the account needs attention, so messages wait instead of being lost. — tests: SmtpProviderTests
+- **SMT-007** A permanent (5xx) reply to the sender, the recipient or the message MUST be reported as a permanent failure naming the reply code. — tests: SmtpProviderTests
+- **SMT-008** A connection error, a TLS failure, a protocol error and a timeout (30 seconds) MUST be reported as temporary failures. A cancellation the caller asked for MUST propagate. — tests: SmtpProviderTests
+- **SMT-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body, the user name or the password. — tests: SmtpProviderTests
+- **SMT-010** The adapter MUST refuse to be built without a plain host name, a port from 1 to 65535, a security choice of `SSL/TLS` or `STARTTLS`, a user name, a password and a valid From address; the Providers page MUST name the field (provider-setup.md). — tests: SmtpProviderTests, ProviderAdaptersTests
+- **SMT-011** Each send MUST use its own connection, closed afterwards (with QUIT) whatever the outcome. — tests: SmtpProviderTests
+- **SMT-012** SMTP has no webhooks: the provider MUST have no webhook endpoint and the page MUST NOT ask for a webhook secret. — tests: ProviderAdaptersTests
+
+## Behaviour and edge cases
+
+- The adapter name is `smtp`, shown as "SMTP server". It is added on the admin interface's Providers page. One SMTP server can be set up (one account per provider type).
+- **IONOS** documents the outgoing server `smtp.ionos.com`, port 465 (SSL/TLS) or port 587 with STARTTLS
+  (https://www.ionos.com/help/email/general-topics/ionos-mail-server-details-for-imap-pop3-and-smtp/). The user name is the mailbox address.
+  Mail Basic and Mail Business mailboxes may send 50 emails an hour in their first 7 days, rising to 500 an hour after 30 days, and answer
+  `450 Mail send limit exceeded` beyond that (https://www.ionos.com/help/email/general-topics/what-restrictions-apply-to-sending-bulk-emails/).
+  That reply is reported as quota exhausted (SMT-005), so with a Daily window IONOS is skipped until 00:00 UTC (the owner chose not to add an hourly window, 2026-12-12).
+- The From address on the Providers page must be one the mailbox may send as: for IONOS, the mailbox's own address (or an alias of it).
+- A recipient refused at `RCPT TO` with 5xx fails the message (SMT-007). An address that bounces later is reported by a bounce email to the
+  mailbox, which mailgate does not read, so SMTP bounces do not reach the suppression list.
+- Messages are built by MimeKit, which encodes non-ASCII headers and bodies and folds long lines; header values cannot carry line breaks.
+
+## Security and privacy notes
+
+The password is stored encrypted with the other provider values (provider-setup.md) and sent only after TLS is established (SMT-001), to the
+configured server. Certificate validation is never switched off. The server's reply text is shortened and stripped of the recipient,
+Reply-To, subject, bodies, user name and password before it is stored as a message's error (SMT-009).
+
+## Configuration
+
+Nothing in configuration. On the Providers page the owner enters the host, port, security (`SSL/TLS` or `STARTTLS`), user name and password,
+and the free limit and window (suggested: 500 a day; check your own mailbox's limit).
+
+## Verification
+
+`SmtpProviderTests` drive the adapter through a fake SMTP session that records what it was asked and throws MailKit's own exception types.
+`ProviderAdaptersTests` build it from the page's fields. The MailKit session itself (connect, TLS, authenticate, send) is checked by hand
+against the owner's real server once credentials are entered: send one message from a site and see it arrive.
+
+## Known limitations
+
+- No delivery reports or bounce tracking (SMT-012, Behaviour).
+- No hourly quota window (see Behaviour).
+- A new connection per message: fine for a few sites, slower than pooling for large volumes.
+- The library is MailKit 5.1.0 (MIT, .NET Foundation; the replacement Microsoft's documentation names for `System.Net.Mail.SmtpClient`), confirmed by the owner on 2026-12-12. It brings MimeKit.Core 5.1.0 (MIT).
+
+## Change log
+
+- 2026-12-12: New spec and adapter (SMT-001 to SMT-012), at the owner's request, so an existing mailbox such as IONOS can send for mailgate.

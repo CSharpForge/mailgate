@@ -9,6 +9,7 @@ using Mailgate.Infrastructure.Providers.Mailgun;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Mailtrap;
 using Mailgate.Infrastructure.Providers.Resend;
+using Mailgate.Infrastructure.Providers.Smtp;
 using Mailgate.Infrastructure.Providers.Smtp2go;
 
 namespace Mailgate.Infrastructure.Providers;
@@ -225,6 +226,66 @@ public sealed class MailerSendAdapter(Func<HttpClient> http) : HttpProviderAdapt
     public override IWebhookReceiver CreateReceiver(string secret) => new MailerSendWebhookReceiver(secret);
 }
 
+/// <summary>
+/// Any SMTP server with TLS, such as an IONOS mailbox (docs/specs/smtp.md). It sends over SMTP with MailKit rather than HTTP, so it has no use
+/// for the HttpClient factory, and SMTP gives no delivery reports, so it has no webhooks.
+/// </summary>
+public sealed class SmtpAdapter(Func<ISmtpSession>? sessions = null) : IProviderAdapter
+{
+    public const string SslOnConnect = "SSL/TLS";
+    public const string StartTls = "STARTTLS";
+
+    private readonly Func<ISmtpSession> _sessions = sessions ?? (() => new MailKitSmtpSession());
+
+    public string Name => SmtpProvider.ProviderName;
+
+    public string DisplayName => "SMTP server";
+
+    public IReadOnlyList<ProviderField> Fields { get; } =
+    [
+        new("Host", "Server", Secret: false, "For an IONOS mailbox: smtp.ionos.com."),
+        new("Port", "Port", Secret: false, "465 with SSL/TLS, or 587 with STARTTLS."),
+        new("Security", "Encryption", Secret: false, "Plain, unencrypted SMTP is not offered.", [SslOnConnect, StartTls]),
+        new("UserName", "User name", Secret: false, "Usually the mailbox address."),
+        new("Password", "Password", Secret: true, "The mailbox password."),
+    ];
+
+    /// <summary>IONOS allows 500 an hour once a mailbox is 30 days old (50 in its first week); 500 a day is a safe start.</summary>
+    public QuotaPolicy SuggestedQuota { get; } = new(500, QuotaWindow.Daily);
+
+    public bool HasWebhooks => false;
+
+    public string? WebhookSecretHint => null;
+
+    public IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress)
+    {
+        if (!int.TryParse(values.GetValueOrDefault("Port"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port))
+        {
+            throw new ArgumentException("The SMTP port must be a number from 1 to 65535 (usually 465 or 587).", nameof(values));
+        }
+
+        var security = values.GetValueOrDefault("Security") switch
+        {
+            SslOnConnect => SmtpSecurity.SslOnConnect,
+            StartTls => SmtpSecurity.StartTls,
+            _ => throw new ArgumentException("The SMTP security must be SSL/TLS or STARTTLS.", nameof(values)),
+        };
+
+        return new SmtpProvider(_sessions, new SmtpOptions
+        {
+            Host = values.GetValueOrDefault("Host") ?? string.Empty,
+            Port = port,
+            Security = security,
+            UserName = values.GetValueOrDefault("UserName") ?? string.Empty,
+            Password = values.GetValueOrDefault("Password") ?? string.Empty,
+            SenderAddress = senderAddress,
+        });
+    }
+
+    public IWebhookReceiver CreateReceiver(string secret) =>
+        throw new ArgumentException("SMTP gives no delivery reports, so it has no webhooks.", nameof(secret));
+}
+
 /// <summary>Every real adapter, for registration.</summary>
 public static class ProviderAdapters
 {
@@ -238,5 +299,6 @@ public static class ProviderAdapters
         new MailgunAdapter(http),
         new ElasticEmailAdapter(http),
         new MailerSendAdapter(http),
+        new SmtpAdapter(),
     ];
 }

@@ -21,8 +21,8 @@ understands (see queue.md): sent, quota exhausted, temporary failure, permanent 
 - **BRV-007** HTTP 408, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: BrevoProviderTests
 - **BRV-008** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: BrevoProviderTests
 - **BRV-009** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: BrevoProviderTests
-- **BRV-010** Adding `brevo` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
-- **BRV-011** Adding `brevo` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
+- **BRV-010** Adding `brevo` on the Providers page MUST be refused while its API key or the From address is missing, naming the field (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
+- **BRV-011** Adding `brevo` on the Providers page with its API key and a From address MUST succeed, and the provider MUST be used from the next send (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **BRV-012** On success the adapter MUST return Brevo's `messageId` (or the first of `messageIds`) as the provider message id. — tests: BrevoProviderTests
 
 ## Behaviour and edge cases
@@ -62,6 +62,7 @@ owner has a Brevo account, a verified sender and an API key.
 
 ## Change log
 
+- 2026-12-12: BRV-010 and BRV-011 had become identical; BRV-010 is now the refusal, BRV-011 the success.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added BRV-012 (provider message id).
 - 2026-12-04: Initial draft (BRV-001 to BRV-011).

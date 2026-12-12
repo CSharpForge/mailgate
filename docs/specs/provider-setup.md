@@ -44,9 +44,9 @@ no provider at all, and holds that mail in the queue until one is added.
 
 ## Behaviour and edge cases
 
-- **Provider types.** Each adapter (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email, MailerSend) describes itself: its name, its fields (label, secret or not, choices), whether it has webhooks, and its documented free quota. The page is built from that description, so a new adapter needs no change to the page, the store or rotation.
+- **Provider types.** Each adapter (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email, MailerSend, and an SMTP server such as an IONOS mailbox) describes itself: its name, its fields (label, secret or not, choices), whether it has webhooks, and its documented free quota. The page is built from that description, so a new adapter needs no change to the page, the store or rotation.
 - **One account per provider type.** A provider's name is its type (`brevo`, `mailgun`, ...). Usage counts are kept by name, so removing a provider and adding it again continues its counts.
-- **Fields per type:** Brevo: API key. Mailjet: API key, secret key. Mailtrap: API token. Resend: API key. SMTP2GO: API key. Mailgun: API key, sending domain, region (`US` or `EU`). Elastic Email: API key (SendHttp access; no webhooks on the free plan). MailerSend: API token. Secret fields are typed into password inputs.
+- **Fields per type:** Brevo: API key. Mailjet: API key, secret key. Mailtrap: API token. Resend: API key. SMTP2GO: API key. Mailgun: API key, sending domain, region (`US` or `EU`). Elastic Email: API key (SendHttp access; no webhooks on the free plan). MailerSend: API token. SMTP server: host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password (no webhooks; smtp.md). Secret fields are typed into password inputs.
 - **No provider yet.** Messages are accepted and stay `Queued`. Every minute the worker looks again; nothing is counted against the retry limit, so a message can wait as long as it takes the owner to add a provider.
 - **No From address yet.** Providers cannot be added until there is one, because every adapter needs it. Changing the From address rebuilds every adapter.
 - **Unreadable secrets.** If `Mailgate:Secrets:Key` is lost or changed, stored providers cannot be decrypted. Mailgate keeps running (without them), and the owner re-enters each provider's credentials on its edit page. The webhook secret of such a provider is gone too and must be entered again.
@@ -78,4 +78,5 @@ Core rules (`ProviderAdminTests`, `ProviderRosterTests`) use in-memory stores an
 
 ## Change log
 
+- 2026-12-12: The SMTP adapter (smtp.md) is a new provider type; nothing here changed.
 - 2026-12-12: New spec, at the owner's request: providers and the From address move from configuration into the database and are set up in the admin interface (PRV-001 to PRV-016). Mailgate now starts without providers and holds mail until one is added.

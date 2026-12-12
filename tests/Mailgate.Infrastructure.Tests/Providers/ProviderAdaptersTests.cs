@@ -14,7 +14,12 @@ public class ProviderAdaptersTests
 
     private static Dictionary<string, string> Valid(IProviderAdapter adapter) => adapter.Fields.ToDictionary(
         f => f.Key,
-        f => f.Choices?.First() ?? (f.Key == "Domain" ? "mail.example.test" : "not-a-real-value-for-tests"));
+        f => f.Choices?.First() ?? f.Key switch
+        {
+            "Domain" or "Host" => "mail.example.test",
+            "Port" => "587",
+            _ => "not-a-real-value-for-tests",
+        });
 
     public static TheoryData<string> Names() => new(ProviderAdapters.All(() => new HttpClient()).Select(a => a.Name));
 
@@ -33,6 +38,7 @@ public class ProviderAdaptersTests
             ["mailgun"] = (100, "Daily"),
             ["elasticemail"] = (100, "Daily"),
             ["mailersend"] = (16, "Daily"),
+            ["smtp"] = (500, "Daily"),
         }, quotas);
     }
 
@@ -85,7 +91,7 @@ public class ProviderAdaptersTests
         var adapter = Adapter(name);
         if (!adapter.HasWebhooks)
         {
-            Assert.Equal("elasticemail", name);
+            Assert.Contains(name, new[] { "elasticemail", "smtp" });
             Assert.Throws<ArgumentException>(() => adapter.CreateReceiver("anything"));
             return;
         }
@@ -103,5 +109,30 @@ public class ProviderAdaptersTests
         var error = Assert.Throws<ArgumentException>(() => Adapter("resend").CreateReceiver(secret));
 
         Assert.DoesNotContain(secret, error.Message);
+    }
+
+    [Fact]
+    public void Smtp_asks_for_host_port_security_user_name_and_password_and_offers_only_encrypted_choices()
+    {
+        var smtp = Adapter("smtp");
+
+        Assert.Equal(["Host", "Port", "Security", "UserName", "Password"], smtp.Fields.Select(f => f.Key));
+        Assert.Equal(["Password"], smtp.Fields.Where(f => f.Secret).Select(f => f.Key));
+        Assert.Equal(["SSL/TLS", "STARTTLS"], smtp.Fields.Single(f => f.Key == "Security").Choices);
+        Assert.False(smtp.HasWebhooks);
+        Assert.Equal("smtp", smtp.CreateSender(Valid(smtp), Sender).Name);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("0")]
+    [InlineData("70000")]
+    public void Smtp_refuses_a_port_that_is_not_a_number_from_1_to_65535(string port)
+    {
+        var smtp = Adapter("smtp");
+        var values = Valid(smtp);
+        values["Port"] = port;
+
+        Assert.Contains("port", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values, Sender)).Message, StringComparison.OrdinalIgnoreCase);
     }
 }
