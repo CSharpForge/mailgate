@@ -125,6 +125,9 @@ public class ApiStartupTests
         { "mailtrap", "Mailgate:Mailtrap:ApiToken", "Mailgate:Sender:Address" },
         { "smtp2go", "Mailgate:Smtp2go:ApiKey", "Mailgate:Sender:Address" },
         { "smtp2go", "Mailgate:Sender:Address", "Mailgate:Smtp2go:ApiKey" },
+        { "mailgun", "Mailgate:Mailgun:ApiKey", "Mailgate:Mailgun:Domain" },
+        { "mailgun", "Mailgate:Mailgun:Domain", "Mailgate:Sender:Address" },
+        { "mailgun", "Mailgate:Sender:Address", "Mailgate:Mailgun:ApiKey" },
     };
 
     private static readonly Dictionary<string, string> AllCredentials = new()
@@ -135,6 +138,8 @@ public class ApiStartupTests
         ["Mailgate:Mailjet:SecretKey"] = "not-a-real-secret-for-tests",
         ["Mailgate:Mailtrap:ApiToken"] = "not-a-real-token-for-tests",
         ["Mailgate:Smtp2go:ApiKey"] = "not-a-real-key-for-tests",
+        ["Mailgate:Mailgun:ApiKey"] = "not-a-real-key-for-tests",
+        ["Mailgate:Mailgun:Domain"] = "mail.example.test",
     };
 
     private static MailgateFactory ProviderFactory(string provider, string? omit)
@@ -165,6 +170,7 @@ public class ApiStartupTests
     [InlineData("mailjet")]
     [InlineData("mailtrap")]
     [InlineData("smtp2go")]
+    [InlineData("mailgun")]
     public void A_provider_in_the_rotation_with_all_its_settings_starts(string provider)
     {
         using var factory = ProviderFactory(provider, omit: null);
@@ -178,7 +184,7 @@ public class ApiStartupTests
     public void All_providers_can_be_in_the_rotation_together()
     {
         using var factory = new MailgateFactory { ConfigureProviders = false, RegisterProvider = false };
-        var names = new[] { "brevo", "mailjet", "mailtrap", "resend", "smtp2go" };
+        var names = new[] { "brevo", "mailjet", "mailtrap", "resend", "smtp2go", "mailgun" };
         for (var i = 0; i < names.Length; i++)
         {
             factory.ExtraSettings[$"Mailgate:Rotation:Providers:{i}:Name"] = names[i];
@@ -191,6 +197,32 @@ public class ApiStartupTests
         {
             factory.ExtraSettings[key] = value;
         }
+
+        using var client = factory.CreateClient();
+
+        Assert.NotNull(client);
+    }
+
+    [Theory]
+    [InlineData("AU")]
+    [InlineData("europe")]
+    public void An_unknown_mailgun_region_refuses_to_start_and_names_the_setting(string region)
+    {
+        var factory = ProviderFactory("mailgun", omit: null);
+        factory.ExtraSettings["Mailgate:Mailgun:Region"] = region;
+
+        var error = StartFails(factory);
+
+        Assert.Contains("Mailgate:Mailgun:Region", AllMessages(error));
+    }
+
+    [Theory]
+    [InlineData("EU")]
+    [InlineData("us")]
+    public void A_known_mailgun_region_starts(string region)
+    {
+        using var factory = ProviderFactory("mailgun", omit: null);
+        factory.ExtraSettings["Mailgate:Mailgun:Region"] = region;
 
         using var client = factory.CreateClient();
 

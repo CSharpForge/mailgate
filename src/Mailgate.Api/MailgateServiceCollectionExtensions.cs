@@ -11,6 +11,7 @@ using Mailgate.Core.Webhooks;
 using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Sites;
 using Mailgate.Infrastructure.Suppression;
+using Mailgate.Infrastructure.Providers.Mailgun;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Mailtrap;
 using Mailgate.Infrastructure.Providers.Resend;
@@ -155,6 +156,17 @@ public static class MailgateServiceCollectionExtensions
                 return new Smtp2goOptions { ApiKey = o.Smtp2go.ApiKey, SenderAddress = o.Sender.Address };
             });
         }
+
+        if (Listed(MailgunProvider.ProviderName))
+        {
+            // Checked now: an unknown region must stop the start, naming the setting.
+            var baseAddress = MailgunOptions.BaseAddressFor(configuration["Mailgate:Mailgun:Region"]);
+            AddAdapter<MailgunProvider, MailgunOptions>(services, baseAddress.ToString(), sp =>
+            {
+                var o = Options(sp);
+                return new MailgunOptions { ApiKey = o.Mailgun.ApiKey, Domain = o.Mailgun.Domain, SenderAddress = o.Sender.Address };
+            });
+        }
     }
 
     /// <summary>
@@ -179,6 +191,7 @@ public static class MailgateServiceCollectionExtensions
         Add(MailtrapProvider.ProviderName, "Mailgate:Webhooks:Mailtrap:SigningSecret", o => o.Webhooks.Mailtrap.SigningSecret, s => new MailtrapWebhookReceiver(s));
         Add(ResendProvider.ProviderName, "Mailgate:Webhooks:Resend:SigningSecret", o => o.Webhooks.Resend.SigningSecret, s => new ResendWebhookReceiver(s));
         Add(Smtp2goProvider.ProviderName, "Mailgate:Webhooks:Smtp2go:Secret", o => o.Webhooks.Smtp2go.Secret, s => new Smtp2goWebhookReceiver(s));
+        Add(MailgunProvider.ProviderName, "Mailgate:Webhooks:Mailgun:SigningKey", o => o.Webhooks.Mailgun.SigningKey, s => new MailgunWebhookReceiver(s));
     }
 
     /// <summary>One HTTP adapter: its own HttpClient (fixed HTTPS base address, 30 s timeout, rotating connections) and options.</summary>

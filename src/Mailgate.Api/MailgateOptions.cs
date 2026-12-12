@@ -20,6 +20,8 @@ public sealed class MailgateOptions
 
     public Smtp2goSettings Smtp2go { get; set; } = new();
 
+    public MailgunSettings Mailgun { get; set; } = new();
+
     public WebhookSettings Webhooks { get; set; } = new();
 
     public AccessSettings Access { get; set; } = new();
@@ -194,6 +196,18 @@ public sealed class Smtp2goSettings
     public string ApiKey { get; set; } = string.Empty;
 }
 
+public sealed class MailgunSettings
+{
+    /// <summary>Secret. Environment variable Mailgate__Mailgun__ApiKey or user-secrets.</summary>
+    public string ApiKey { get; set; } = string.Empty;
+
+    /// <summary>The sending domain as added in Mailgun, for example mail.example.com.</summary>
+    public string Domain { get; set; } = string.Empty;
+
+    /// <summary>US (default) or EU: the region the domain was created in.</summary>
+    public string Region { get; set; } = "US";
+}
+
 /// <summary>Secrets that prove a webhook call really came from the provider. A provider without one has no webhook endpoint.</summary>
 public sealed class WebhookSettings
 {
@@ -206,6 +220,14 @@ public sealed class WebhookSettings
     public SigningSecretSettings Resend { get; set; } = new();
 
     public SharedSecretSettings Smtp2go { get; set; } = new();
+
+    public MailgunWebhookSettings Mailgun { get; set; } = new();
+}
+
+public sealed class MailgunWebhookSettings
+{
+    /// <summary>Secret. Mailgun's HTTP webhook signing key (Settings, API Security), which is not the API key.</summary>
+    public string SigningKey { get; set; } = string.Empty;
 }
 
 public sealed class SharedSecretSettings
