@@ -65,6 +65,9 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>Cloudflare as the tests see it: no test ever calls the real API.</summary>
     public FakeDnsZones DnsZones { get; } = new();
 
+    /// <summary>When set, alerts go here instead of nowhere (as if a Discord webhook were configured); no test ever posts to Discord.</summary>
+    public RecordingAlertSink? Alerts { get; init; }
+
     /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
     public bool WorkerEnabled { get; init; }
 
@@ -171,6 +174,10 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             }
 
             services.AddSingleton<Mailgate.Core.Domains.IDnsZonesFactory>(DnsZones);
+            if (Alerts is not null)
+            {
+                services.AddSingleton<Mailgate.Core.Alerts.IAlertSink>(Alerts);
+            }
             foreach (var name in DomainProviders)
             {
                 var adapter = new FakeDomainAdapter(name, new FakeDomainSetup(

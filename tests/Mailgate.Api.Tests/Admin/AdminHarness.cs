@@ -38,10 +38,11 @@ internal sealed partial class AdminHarness : IDisposable
         Dictionary<string, string>? settings = null,
         string[]? extraProviders = null,
         bool seedProviders = true,
-        string[]? domainProviders = null)
+        string[]? domainProviders = null,
+        RecordingAlertSink? alerts = null)
     {
         connectionString ??= await sql.CreateDatabaseConnectionStringAsync();
-        var factory = new MailgateFactory { WorkerEnabled = false, UseInMemoryStores = false, AdminEnabled = adminEnabled, Clock = clock, ExtraProviders = extraProviders ?? [], SeedProviders = seedProviders, DomainProviders = domainProviders ?? [] };
+        var factory = new MailgateFactory { WorkerEnabled = false, UseInMemoryStores = false, AdminEnabled = adminEnabled, Clock = clock, ExtraProviders = extraProviders ?? [], SeedProviders = seedProviders, DomainProviders = domainProviders ?? [], Alerts = alerts };
         factory.ExtraSettings["ConnectionStrings:Default"] = connectionString;
         foreach (var (key, value) in settings ?? [])
         {

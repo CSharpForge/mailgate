@@ -65,7 +65,30 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton(secrets);
         services.AddSingleton<IProviderStore, SqlProviderStore>();
         AddProviderAdapters(services);
-        services.AddSingleton(sp => new ProviderRoster(sp.GetRequiredService<IProviderStore>(), sp.GetServices<IProviderAdapter>()));
+        // Failure alerts to Discord (docs/specs/alerts.md). A malformed webhook URL stops the start, naming the setting only (ALR-001).
+        var webhook = configuration[Mailgate.Infrastructure.Alerts.DiscordWebhook.SettingName];
+        if (string.IsNullOrWhiteSpace(webhook))
+        {
+            services.AddSingleton<Mailgate.Core.Alerts.IAlertSink>(Mailgate.Core.Alerts.NullAlertSink.Instance);
+        }
+        else
+        {
+            if (!Mailgate.Infrastructure.Alerts.DiscordWebhook.IsValid(webhook))
+            {
+                throw new InvalidOperationException(
+                    $"{Mailgate.Infrastructure.Alerts.DiscordWebhook.SettingName} must be a Discord webhook URL (https://discord.com/api/webhooks/...), or empty for no alerts.");
+            }
+
+            services.AddSingleton(sp => new Mailgate.Infrastructure.Alerts.DiscordAlertSink(
+                sp.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderHttpClient),
+                webhook,
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<Mailgate.Infrastructure.Alerts.DiscordAlertSink>>()));
+            services.AddSingleton<Mailgate.Core.Alerts.IAlertSink>(sp => sp.GetRequiredService<Mailgate.Infrastructure.Alerts.DiscordAlertSink>());
+            services.AddHostedService<AlertsHostedService>();
+        }
+
+        services.AddSingleton(sp => new ProviderRoster(sp.GetRequiredService<IProviderStore>(), sp.GetServices<IProviderAdapter>(), sp.GetRequiredService<Mailgate.Core.Alerts.IAlertSink>()));
         services.AddSingleton<IProviderSelector>(sp => new RosterProviderSelector(
             sp.GetRequiredService<ProviderRoster>(),
             sp.GetRequiredService<IUsageStore>(),
@@ -83,7 +106,10 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<ProviderRoster>(),
             sp.GetRequiredService<RetryPolicy>(),
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ISuppressionList>()));
+            sp.GetRequiredService<ISuppressionList>())
+        {
+            Alerts = sp.GetRequiredService<Mailgate.Core.Alerts.IAlertSink>(),
+        });
 
         // Sending domains at the providers and in Cloudflare (docs/specs/domains.md). The Cloudflare token is stored encrypted like provider keys.
         services.AddSingleton<Mailgate.Core.Domains.IDnsSettings, Mailgate.Infrastructure.Dns.SqlDnsSettings>();

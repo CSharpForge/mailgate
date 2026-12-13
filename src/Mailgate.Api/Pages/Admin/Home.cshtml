@@ -13,11 +13,25 @@
 {
     <p class="alert caution" data-warning="setup"><strong>Nothing is sent yet.</strong> Add a provider on the <a href="/admin/providers">Providers</a> page. Until then mail is accepted and waits in the queue.</p>
 }
+@if (Model.Message is not null)
+{
+    <p class="notice" role="status">@Model.Message</p>
+}
+<section class="panel" data-alerts="@(Model.AlertsOn ? "on" : "off")">
+    <header class="panel-head"><h2>Discord alerts</h2><p>@(Model.AlertsOn ? "On: failed mail, refused keys, providers out of quota and mail that cannot be sent are posted to your Discord channel." : "Off. Set ALERTS_DISCORD_WEBHOOK_URL in .env to post failures to a Discord channel.")</p></header>
+    @if (Model.AlertsOn)
+    {
+        <form class="panel-body" method="post" action="/admin/home?handler=TestAlert" asp-antiforgery="true">
+            <div class="form-actions"><button type="submit">Send a test alert</button></div>
+        </form>
+    }
+</section>
 <section class="panel">
     <ul class="sections">
         <li><a href="/admin/messages"><strong>Messages</strong><span>What happened to each email: sent, waiting, failed or bounced, and which provider took it.</span></a></li>
         <li><a href="/admin/sites"><strong>Sites</strong><span>Your websites and their keys. Add one, change its From name or limit, make a new key or switch it off.</span></a></li>
-        <li><a href="/admin/providers"><strong>Providers</strong><span>The From address and the services that deliver your mail: add them, change their keys and order, and see how much of each free quota is used.</span></a></li>
+        <li><a href="/admin/domains"><strong>Domains</strong><span>Your sending domains: add them at the providers, put their DNS records in Cloudflare and check verification.</span></a></li>
+        <li><a href="/admin/providers"><strong>Providers</strong><span>The services that deliver your mail: add them, change their keys and order, and see how much of each free quota is used.</span></a></li>
         <li><a href="/admin/suppressions"><strong>Suppression list</strong><span>Addresses mailgate will not send to after a bounce, complaint or unsubscribe.</span></a></li>
         <li><a href="/admin/audit"><strong>Audit log</strong><span>Every sign-in and every change made here, newest first.</span></a></li>
     </ul>

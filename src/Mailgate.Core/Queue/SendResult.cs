@@ -22,6 +22,9 @@ public enum SendOutcome
 /// </summary>
 public sealed record SendResult(SendOutcome Outcome, string? Detail = null, string? ProviderMessageId = null)
 {
+    /// <summary>The provider says its key or account needs the owner's attention (alerts.md ALR-003).</summary>
+    public bool NeedsOwner { get; init; }
+
     public static SendResult Sent(string? providerMessageId = null) =>
         new(SendOutcome.Sent, null, ProviderMessageIds.Normalize(providerMessageId));
 

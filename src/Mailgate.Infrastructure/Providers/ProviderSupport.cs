@@ -32,7 +32,7 @@ internal static class ProviderSupport
     /// <summary>A bad key, suspended account or unverified sender is the owner's to fix: keep the message and retry later.</summary>
     public static SendResult KeyOrAccountProblem(string provider, string what) =>
         SendResult.TransientFailure(
-            $"{provider} rejected the API key or account ({what}); the sender address or domain may need verifying. Check them in {provider}.");
+            $"{provider} rejected the API key or account ({what}); the sender address or domain may need verifying. Check them in {provider}.") with { NeedsOwner = true };
 
     public static SendResult ServerProblem(string provider, int status) =>
         SendResult.TransientFailure($"{provider} answered HTTP {status}.");

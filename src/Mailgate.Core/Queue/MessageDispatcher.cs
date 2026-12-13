@@ -1,3 +1,4 @@
+using Mailgate.Core.Alerts;
 using Mailgate.Core.Providers;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Suppression;
@@ -41,6 +42,14 @@ public sealed class MessageDispatcher : IMessageDispatcher
     private readonly RetryPolicy _retry;
     private readonly TimeProvider _time;
     private readonly ISuppressionList _suppression;
+    private IAlertSink _alerts = NullAlertSink.Instance;
+
+    /// <summary>Where failures are reported (alerts.md); none by default.</summary>
+    public IAlertSink Alerts
+    {
+        get => _alerts;
+        init => _alerts = value ?? NullAlertSink.Instance;
+    }
 
     public MessageDispatcher(
         IMessageWorkQueue queue,
@@ -93,6 +102,12 @@ public sealed class MessageDispatcher : IMessageDispatcher
             {
                 // Nothing is set up: not a failure and not an attempt, so the message can wait as long as it takes (PRV-003).
                 await _queue.RescheduleAsync(message.Id, _time.GetUtcNow() + NoProviderDelay, message.Attempts, NoProviderNote, ct);
+                var domain = DomainOf(message);
+                _alerts.Raise(new Alert(
+                    AlertKind.NoProvider,
+                    "no-provider:" + domain,
+                    "Mail is waiting: no provider may send for " + domain,
+                    $"Mail from site **{message.SiteId}** waits because no provider may send for **{domain}**. Add a provider, or verify the domain on the Domains page."));
                 return DispatchResult.WaitingForProvider;
             }
 
@@ -104,6 +119,12 @@ public sealed class MessageDispatcher : IMessageDispatcher
                     message.Attempts,
                     "Waiting for provider quota to reset.",
                     ct);
+                var waiting = DomainOf(message);
+                _alerts.Raise(new Alert(
+                    AlertKind.QuotaWaiting,
+                    "quota-wait:" + waiting,
+                    "Mail is waiting: every provider for " + waiting + " is out of quota",
+                    $"Mail from site **{message.SiteId}** waits until {choice.NextAvailableAt!.Value.UtcDateTime:yyyy-MM-dd HH:mm} UTC, when the first provider's free quota resets."));
                 return DispatchResult.WaitingForQuota;
             }
 
@@ -121,13 +142,28 @@ public sealed class MessageDispatcher : IMessageDispatcher
 
                 case SendOutcome.QuotaExceeded:
                     await _selector.ReportQuotaExceededAsync(name, ct);
+                    _alerts.Raise(new Alert(
+                        AlertKind.QuotaExhausted,
+                        "quota:" + name,
+                        name + " is out of its free quota",
+                        $"**{name}** reported that its free quota is used up. Mailgate skips it until its window resets and uses the next provider."));
                     continue;
 
                 case SendOutcome.TransientFailure:
-                    return await RetryOrFailAsync(message, result.Detail, ct);
+                    if (result.NeedsOwner)
+                    {
+                        _alerts.Raise(new Alert(
+                            AlertKind.AccountProblem,
+                            "account:" + name,
+                            name + " refused its key or account",
+                            $"**{name}** answered: {result.Detail}\nCheck the key on the Providers page and the account at {name}. Mail is retried meanwhile."));
+                    }
+
+                    return await RetryOrFailAsync(message, name, result.Detail, ct);
 
                 default:
                     await _queue.MarkFailedAsync(message.Id, message.Attempts + 1, result.Detail ?? "Rejected by the provider.", _time.GetUtcNow(), ct);
+                    RaiseFailed(message, name, result.Detail ?? "Rejected by the provider.");
                     return DispatchResult.Failed;
             }
         }
@@ -147,7 +183,17 @@ public sealed class MessageDispatcher : IMessageDispatcher
         }
     }
 
-    private async Task<DispatchResult> RetryOrFailAsync(QueuedMessage message, string? detail, CancellationToken ct)
+    /// <summary>ALR-002: a message failed for good. The text names the site, provider and recorded reason only.</summary>
+    private void RaiseFailed(QueuedMessage message, string provider, string reason) =>
+        _alerts.Raise(new Alert(
+            AlertKind.MessageFailed,
+            $"failed:{message.SiteId}:{provider}",
+            $"Mail failed for {message.SiteId}",
+            $"A message from site **{message.SiteId}** failed for good through **{provider}**: {reason}\nSee the Messages page in the mailgate admin."));
+
+    private static string DomainOf(QueuedMessage message) => SendingDomains.DomainOf(message.Email.FromAddress) ?? "(no From address)";
+
+    private async Task<DispatchResult> RetryOrFailAsync(QueuedMessage message, string provider, string? detail, CancellationToken ct)
     {
         var attempts = message.Attempts + 1;
         var error = detail ?? "Temporary failure.";
@@ -155,6 +201,7 @@ public sealed class MessageDispatcher : IMessageDispatcher
         if (_retry.IsExhausted(attempts))
         {
             await _queue.MarkFailedAsync(message.Id, attempts, error, _time.GetUtcNow(), ct);
+            RaiseFailed(message, provider, error);
             return DispatchResult.Failed;
         }
 

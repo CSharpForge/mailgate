@@ -1,3 +1,4 @@
+using Mailgate.Core.Alerts;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Webhooks;
@@ -44,7 +45,7 @@ public sealed record ProviderSnapshot(
 /// that cannot be used (unreadable secrets, no adapter, values the adapter refuses) is left out and named in <see cref="ProviderSnapshot.Problems"/>
 /// with a reason that never contains a value (PRV-014).
 /// </summary>
-public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAdapter> adapters) : IEmailProviderSource
+public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAdapter> adapters, IAlertSink? alerts = null) : IEmailProviderSource
 {
     private readonly IReadOnlyDictionary<string, IProviderAdapter> _adapters =
         adapters.ToDictionary(a => a.Name, StringComparer.OrdinalIgnoreCase);
@@ -98,6 +99,16 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
                 senders.Remove(provider.Name);
                 problems[provider.Name] = "The adapter refused its stored values. Enter them again.";
             }
+        }
+
+        // ALR-005: a provider left out of rotation is reported (the throttle keeps repeats down).
+        foreach (var (name, reason) in problems)
+        {
+            (alerts ?? NullAlertSink.Instance).Raise(new Alert(
+                AlertKind.ProviderLeftOut,
+                "left-out:" + name,
+                name + " is not used",
+                $"**{name}** is left out of rotation: {reason} See the Providers page."));
         }
 
         var snapshot = new ProviderSnapshot(rotation, senders, receivers, problems, domains);

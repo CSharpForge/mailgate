@@ -204,3 +204,9 @@ public sealed class RetentionHostedService(
         await loop.RunAsync(stoppingToken);
     }
 }
+
+/// <summary>Posts queued alerts to Discord in the background (docs/specs/alerts.md ALR-007).</summary>
+public sealed class AlertsHostedService(Mailgate.Infrastructure.Alerts.DiscordAlertSink sink) : BackgroundService
+{
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => sink.RunAsync(stoppingToken);
+}

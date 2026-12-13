@@ -185,4 +185,20 @@ public class ProviderRosterTests
         Assert.Null(choice.Provider);
         Assert.Equal(new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero), choice.NextAvailableAt);
     }
+
+    // ALR-005: a provider left out of rotation raises an alert naming it and the reason.
+    [Fact]
+    public async Task A_provider_left_out_of_rotation_raises_an_alert()
+    {
+        var alerts = new RecordingAlertSink();
+        await _store.AddAsync(Settings("alpha"));
+        await _store.AddAsync(Settings("gone"));
+        _store.Unreadable.Add("alpha");
+
+        await new ProviderRoster(_store, [_alpha, _beta], alerts).RefreshAsync();
+
+        Assert.Equal(["left-out:alpha", "left-out:gone"], alerts.Alerts.Select(a => a.Subject).Order());
+        Assert.Contains("decrypted", alerts.Alerts.Single(a => a.Subject == "left-out:alpha").Description);
+        Assert.All(alerts.Alerts, a => Assert.Equal(Mailgate.Core.Alerts.AlertKind.ProviderLeftOut, a.Kind));
+    }
 }

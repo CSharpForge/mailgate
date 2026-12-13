@@ -225,7 +225,7 @@ public sealed partial class SmtpProvider : IEmailProvider
 
     private static SendResult AccountProblem(string what) =>
         SendResult.TransientFailure(
-            $"{Label} refused the account ({what}): check the user name and password, and that the mailbox may send as the From address.");
+            $"{Label} refused the account ({what}): check the user name and password, and that the mailbox may send as the From address.") with { NeedsOwner = true };
 
     /// <summary>QUIT when connected, then release the connection; a failure here must not change the outcome (SMT-011).</summary>
     private static async Task CloseAsync(ISmtpSession session, bool connected)
