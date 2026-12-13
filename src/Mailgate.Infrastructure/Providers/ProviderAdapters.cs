@@ -8,6 +8,7 @@ using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Resend;
 using Mailgate.Infrastructure.Providers.Smtp;
 using Mailgate.Infrastructure.Providers.Smtp2go;
+using Mailgate.Infrastructure.Providers.Sweego;
 
 namespace Mailgate.Infrastructure.Providers;
 
@@ -133,6 +134,28 @@ public sealed class Smtp2goAdapter(Func<HttpClient> http) : HttpProviderAdapter(
     public override IWebhookReceiver CreateReceiver(string secret) => new Smtp2goWebhookReceiver(secret);
 }
 
+/// <summary>Free plan: 100 a day, any number of domains, one signed webhook (docs/specs/sweego.md).</summary>
+public sealed class SweegoAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
+{
+    private static readonly Uri BaseAddress = new("https://api.sweego.io/");
+
+    public override string Name => SweegoProvider.ProviderName;
+
+    public override string DisplayName => "Sweego";
+
+    public override IReadOnlyList<ProviderField> Fields { get; } =
+        [Secret("ApiKey", "API key", "Sweego: Credentials, Create API key, with access to your sending domains.")];
+
+    public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Daily);
+
+    public override string? WebhookSecretHint => "The webhook's secret shown in Sweego (64 characters).";
+
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
+        new SweegoProvider(Client(BaseAddress), new SweegoOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
+
+    public override IWebhookReceiver CreateReceiver(string secret) => new SweegoWebhookReceiver(secret);
+}
+
 /// <summary>No webhooks: Elastic Email's free plan has none (docs/specs/elasticemail.md).</summary>
 public sealed class ElasticEmailAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
 {
@@ -227,6 +250,7 @@ public static class ProviderAdapters
         new ResendAdapter(http),
         new Smtp2goAdapter(http),
         new ElasticEmailAdapter(http),
+        new SweegoAdapter(http),
         new SmtpAdapter(),
     ];
 }

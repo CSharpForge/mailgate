@@ -35,6 +35,7 @@ public class ProviderAdaptersTests
             ["resend"] = (100, "Daily"),
             ["smtp2go"] = (1000, "Monthly"),
             ["elasticemail"] = (100, "Daily"),
+            ["sweego"] = (100, "Daily"),
             ["smtp"] = (null, "Daily"),
         }, quotas);
     }
@@ -101,7 +102,12 @@ public class ProviderAdaptersTests
             return;
         }
 
-        var secret = name == "resend" ? "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" : "not-a-real-secret";
+        var secret = name switch
+        {
+            "resend" => "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+            "sweego" => "c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFsLXNlY3JldC1mb3ItdGVzdHM=",
+            _ => "not-a-real-secret",
+        };
         Assert.Equal(name, adapter.CreateReceiver(secret).Provider);
         Assert.False(string.IsNullOrWhiteSpace(adapter.WebhookSecretHint));
     }

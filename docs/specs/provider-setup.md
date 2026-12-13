@@ -39,8 +39,8 @@ no provider at all, and holds that mail in the queue until one is added.
 - **PRV-015** After a secret field or webhook secret is saved, the admin interface MUST NOT show it again (the field is empty and says whether a value is set), and no secret MUST be written to a log line or an audit entry. — tests: ProviderAdminTests, AdminProvidersTests
 
 - **PRV-017** Adding or editing a provider MUST accept an optional list of sending domains (separated by commas, spaces or line breaks; repeats dropped; at most 50; each a domain name of at least two dot-separated labels made of letters, digits and inner hyphens, each label at most 63 characters, at most 253 characters in all), stored in lower case. Any other entry MUST be refused naming `Domains`, changing nothing. An empty list means the provider may send for any domain (provider-rotation.md ROT-015). — tests: ProviderAdminTests, SqlProviderStoreTests, AdminProvidersTests
-- **PRV-018** Every adapter MUST send from the message's own From address when it has one (API-015), and from the shared From address otherwise. — tests: BrevoProviderTests, MailjetProviderTests, ResendProviderTests, Smtp2goProviderTests, ElasticEmailProviderTests, SmtpProviderTests
-- **PRV-019** Mailgate MUST offer only provider types whose free plan lets one account send for more than one domain, so every provider can serve every site: Brevo, Mailjet, Resend, SMTP2GO, Elastic Email and any SMTP server. Mailtrap, Mailgun and MailerSend, whose free plans allow one sending domain, MUST NOT be offered. A stored provider of a type that is no longer offered MUST be left out of rotation and webhooks and named as a problem, without stopping mailgate. — tests: ProviderAdaptersTests, ProviderRosterTests
+- **PRV-018** Every adapter MUST send from the message's own From address when it has one (API-015), and from the shared From address otherwise. — tests: BrevoProviderTests, MailjetProviderTests, ResendProviderTests, Smtp2goProviderTests, ElasticEmailProviderTests, SweegoProviderTests, SmtpProviderTests
+- **PRV-019** Mailgate MUST offer only provider types whose free plan lets one account send for more than one domain, so every provider can serve every site: Brevo, Mailjet, Resend, SMTP2GO, Elastic Email, Sweego and any SMTP server. Mailtrap, Mailgun and MailerSend, whose free plans allow one sending domain, MUST NOT be offered. A stored provider of a type that is no longer offered MUST be left out of rotation and webhooks and named as a problem, without stopping mailgate. — tests: ProviderAdaptersTests, ProviderRosterTests
 
 ### Webhooks
 
@@ -48,9 +48,9 @@ no provider at all, and holds that mail in the queue until one is added.
 
 ## Behaviour and edge cases
 
-- **Provider types.** Each adapter (Brevo, Mailjet, Resend, SMTP2GO, Elastic Email, and any SMTP server) describes itself: its name, its fields (label, secret or not, choices), whether it has webhooks, and its documented free quota. The page is built from that description, so a new adapter needs no change to the page, the store or rotation.
+- **Provider types.** Each adapter (Brevo, Mailjet, Resend, SMTP2GO, Elastic Email, Sweego, and any SMTP server) describes itself: its name, its fields (label, secret or not, choices), whether it has webhooks, and its documented free quota. The page is built from that description, so a new adapter needs no change to the page, the store or rotation.
 - **One account per provider type.** A provider's name is its type (`brevo`, `resend`, ...). Usage counts are kept by name, so removing a provider and adding it again continues its counts.
-- **Fields per type:** Brevo: API key. Mailjet: API key, secret key. Resend: API key. SMTP2GO: API key. Elastic Email: API key (SendHttp access; no webhooks on the free plan). SMTP server: host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password (no webhooks; smtp.md). Secret fields are typed into password inputs.
+- **Fields per type:** Brevo: API key. Mailjet: API key, secret key. Resend: API key. SMTP2GO: API key. Elastic Email: API key (SendHttp access; no webhooks on the free plan). Sweego: API key. SMTP server: host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password (no webhooks; smtp.md). Secret fields are typed into password inputs.
 - **No provider yet.** Messages are accepted and stay `Queued`. Every minute the worker looks again; nothing is counted against the retry limit, so a message can wait as long as it takes the owner to add a provider.
 - **No From address yet.** Providers cannot be added until there is one, because every adapter needs it. Changing the From address rebuilds every adapter.
 - **One From address per site.** A site with its own From address (SIT-010) sends from it through any provider allowed to send for its domain;
@@ -87,6 +87,7 @@ Core rules (`ProviderAdminTests`, `ProviderRosterTests`) use in-memory stores an
 
 ## Change log
 
+- 2026-12-13: Added Sweego (sweego.md) to PRV-018 and PRV-019.
 - 2026-12-13: At the owner's request mailgate offers only providers whose free plan allows more than one sending domain: new PRV-019; Mailtrap, Mailgun and MailerSend removed (their specs are deprecated); PRV-006's choice-field example is now the SMTP encryption; PRV-018 no longer cites the removed adapters' tests.
 - 2026-12-12: Per-site From addresses, at the owner's request: PRV-004 reworded (the shared From address is the default for sites without one), PRV-011 shows sending domains, new PRV-017 (sending domains per provider) and PRV-018 (adapters send from the message's own From address).
 - 2026-12-12: The limit is optional (PRV-005, PRV-011): empty means no limit (provider-rotation.md ROT-014). The SMTP server starts with no limit.

@@ -2,7 +2,7 @@
 
 A small, self-hosted email gateway. Your sites send mail through one HTTP API; mailgate handles queueing, retries, templates, delivery events and suppression, and hands each message to an email provider.
 
-> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Resend, SMTP2GO and Elastic Email adapters and a generic SMTP adapter are implemented (none has been tried against a live account yet), and providers are set up in the admin interface after the first start (mailgate accepts mail and holds it in the queue until one exists). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
+> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Resend, SMTP2GO, Elastic Email and Sweego adapters and a generic SMTP adapter are implemented (none has been tried against a live account yet), and providers are set up in the admin interface after the first start (mailgate accepts mail and holds it in the queue until one exists). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
 
 ## Why
 
@@ -13,7 +13,7 @@ Running several sites means every site needs email. Wiring each one to a provide
 - `POST /v1/emails` with an API key per site
 - Per-site keys, From names, From addresses (each site can send from its own domain), Reply-To addresses and rate limits
 - Persisted queue with background sending and retry with backoff
-- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Resend, SMTP2GO, Elastic Email, or any SMTP server you already have); a provider can be limited to the domains verified there
+- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Resend, SMTP2GO, Elastic Email, Sweego, or any SMTP server you already have); a provider can be limited to the domains verified there
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
@@ -46,6 +46,7 @@ Mailtrap, Mailgun and MailerSend were removed on 2026-12-13 because their free p
 | Resend | API key | 100 per day, 3,000 per month ([Resend](https://resend.com/docs/knowledge-base/resend-sending-limits)) | 3 | [resend.md](docs/specs/resend.md) |
 | SMTP2GO | API key | 1,000 per month ([SMTP2GO](https://www.smtp2go.com/pricing/)) | 5 verified senders (domains and single addresses together) | [smtp2go.md](docs/specs/smtp2go.md) |
 | Elastic Email | API key (SendHttp access) | 100 per day, 3,000 per month ([Elastic Email](https://elasticemail.com/email-api-pricing)) | custom domains included, no number given | [elasticemail.md](docs/specs/elasticemail.md) |
+| Sweego | API key | 100 per day ([Sweego](https://www.sweego.io/pricing)) | unlimited | [sweego.md](docs/specs/sweego.md) |
 | SMTP server (any: your mail host, a company server, a relay) | host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password | none set by default: mailgate sends until the server answers that its limit is reached | set by the server; a mailbox usually sends only as its own domain | [smtp.md](docs/specs/smtp.md) |
 
 Quotas change; confirm them on each provider's own page before relying on them.
@@ -177,6 +178,7 @@ reachable from the internet, so a mailgate that is only on your LAN cannot recei
 | Mailjet | `https://<host>/webhooks/mailjet` | one you make up | Not signed. Use Basic authentication in the callback URL (`https://mailgate:<secret>@<host>/webhooks/mailjet`). |
 | Resend | `https://<host>/webhooks/resend` | Resend's `whsec_...` secret | Svix signature; paste the `whsec_...` secret. |
 | SMTP2GO | `https://<host>/webhooks/smtp2go` | one you make up | Not signed. Put `Bearer <secret>` in the webhook's Authorization header field and choose the JSON output type. |
+| Sweego | `https://<host>/webhooks/sweego` | Sweego's webhook secret | HMAC signature; paste the webhook's secret (64 characters). |
 | Elastic Email | none | none | Webhooks are not included on Elastic Email's free plan, so its bounces are not tracked (startup warns). |
 | SMTP server | none | none | SMTP gives no delivery reports; bounces arrive as emails in the mailbox, which mailgate does not read. |
 

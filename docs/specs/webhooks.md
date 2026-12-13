@@ -15,8 +15,8 @@ update the message's delivery state (see delivery.md) and add addresses to the s
 Endpoint and processing:
 
 - **HOK-001** `POST /webhooks/{provider}` MUST answer 404 when no receiver is configured for that provider. — tests: WebhookApiTests
-- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests
-- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests
+- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests, SweegoWebhookReceiverTests
+- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests, SweegoWebhookReceiverTests
 - **HOK-004** A verified request MUST get 200 once its events are processed, including requests with only event types mailgate ignores (opens, clicks, sent). — tests: WebhookApiTests
 - **HOK-005** Each event MUST update the delivery state of the message with that provider and provider message id when there is one, and MUST add the recipient to the suppression list when the policy says so, even when no message matches. — tests: DeliveryEventProcessorTests, WebhookApiTests
 - **HOK-006** The delivery detail MUST NOT contain the recipient address. — tests: DeliveryEventProcessorTests
@@ -67,6 +67,13 @@ MailerSend (signature; removed 2026-12-13 with the MailerSend adapter, PRV-019):
 - **HOK-081** ~~MailerSend events (`type`) MUST be mapped: `activity.delivered` to delivered, `activity.deferred` to deferred, `activity.soft_bounced` to soft bounce, `activity.hard_bounced` to hard bounce, `activity.spam_complaint` to complaint, `activity.unsubscribed` to unsubscribed, `activity.suppressed` to blocked; all other types MUST be ignored.~~ (removed 2026-12-13) — tests: manual
 - **HOK-082** ~~The recipient MUST come from `data.recipient` (else `data.email` as text, else `data.email.recipient.email`), the message id from `data.message_id` (else `data.email.message.id`), the detail from `data.meta.bounce_reason` (else `suppression_reason`, else `unsubscribe_reason`) and the time from `created_at`; a single object and an array MUST both be accepted.~~ (removed 2026-12-13) — tests: manual
 
+Sweego (signature):
+
+- **HOK-090** Sweego calls MUST be accepted only when the `webhook-signature` header equals the base64 HMAC-SHA256, keyed with the base64-decoded webhook secret, of `{webhook-id}.{webhook-timestamp}.{raw body}` (compared in constant time). — tests: SweegoWebhookReceiverTests
+- **HOK-091** The `webhook-timestamp` (Unix seconds) MUST be no more than 6 hours old and no more than 5 minutes ahead of the current time. — tests: SweegoWebhookReceiverTests
+- **HOK-092** Sweego events (`event_type`) MUST be mapped: `delivered` to delivered, `soft_bounce` to soft bounce, `hard_bounce` to hard bounce, `complaint` to complaint, `list_unsub` to unsubscribed; all other events (sent, opens, clicks, inbound, SMS) MUST be ignored. — tests: SweegoWebhookReceiverTests
+- **HOK-093** The recipient MUST come from `recipient`, the message id from `swg_uid`, the detail from `details` and the time from `timestamp` (ISO 8601); a single object and an array MUST both be accepted. — tests: SweegoWebhookReceiverTests
+
 Startup:
 
 - **HOK-050** The application MUST refuse to start when a webhook secret is set for a provider but is invalid (for Resend: not `whsec_` followed by base64), naming the setting. — tests: ApiStartupTests
@@ -74,7 +81,7 @@ Startup:
 
 ## Behaviour and edge cases
 
-- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/smtp2go`.
+- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/smtp2go`, `/webhooks/sweego`.
 - Providers retry on any non-200 answer, so authenticated requests with unknown event types still get 200.
 - A provider message id that matches nothing is not an error (the account may send other mail): suppression still applies.
 - Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (a custom header at Brevo, Basic
@@ -82,6 +89,8 @@ Startup:
 - SMTP2GO does not sign requests either. Put the shared secret in the webhook's "Authorization header" field as
   `Bearer <secret>` and choose the JSON output type. The free plan allows one webhook.
 - Opens and clicks are ignored.
+- Sweego retries a failed call every 15 minutes for about 5 hours and may deliver an event twice; a repeat is harmless (HOK-007).
+  Its webhook window is therefore 6 hours (HOK-091): the documentation does not say whether a retry carries a new timestamp.
 - Elastic Email has no webhook endpoint: webhooks are not included on its free plan (see elasticemail.md).
 
 ## Security and privacy notes
@@ -92,7 +101,7 @@ verification is logged with the provider name only.
 
 ## Configuration
 
-Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo, Mailjet and SMTP2GO use a shared secret the owner makes up; Resend its `whsec_…` secret.
+Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo, Mailjet and SMTP2GO use a shared secret the owner makes up; Resend its `whsec_…` secret; Sweego the webhook's secret (64 characters, base64).
 
 A receiver exists only when its provider is set up, its stored values can be read, and it has a webhook secret (PRV-016). Changes apply to the next call.
 
@@ -115,6 +124,7 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 ## Change log
 
+- 2026-12-13: Added Sweego (HOK-090 to HOK-093); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-13: Mailtrap, Mailgun and MailerSend removed at the owner's request (provider-setup.md PRV-019): HOK-030 to HOK-032, HOK-070 to HOK-073 and HOK-080 to HOK-082 struck through; their receivers dropped from HOK-002 and HOK-003.
 - 2026-12-12: Added MailerSend (HOK-080 to HOK-082).
 - 2026-12-12: Noted that Elastic Email has no webhook endpoint (no requirement changed).

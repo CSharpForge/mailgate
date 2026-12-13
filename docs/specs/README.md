@@ -39,6 +39,7 @@ or the code is out of date.
 | [mailgun.md](mailgun.md) | MGN | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [mailersend.md](mailersend.md) | MSD | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [mailjet.md](mailjet.md) | MLJ | Mailjet provider adapter and its error mapping |
+| [sweego.md](sweego.md) | SWG | Sweego provider adapter and its error mapping |
 | [mailtrap.md](mailtrap.md) | MTR | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [resend.md](resend.md) | RSD | Resend provider adapter and its error mapping |
 | [smtp.md](smtp.md) | SMT | SMTP provider adapter (any SMTP server with TLS) and its error mapping |
