@@ -19,7 +19,7 @@ services:
       # The admin interface at /admin (on by default): providers, sites, messages. Served over plain HTTP to private networks unless switched off.
       Mailgate__Admin__Enabled: ${ADMIN_ENABLED:-true}
       Mailgate__Admin__AllowPlainHttpOnPrivateNetworks: ${ADMIN_PLAIN_HTTP_ON_PRIVATE_NETWORKS:-true}
-      # Optional: a Discord webhook URL that failure alerts are posted to (docs/specs/alerts.md). It is a secret; keep it in .env.
+      # Optional, one-time: imported as a Discord alert channel when none exists; manage channels on the admin Alerts page afterwards (docs/specs/alerts.md).
       Mailgate__Alerts__DiscordWebhookUrl: ${ALERTS_DISCORD_WEBHOOK_URL:-}
       # Providers, their keys and webhook secrets are not set here: add them on the admin interface's Providers page (each site's From address on its Sites page).
     volumes:

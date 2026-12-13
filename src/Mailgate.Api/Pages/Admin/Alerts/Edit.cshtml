@@ -1,0 +1,44 @@
+@page
+@model EditAlertChannelModel
+@{
+    ViewData["Title"] = Model.Channel.Name;
+    var action = "/admin/alerts/edit?id=" + Model.Channel.Id;
+}
+<a class="back" href="/admin/alerts">Alerts</a>
+<header class="page-head">
+    <div>
+        <h1>@Model.Channel.Name</h1>
+        <p class="lede">@(Model.Type?.DisplayName ?? Model.Channel.Type). Changes apply at once. The target is stored encrypted and never shown again: leave it empty to keep it.</p>
+    </div>
+</header>
+@if (Model.Problem is not null)
+{
+    <p class="alert caution" data-warning="problem">@Model.Problem</p>
+}
+<partial name="_Errors" model="Model.Errors" />
+<div class="grid-2">
+    <section class="panel">
+        <header class="panel-head"><h2>Settings</h2></header>
+        <form class="panel-body" method="post" action="@action" asp-antiforgery="true" autocomplete="off">
+            <div class="field">
+                <label for="Name">Name</label>
+                <input id="Name" name="Name" type="text" value="@(Model.TypedName ?? Model.Channel.Name)" required maxlength="100" />
+            </div>
+            <div class="field">
+                <label for="Target">@(Model.Type?.TargetLabel ?? "Target")</label>
+                <input id="Target" name="Target" type="password" autocomplete="new-password" spellcheck="false" required="@(!Model.Channel.Readable)" aria-describedby="target-hint" />
+                <span class="hint" id="target-hint">@Model.Type?.TargetHint @(Model.Channel.Readable ? "Stored. Leave empty to keep it." : "Enter it again: the stored value cannot be read.")</span>
+            </div>
+            <label class="check"><input name="Enabled" type="checkbox" value="yes" checked="@Model.Channel.Enabled" /> Post alerts to this channel</label>
+            <div class="form-actions"><button type="submit" class="btn-primary">Save changes</button></div>
+        </form>
+    </section>
+    <section class="panel panel-danger">
+        <header class="panel-head"><h2>Remove</h2></header>
+        <form class="panel-body" method="post" action="@action&amp;handler=Remove" asp-antiforgery="true">
+            <p class="muted">Its target is deleted from mailgate. The channel itself (for Discord, the webhook) is not touched.</p>
+            <label class="check"><input name="Confirm" type="checkbox" value="yes" /> Remove @Model.Channel.Name from mailgate</label>
+            <div class="form-actions"><button type="submit" class="btn-danger">Remove channel</button></div>
+        </form>
+    </section>
+</div>

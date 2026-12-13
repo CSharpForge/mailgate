@@ -1,0 +1,91 @@
+@page
+@model AlertsModel
+@{
+    ViewData["Title"] = "Alerts";
+}
+<header class="page-head">
+    <div>
+        <h1>Alerts</h1>
+        <p class="lede">Where mailgate tells you about failed mail, refused keys, providers out of quota and mail that cannot be sent. Each alert goes to every enabled channel, at most once an hour per problem. Changes apply at once.</p>
+    </div>
+    @if (Model.Types.Count > 0)
+    {
+        <div class="actions"><a class="btn btn-primary" href="#add">Add a channel</a></div>
+    }
+</header>
+@if (Model.Message is not null)
+{
+    <p class="notice" role="status">@Model.Message</p>
+}
+<partial name="_Errors" model="Model.Errors" />
+<section class="panel">
+    <header class="panel-head"><h2>Channels</h2></header>
+@if (Model.Channels.Count == 0)
+{
+    <div class="empty" data-warning="no-channel"><strong>No channels yet</strong>Add one below; until then no alerts are posted.</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Channel</th><th>Type</th><th>State</th><th>Test</th></tr></thead>
+            <tbody>
+            @foreach (var channel in Model.Channels)
+            {
+                var type = Model.Types.FirstOrDefault(t => string.Equals(t.Type, channel.Type, StringComparison.OrdinalIgnoreCase));
+                var problem = Model.Problems.GetValueOrDefault(channel.Id);
+                <tr data-channel="@channel.Name" data-state="@(problem is not null ? "problem" : channel.Enabled ? "on" : "off")">
+                    <td><a href="/admin/alerts/edit?id=@channel.Id"><strong>@channel.Name</strong></a></td>
+                    <td>@(type?.DisplayName ?? channel.Type)</td>
+                    <td class="wrap">
+                        @if (problem is not null)
+                        {
+                            <span class="badge badge-bad">Not posting</span><span class="sub">@problem</span>
+                        }
+                        else if (channel.Enabled)
+                        {
+                            <span class="badge badge-ok">On</span>
+                        }
+                        else
+                        {
+                            <span class="badge">Off</span>
+                        }
+                    </td>
+                    <td class="nowrap">
+                        <form method="post" action="/admin/alerts?handler=Test" asp-antiforgery="true">
+                            <input type="hidden" name="Id" value="@channel.Id" />
+                            <button type="submit" class="btn-small" aria-label="Send a test alert to @channel.Name">Send a test alert</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+</section>
+<section class="panel" id="add">
+    <header class="panel-head"><h2>Add a channel</h2><p>The target is stored encrypted and never shown again.</p></header>
+    <form class="panel-body" method="post" action="/admin/alerts?handler=Add" asp-antiforgery="true" autocomplete="off">
+        <div class="field">
+            <label for="Type">Type</label>
+            <select id="Type" name="Type">
+            @foreach (var type in Model.Types)
+            {
+                <option value="@type.Type" selected="@(string.Equals(type.Type, Model.TypedType, StringComparison.OrdinalIgnoreCase))">@type.DisplayName</option>
+            }
+            </select>
+        </div>
+        <div class="field">
+            <label for="Name">Name</label>
+            <input id="Name" name="Name" type="text" value="@Model.TypedName" required maxlength="100" aria-describedby="name-hint" />
+            <span class="hint" id="name-hint">For you, for example "Ops channel".</span>
+        </div>
+        <div class="field">
+            <label for="Target">@(Model.Types.FirstOrDefault()?.TargetLabel ?? "Target")</label>
+            <input id="Target" name="Target" type="password" autocomplete="new-password" spellcheck="false" required aria-describedby="target-hint" />
+            <span class="hint" id="target-hint">@Model.Types.FirstOrDefault()?.TargetHint</span>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn-primary">Add channel</button></div>
+    </form>
+</section>

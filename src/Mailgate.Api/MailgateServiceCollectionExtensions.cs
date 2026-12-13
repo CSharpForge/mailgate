@@ -65,28 +65,18 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton(secrets);
         services.AddSingleton<IProviderStore, SqlProviderStore>();
         AddProviderAdapters(services);
-        // Failure alerts to Discord (docs/specs/alerts.md). A malformed webhook URL stops the start, naming the setting only (ALR-001).
-        var webhook = configuration[Mailgate.Infrastructure.Alerts.DiscordWebhook.SettingName];
-        if (string.IsNullOrWhiteSpace(webhook))
-        {
-            services.AddSingleton<Mailgate.Core.Alerts.IAlertSink>(Mailgate.Core.Alerts.NullAlertSink.Instance);
-        }
-        else
-        {
-            if (!Mailgate.Infrastructure.Alerts.DiscordWebhook.IsValid(webhook))
-            {
-                throw new InvalidOperationException(
-                    $"{Mailgate.Infrastructure.Alerts.DiscordWebhook.SettingName} must be a Discord webhook URL (https://discord.com/api/webhooks/...), or empty for no alerts.");
-            }
-
-            services.AddSingleton(sp => new Mailgate.Infrastructure.Alerts.DiscordAlertSink(
-                sp.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderHttpClient),
-                webhook,
-                sp.GetRequiredService<TimeProvider>(),
-                sp.GetRequiredService<ILogger<Mailgate.Infrastructure.Alerts.DiscordAlertSink>>()));
-            services.AddSingleton<Mailgate.Core.Alerts.IAlertSink>(sp => sp.GetRequiredService<Mailgate.Infrastructure.Alerts.DiscordAlertSink>());
-            services.AddHostedService<AlertsHostedService>();
-        }
+        // Failure alerts (docs/specs/alerts.md): channels are data, set up on the Alerts page; the hub queues, throttles and posts.
+        services.AddSingleton<Mailgate.Core.Alerts.IAlertChannelStore, Mailgate.Infrastructure.Alerts.SqlAlertChannelStore>();
+        services.AddSingleton<Mailgate.Core.Alerts.IAlertChannelType>(sp => new Mailgate.Infrastructure.Alerts.DiscordAlertChannelType(
+            () => sp.GetRequiredService<IHttpClientFactory>().CreateClient(ProviderHttpClient),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton(sp => new Mailgate.Core.Alerts.AlertHub(
+            sp.GetRequiredService<Mailgate.Core.Alerts.IAlertChannelStore>(),
+            sp.GetServices<Mailgate.Core.Alerts.IAlertChannelType>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<Mailgate.Core.Alerts.IAlertSink>(sp => sp.GetRequiredService<Mailgate.Core.Alerts.AlertHub>());
+        services.AddSingleton<Mailgate.Core.Alerts.AlertAdmin>();
 
         services.AddSingleton(sp => new ProviderRoster(sp.GetRequiredService<IProviderStore>(), sp.GetServices<IProviderAdapter>(), sp.GetRequiredService<Mailgate.Core.Alerts.IAlertSink>()));
         services.AddSingleton<IProviderSelector>(sp => new RosterProviderSelector(
@@ -143,10 +133,12 @@ public static class MailgateServiceCollectionExtensions
         // Order matters: checks first, then migrations, then the worker.
         services.AddHostedService<StartupChecks>();
         services.AddHostedService<MigrationService>();
+        services.AddHostedService<AlertsStartup>();
         services.AddHostedService<ProvidersStartup>();
         services.AddHostedService<SitesStartup>();
         services.AddHostedService<DispatchHostedService>();
         services.AddHostedService<RetentionHostedService>();
+        services.AddHostedService<AlertsHostedService>();
 
         return services;
     }

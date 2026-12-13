@@ -205,8 +205,44 @@ public sealed class RetentionHostedService(
     }
 }
 
-/// <summary>Posts queued alerts to Discord in the background (docs/specs/alerts.md ALR-007).</summary>
-public sealed class AlertsHostedService(Mailgate.Infrastructure.Alerts.DiscordAlertSink sink) : BackgroundService
+/// <summary>Posts queued alerts to every enabled channel in the background (docs/specs/alerts.md ALR-007).</summary>
+public sealed class AlertsHostedService(Mailgate.Core.Alerts.AlertHub hub) : BackgroundService
 {
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) => sink.RunAsync(stoppingToken);
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => hub.RunAsync(stoppingToken);
+}
+
+/// <summary>
+/// Loads the alert channels at start, after a one-time import of Mailgate:Alerts:DiscordWebhookUrl when no channel exists yet (ALR-001).
+/// The webhook URL is never logged.
+/// </summary>
+public sealed class AlertsStartup(
+    Mailgate.Core.Alerts.IAlertChannelStore store,
+    Mailgate.Core.Alerts.AlertHub hub,
+    IConfiguration configuration,
+    ILogger<AlertsStartup> logger) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        var webhook = configuration[Mailgate.Infrastructure.Alerts.DiscordWebhook.SettingName];
+        if (!string.IsNullOrWhiteSpace(webhook))
+        {
+            if ((await store.ListAsync(cancellationToken)).Count > 0)
+            {
+                logger.LogWarning("{Setting} is set but alert channels are already set up on the Alerts page, so it is ignored. Remove it from the configuration.", Mailgate.Infrastructure.Alerts.DiscordWebhook.SettingName);
+            }
+            else if (!Mailgate.Infrastructure.Alerts.DiscordWebhook.IsValid(webhook))
+            {
+                logger.LogWarning("{Setting} is not a Discord webhook URL, so it was not imported. Set up the channel on the Alerts page.", Mailgate.Infrastructure.Alerts.DiscordWebhook.SettingName);
+            }
+            else
+            {
+                await store.AddAsync(new Mailgate.Core.Alerts.AlertChannelSettings(Mailgate.Infrastructure.Alerts.DiscordAlertChannelType.Name, "Discord", Enabled: true, webhook.Trim()), cancellationToken);
+                logger.LogInformation("Imported {Setting} as the alert channel \"Discord\". Manage it on the Alerts page; you can remove the setting.", Mailgate.Infrastructure.Alerts.DiscordWebhook.SettingName);
+            }
+        }
+
+        await hub.RefreshAsync(cancellationToken);
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

@@ -65,8 +65,11 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>Cloudflare as the tests see it: no test ever calls the real API.</summary>
     public FakeDnsZones DnsZones { get; } = new();
 
-    /// <summary>When set, alerts go here instead of nowhere (as if a Discord webhook were configured); no test ever posts to Discord.</summary>
-    public RecordingAlertSink? Alerts { get; init; }
+    /// <summary>The only alert channel type in tests (named "discord"): it records posts, so no test ever posts to Discord.</summary>
+    public FakeAlertChannelType AlertTypes { get; } = new();
+
+    /// <summary>Where alert channels live with UseInMemoryStores.</summary>
+    public InMemoryAlertChannelStore AlertChannels { get; } = new();
 
     /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
     public bool WorkerEnabled { get; init; }
@@ -178,9 +181,11 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             }
 
             services.AddSingleton<Mailgate.Core.Domains.IDnsZonesFactory>(DnsZones);
-            if (Alerts is not null)
+            Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.RemoveAll<Mailgate.Core.Alerts.IAlertChannelType>(services);
+            services.AddSingleton<Mailgate.Core.Alerts.IAlertChannelType>(AlertTypes);
+            if (UseInMemoryStores)
             {
-                services.AddSingleton<Mailgate.Core.Alerts.IAlertSink>(Alerts);
+                services.AddSingleton<Mailgate.Core.Alerts.IAlertChannelStore>(AlertChannels);
             }
             foreach (var name in DomainProviders)
             {

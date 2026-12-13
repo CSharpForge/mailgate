@@ -25,6 +25,9 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
 
     public DbSet<SettingRow> Settings => Set<SettingRow>();
 
+    /// <summary>Where alerts are posted, each target stored encrypted (alerts.md ALR-012).</summary>
+    public DbSet<AlertChannelRow> AlertChannels => Set<AlertChannelRow>();
+
     /// <summary>The keys behind the admin session cookie and form tokens, each stored encrypted (admin.md ADM-074).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
@@ -120,6 +123,16 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             setting.HasKey(s => s.Name);
             setting.Property(s => s.Name).HasMaxLength(100);
             setting.Property(s => s.Value).HasMaxLength(1000).IsRequired();
+        });
+
+        modelBuilder.Entity<AlertChannelRow>(channel =>
+        {
+            channel.ToTable("AlertChannels");
+            channel.HasKey(c => c.Id);
+            channel.Property(c => c.Type).HasMaxLength(32).IsRequired();
+            channel.Property(c => c.Name).HasMaxLength(100).IsRequired();
+            channel.HasIndex(c => c.Name).IsUnique();
+            channel.Property(c => c.Target).HasMaxLength(4000).IsRequired();
         });
 
         modelBuilder.Entity<ProviderExhaustion>(exhaustion =>
@@ -238,4 +251,22 @@ public sealed class SettingRow
     public string Name { get; set; } = string.Empty;
 
     public string Value { get; set; } = string.Empty;
+}
+
+/// <summary>One alert channel. <see cref="Target"/> (for Discord the webhook URL) is stored only encrypted.</summary>
+public sealed class AlertChannelRow
+{
+    public int Id { get; set; }
+
+    public string Type { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public bool Enabled { get; set; }
+
+    public string Target { get; set; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }

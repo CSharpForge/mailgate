@@ -66,30 +66,6 @@ public class ApiStartupTests
         Assert.Contains("Mailgate:Secrets:Key", AllMessages(error));
     }
 
-    // ALR-001: a Discord webhook setting that is not a Discord webhook URL stops the start, naming the setting but not its value.
-    [Theory]
-    [InlineData("http://discord.com/api/webhooks/1/not-a-real-token")]
-    [InlineData("https://example.test/api/webhooks/1/not-a-real-token")]
-    public void Refuses_to_start_with_a_webhook_url_that_is_not_discords(string url)
-    {
-        var factory = new MailgateFactory();
-        factory.ExtraSettings["Mailgate:Alerts:DiscordWebhookUrl"] = url;
-
-        var message = AllMessages(StartFails(factory));
-
-        Assert.Contains("Mailgate:Alerts:DiscordWebhookUrl", message);
-        Assert.DoesNotContain("not-a-real-token", message);
-    }
-
-    [Fact]
-    public void Without_a_webhook_url_there_are_no_alerts()
-    {
-        using var factory = new MailgateFactory();
-        using var _ = factory.CreateClient();
-
-        Assert.False(factory.Services.GetRequiredService<Mailgate.Core.Alerts.IAlertSink>().Enabled);
-    }
-
     [Fact]
     public void Old_provider_settings_are_ignored_with_a_warning_naming_each_section()
     {
