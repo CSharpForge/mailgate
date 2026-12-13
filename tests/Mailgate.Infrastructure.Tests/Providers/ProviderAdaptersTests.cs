@@ -60,7 +60,7 @@ public class ProviderAdaptersTests
     public void A_missing_field_or_from_address_is_refused_without_quoting_any_value(string name)
     {
         var adapter = Adapter(name);
-        foreach (var field in adapter.Fields.Where(f => f.Choices is null))
+        foreach (var field in adapter.Fields.Where(f => f.Choices is null && !f.Optional)) // an optional field may be empty (PRV-020)
         {
             var values = Valid(adapter);
             values[field.Key] = "";
@@ -159,5 +159,48 @@ public class ProviderAdaptersTests
 
         Assert.DoesNotContain("ionos", text, StringComparison.OrdinalIgnoreCase);
         Assert.False(smtp.SuggestedQuota.HasLimit);
+    }
+
+    [Fact]
+    public void Adapters_say_whether_they_set_up_domains_and_only_some_have_an_optional_domain_setup_key()
+    {
+        Assert.Equal(
+            ["ahasend", "brevo", "maileroo", "mailjet", "postmark", "resend", "smtp2go"],
+            All.Where(a => a.CanSetUpDomains).Select(a => a.Name).Order());
+        Assert.Equal(
+            ["ahasend", "maileroo", "postmark", "resend"],
+            All.Where(a => a.Fields.Any(f => f.Optional)).Select(a => a.Name).Order());
+        Assert.All(All.SelectMany(a => a.Fields).Where(f => f.Optional), f =>
+        {
+            Assert.Equal(HttpProviderAdapter.DomainKeyField, f.Key);
+            Assert.True(f.Secret);
+        });
+    }
+
+    [Theory]
+    [InlineData("resend")]
+    [InlineData("postmark")]
+    [InlineData("ahasend")]
+    [InlineData("maileroo")]
+    public void A_provider_with_a_domain_setup_key_sets_up_domains_only_once_the_key_is_stored(string name)
+    {
+        var adapter = Adapter(name);
+        var values = Valid(adapter);
+        values.Remove(HttpProviderAdapter.DomainKeyField);
+
+        Assert.Null(adapter.CreateDomainSetup(values));
+        Assert.NotNull(adapter.CreateSender(values, Sender));
+        values[HttpProviderAdapter.DomainKeyField] = "not-a-real-domain-key";
+        Assert.NotNull(adapter.CreateDomainSetup(values));
+    }
+
+    [Fact]
+    public void Dashboard_only_providers_have_no_domain_setup()
+    {
+        foreach (var name in new[] { "elasticemail", "sweego", "smtp" })
+        {
+            Assert.False(Adapter(name).CanSetUpDomains);
+            Assert.Null(Adapter(name).CreateDomainSetup(Valid(Adapter(name))));
+        }
     }
 }

@@ -49,6 +49,7 @@ the owner has an account, a verified domain and an API key. Startup behaviour is
 
 ## Known limitations
 
+- Domains are set up in the provider's dashboard, not on the Domains page (domains.md): its API documentation does not describe the whole domain setup.
 - No webhook receiver: Elastic Email's pricing page lists webhook notifications as not included on the Free plan (Pro only), so
   bounces, complaints and unsubscribes from Elastic Email are not tracked and startup warns about it. A receiver (Elastic Email
   signs webhooks with HMAC-SHA256 in `X-ElasticEmail-Signature`) can be added if the account is upgraded.
@@ -59,5 +60,6 @@ the owner has an account, a verified domain and an API key. Startup behaviour is
 
 ## Change log
 
+- 2026-12-13: Noted that domains are set up in the dashboard (domains.md); no requirement changed.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-12: Initial spec and implementation (ELE-001 to ELE-012).

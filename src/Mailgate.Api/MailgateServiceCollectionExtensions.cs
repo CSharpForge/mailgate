@@ -85,6 +85,23 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ISuppressionList>()));
 
+        // Sending domains at the providers and in Cloudflare (docs/specs/domains.md). The Cloudflare token is stored encrypted like provider keys.
+        services.AddSingleton<Mailgate.Core.Domains.IDnsSettings, Mailgate.Infrastructure.Dns.SqlDnsSettings>();
+        services.AddSingleton<Mailgate.Core.Domains.IDnsZonesFactory>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            return new Mailgate.Infrastructure.Dns.CloudflareZonesFactory(() => factory.CreateClient(ProviderHttpClient));
+        });
+        services.AddSingleton(sp => new Mailgate.Core.Domains.DomainAdmin(
+            sp.GetRequiredService<IProviderStore>(),
+            sp.GetRequiredService<ProviderRoster>(),
+            sp.GetServices<IProviderAdapter>(),
+            sp.GetRequiredService<ISiteStore>(),
+            sp.GetRequiredService<Mailgate.Core.Domains.IDnsSettings>(),
+            sp.GetRequiredService<Mailgate.Core.Domains.IDnsZonesFactory>(),
+            sp.GetRequiredService<Mailgate.Core.Admin.IAuditLog>(),
+            sp.GetRequiredService<TimeProvider>()));
+
         // Sites live in the database; Mailgate:Sites only seeds an empty one (see SitesStartup).
         services.AddSingleton<ISiteStore, SqlSiteStore>();
         services.AddSingleton<SiteDirectory>();

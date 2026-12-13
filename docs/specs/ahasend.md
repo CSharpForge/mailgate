@@ -22,6 +22,8 @@ Sends one queued message through AhaSend's API v2 and translates its answer into
 - **AHS-010** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: AhaSendProviderTests
 - **AHS-011** The adapter MUST refuse to be built without an API key, with an account id that is not letters, digits and hyphens only (it is part of the path), or with an invalid sender address, naming the setting. — tests: AhaSendProviderTests
 - **AHS-012** Adding `ahasend` on the Providers page MUST ask for the account ID and API key, MUST be refused while one of them or the From address is missing, and its suggested limit MUST be 1,000 a month. — tests: ProviderAdaptersTests, ProviderAdminTests
+- **AHS-013** Domain setup (domains.md) MUST use the account ID and the optional domain setup key (a key with the scopes `domains:read` and `domains:write`, provider-setup.md PRV-020); without the key the provider shows "No domain setup key". A domain MUST be read with `GET /v2/accounts/{account}/domains/{domain}` (404 means not added), added with `POST /v2/accounts/{account}/domains` `{"domain"}` (409 MUST read it instead) and checked with `POST /v2/accounts/{account}/domains/{domain}/check-dns`. The records MUST be the `dns_records` entries marked `required` (type, `host`, `content`); the domain is verified when `dns_valid` is true. — tests: AhaSendDomainSetupTests, ProviderAdaptersTests
+- **AHS-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with AhaSend's `message`, never containing a key; cancellation by the caller MUST propagate. — tests: AhaSendDomainSetupTests
 
 ## Behaviour and edge cases
 
@@ -54,4 +56,5 @@ account, verified domains and a key.
 
 ## Change log
 
+- 2026-12-13: Domain setup from the Domains page (domains.md): AHS-013, AHS-014.
 - 2026-12-13: Initial spec and implementation (AHS-001 to AHS-012), at the owner's request (free plan with more than one sending domain, provider-setup.md PRV-019).

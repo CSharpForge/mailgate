@@ -51,6 +51,7 @@ account, verified domains and a key.
 
 ## Known limitations
 
+- Domains are set up in the provider's dashboard, not on the Domains page (domains.md): its API documentation does not describe the whole domain setup.
 - The contents of `swg_uids` in the send answer are not documented (only "object"); SWG-004 guesses that it maps each recipient to
   its id, which the webhooks carry as `swg_uid`. If it is not, delivery states may not attach to messages (suppression still works,
   because it goes by address).
@@ -60,4 +61,5 @@ account, verified domains and a key.
 
 ## Change log
 
+- 2026-12-13: Noted that domains are set up in the dashboard (domains.md); no requirement changed.
 - 2026-12-13: Initial spec and implementation (SWG-001 to SWG-012), at the owner's request (free plan with unlimited domains and webhooks).

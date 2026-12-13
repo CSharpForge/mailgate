@@ -21,6 +21,8 @@ Sends one queued message through Postmark's email API and translates its answer 
 - **PMK-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the server token. — tests: PostmarkProviderTests
 - **PMK-010** The adapter MUST refuse to be built without a server token or with an invalid sender address, naming the setting. — tests: PostmarkProviderTests
 - **PMK-011** Adding `postmark` on the Providers page MUST be refused while its server token or the From address is missing, and its suggested limit MUST be 100 a month. — tests: ProviderAdaptersTests, ProviderAdminTests
+- **PMK-012** Domain setup (domains.md) MUST use the optional account API token (`X-Postmark-Account-Token`, provider-setup.md PRV-020); without it the provider shows "No domain setup key". A domain MUST be found in `GET /domains?count=500&offset=0` by `Name`, read with `GET /domains/{id}`, added with `POST /domains` `{"Name","ReturnPathDomain":"pm-bounces.<domain>"}` (`ErrorCode` 512, already exists, MUST find it instead) and checked with `PUT /domains/{id}/verifyDkim` and `PUT /domains/{id}/verifyReturnPath`. The records MUST be the DKIM TXT (`DKIMPendingHost`/`DKIMPendingTextValue` when set, else `DKIMHost`/`DKIMTextValue`) and the return-path CNAME (`ReturnPathDomain` to `ReturnPathDomainCNAMEValue`); the domain is verified when `DKIMVerified` and `ReturnPathDomainVerified` are true. — tests: PostmarkDomainSetupTests, ProviderAdaptersTests
+- **PMK-013** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure naming Postmark's `ErrorCode` and `Message`, never containing a token; cancellation by the caller MUST propagate. — tests: PostmarkDomainSetupTests
 
 ## Behaviour and edge cases
 
@@ -51,4 +53,5 @@ account, verified domains and a key.
 
 ## Change log
 
+- 2026-12-13: Domain setup from the Domains page (domains.md): PMK-012, PMK-013.
 - 2026-12-13: Initial spec and implementation (PMK-001 to PMK-011), at the owner's request (free plan with more than one sending domain, provider-setup.md PRV-019).

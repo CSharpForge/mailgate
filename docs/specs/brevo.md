@@ -24,6 +24,8 @@ understands (see queue.md): sent, quota exhausted, temporary failure, permanent 
 - **BRV-010** Adding `brevo` on the Providers page MUST be refused while its API key or the From address is missing, naming the field (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **BRV-011** Adding `brevo` on the Providers page with its API key and a From address MUST succeed, and the provider MUST be used from the next send (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **BRV-012** On success the adapter MUST return Brevo's `messageId` (or the first of `messageIds`) as the provider message id. — tests: BrevoProviderTests
+- **BRV-013** Domain setup (domains.md) MUST use the API key: it MUST read a domain with `GET /v3/senders/domains/{domain}` (404 means not added), add it with `POST /v3/senders/domains` `{"name"}` (an answer that it already exists MUST read it instead), and check it with `PUT /v3/senders/domains/{domain}/authenticate` followed by a read. The records MUST be the `brevo_code`, `dkim_record` and `dmarc_record` entries of `dns_records` (type, `host_name` relative to the domain, value); the domain is verified when `authenticated` is true. — tests: BrevoDomainSetupTests
+- **BRV-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Brevo's `message`, never containing the key; cancellation by the caller MUST propagate. — tests: BrevoDomainSetupTests
 
 ## Behaviour and edge cases
 
@@ -62,6 +64,7 @@ owner has a Brevo account, a verified sender and an API key.
 
 ## Change log
 
+- 2026-12-13: Domain setup from the Domains page (domains.md): BRV-013, BRV-014.
 - 2026-12-12: BRV-010 and BRV-011 had become identical; BRV-010 is now the refusal, BRV-011 the success.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added BRV-012 (provider message id).

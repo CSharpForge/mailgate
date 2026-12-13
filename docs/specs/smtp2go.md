@@ -24,6 +24,8 @@ SMTP2GO's answer into the outcomes the dispatcher understands (see queue.md).
 - **SGO-011** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: Smtp2goProviderTests
 - **SGO-012** On success the adapter MUST return `data.email_id` as the provider message id. — tests: Smtp2goProviderTests
 - **SGO-013** Adding `smtp2go` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
+- **SGO-014** Domain setup (domains.md) MUST use the API key, which must be allowed the `/domain/*` endpoints: a domain MUST be read with `POST /domain/view` `{"domain"}` (no entry with that `fulldomain` means not added), added with `POST /domain/add` `{"domain","auto_verify":true}` and checked with `POST /domain/verify` `{"domain"}`. The records MUST be two CNAMEs: `<dkim_selector>._domainkey.<domain>` to `dkim_value` and `<rpath_selector>.<domain>` to `rpath_value`; the domain is verified when `dkim_verified` and `rpath_verified` are true. — tests: Smtp2goDomainSetupTests
+- **SGO-015** In domain setup, HTTP 401 or 403 or the error code `ENDPOINT_PERMISSION_DENIED` MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with SMTP2GO's `error`, never containing the key; cancellation by the caller MUST propagate. — tests: Smtp2goDomainSetupTests
 
 ## Behaviour and edge cases
 
@@ -62,5 +64,6 @@ the owner has an account, a verified sender domain and an API key. Startup behav
 
 ## Change log
 
+- 2026-12-13: Domain setup from the Domains page (domains.md): SGO-014, SGO-015.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-12: Initial spec and implementation (SGO-001 to SGO-013).

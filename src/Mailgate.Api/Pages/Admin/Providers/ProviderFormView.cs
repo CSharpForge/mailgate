@@ -21,6 +21,9 @@ public sealed record ProviderFormView(
     /// <summary>The sending domains as typed or stored, one per line (PRV-017); empty for any domain.</summary>
     public string? Domains { get; init; }
 
+    /// <summary>The secret fields that have a stored value (an optional one may have none, PRV-020).</summary>
+    public IReadOnlySet<string> StoredSecrets { get; init; } = new HashSet<string>();
+
     public static ProviderFormView Blank(IProviderAdapter adapter) => new(
         adapter,
         adapter.Fields.Where(f => !f.Secret).ToDictionary(f => f.Key, f => f.Choices?.FirstOrDefault()),
@@ -42,6 +45,9 @@ public sealed record ProviderFormView(
         new Dictionary<string, string>())
     {
         Domains = string.Join('\n', stored.Domains ?? []),
+        StoredSecrets = stored is { Readable: true, Values: not null }
+            ? adapter.Fields.Where(f => f.Secret && stored.Values.ContainsKey(f.Key)).Select(f => f.Key).ToHashSet()
+            : new HashSet<string>(),
     };
 
     /// <summary>The adapter's fields as posted, keyed by field key.</summary>

@@ -22,6 +22,8 @@ Sends one queued message through Resend's email API (`POST https://api.resend.co
 - **RSD-010** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: ResendProviderTests
 - **RSD-011** Adding `resend` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **RSD-012** On success the adapter MUST return the response `id` as the provider message id. — tests: ResendProviderTests
+- **RSD-013** Domain setup (domains.md) MUST use the optional full-access key (provider-setup.md PRV-020); without it the provider shows "No domain setup key". A domain MUST be found in `GET /domains?limit=100` by `name`, read with `GET /domains/{id}`, added with `POST /domains` `{"name"}` and checked with `POST /domains/{id}/verify` followed by a read. The records MUST be the `records` entries (type, `name` relative to the domain or full, value, priority) except link tracking; the domain is verified when `status` is `verified`. — tests: ResendDomainSetupTests, ProviderAdaptersTests
+- **RSD-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Resend's `message`, never containing a key; cancellation by the caller MUST propagate. — tests: ResendDomainSetupTests
 
 ## Behaviour and edge cases
 
@@ -55,6 +57,7 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-13: Domain setup from the Domains page (domains.md): RSD-013, RSD-014.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added RSD-012 (provider message id).
 - 2026-12-04: Initial spec and implementation (RSD-001 to RSD-011).

@@ -303,4 +303,26 @@ public class AdminProvidersTests(SqlServerFixture sql)
         var (_, form) = await admin.GetAsync(browser, "/admin/providers/edit?name=beta");
         Assert.Contains("alpha-site.test", form);
     }
+
+    [Fact]
+    public async Task An_optional_field_is_marked_optional_and_says_whether_it_is_set()
+    {
+        using var admin = await AdminHarness.StartAsync(sql, domainProviders: ["gamma"]);
+        var browser = await admin.SignInAsync(await admin.CompleteSetupAsync(), Caller);
+
+        var (_, form) = await admin.GetAsync(browser, "/admin/providers/new?type=gamma");
+        Assert.Contains("(optional)</span></label>", form);
+        Assert.Matches("id=\"DomainKey\"[^>]*data-optional=\"yes\"", form);
+        Assert.DoesNotMatch("id=\"DomainKey\"[^>]*required", form);
+
+        var added = await admin.PostAsync(browser, "/admin/providers/new?type=gamma", new Dictionary<string, string>
+        {
+            ["ApiKey"] = SecretMarker, ["DomainKey"] = "", ["Limit"] = "100", ["Window"] = "Monthly",
+        }, form);
+        Assert.Equal(HttpStatusCode.Redirect, added.Response.StatusCode);
+
+        var (_, edit) = await admin.GetAsync(browser, "/admin/providers/edit?name=gamma");
+        Assert.Contains("Not set.", edit);
+        Assert.Contains("Stored. Leave empty to keep it.", edit);
+    }
 }

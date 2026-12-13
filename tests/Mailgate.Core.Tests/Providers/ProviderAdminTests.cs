@@ -321,4 +321,26 @@ public class ProviderAdminTests
         Assert.Equal(["beta-site.test"], Assert.Single(_store.Providers).Domains);
         Assert.Equal(["beta-site.test"], _roster.Current.Domains["alpha"]);
     }
+
+    [Fact]
+    public async Task An_optional_field_may_be_left_empty_is_not_stored_then_and_is_kept_on_an_edit()
+    {
+        var domainType = new FakeDomainAdapter("gamma");
+        var admin = new ProviderAdmin(_store, new ProviderRoster(_store, [domainType]), [domainType], _audit, TimeProvider.System);
+        await admin.SetSenderAsync(Sender, Caller);
+        static ProviderForm Typed(string? apiKey, string? domainKey) =>
+            new(new Dictionary<string, string?> { ["ApiKey"] = apiKey, ["DomainKey"] = domainKey }, "100", "Monthly", null);
+
+        Assert.True((await admin.AddAsync("gamma", Typed("send-key", ""), Caller)).Succeeded);
+        Assert.False(_store.Providers.Single().Values.ContainsKey("DomainKey"));
+
+        Assert.True((await admin.UpdateAsync("gamma", Typed("", "domain-key"), Caller)).Succeeded);
+        Assert.Equal("domain-key", _store.Providers.Single().Values["DomainKey"]);
+
+        Assert.True((await admin.UpdateAsync("gamma", Typed("", ""), Caller)).Succeeded);
+        Assert.Equal(("send-key", "domain-key"), (_store.Providers.Single().Values["ApiKey"], _store.Providers.Single().Values["DomainKey"]));
+
+        var refused = await admin.UpdateAsync("gamma", Typed("", "bad\nkey"), Caller);
+        Assert.True(refused.Errors.ContainsKey("DomainKey"));
+    }
 }

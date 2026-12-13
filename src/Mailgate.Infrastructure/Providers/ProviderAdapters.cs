@@ -1,3 +1,4 @@
+using Mailgate.Core.Domains;
 using Mailgate.Core.Providers;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
@@ -40,6 +41,12 @@ public abstract class HttpProviderAdapter(Func<HttpClient> http) : IProviderAdap
 
     public abstract IWebhookReceiver CreateReceiver(string secret);
 
+    /// <summary>True when this adapter sets up sending domains through the provider's API (domains.md).</summary>
+    public virtual bool CanSetUpDomains => false;
+
+    /// <summary>The domain setup; null when the adapter has none or its key is not stored.</summary>
+    public virtual IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) => null;
+
     protected HttpClient Client(Uri baseAddress)
     {
         var client = http();
@@ -51,6 +58,15 @@ public abstract class HttpProviderAdapter(Func<HttpClient> http) : IProviderAdap
     protected static string Value(IReadOnlyDictionary<string, string> values, string key) => values.GetValueOrDefault(key) ?? string.Empty;
 
     protected static ProviderField Secret(string key, string label, string? hint = null) => new(key, label, Secret: true, hint);
+
+    /// <summary>An optional secret field (PRV-020), such as the key a provider's API needs to manage domains.</summary>
+    protected static ProviderField OptionalSecret(string key, string label, string? hint = null) => new(key, label, Secret: true, hint, Optional: true);
+
+    /// <summary>A stored value, or null when it is empty or not stored.</summary>
+    protected static string? Stored(IReadOnlyDictionary<string, string> values, string key) =>
+        values.GetValueOrDefault(key) is { Length: > 0 } value && !string.IsNullOrWhiteSpace(value) ? value : null;
+
+    public const string DomainKeyField = "DomainKey";
 }
 
 public sealed class BrevoAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
@@ -71,6 +87,11 @@ public sealed class BrevoAdapter(Func<HttpClient> http) : HttpProviderAdapter(ht
         new BrevoProvider(Client(BaseAddress), new BrevoOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new BrevoWebhookReceiver(secret);
+
+    public override bool CanSetUpDomains => true;
+
+    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
+        Stored(values, "ApiKey") is { } key ? new BrevoDomainSetup(Client(BaseAddress), key) : null;
 }
 
 public sealed class MailjetAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
@@ -95,6 +116,13 @@ public sealed class MailjetAdapter(Func<HttpClient> http) : HttpProviderAdapter(
         });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new MailjetWebhookReceiver(secret);
+
+    public override bool CanSetUpDomains => true;
+
+    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
+        Stored(values, "ApiKey") is { } key && Stored(values, "SecretKey") is { } secret
+            ? new MailjetDomainSetup(Client(new Uri("https://api.mailjet.com/v3/REST/")), key, secret)
+            : null;
 }
 
 public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
@@ -105,7 +133,11 @@ public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(h
 
     public override string DisplayName => "Resend";
 
-    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ApiKey", "API key")];
+    public override IReadOnlyList<ProviderField> Fields { get; } =
+    [
+        Secret("ApiKey", "API key", "Resend: API Keys, with Sending access."),
+        OptionalSecret(DomainKeyField, "Domain setup key", "For the Domains page: a Resend API key with Full access."),
+    ];
 
     public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Daily);
 
@@ -115,6 +147,11 @@ public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(h
         new ResendProvider(Client(BaseAddress), new ResendOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new ResendWebhookReceiver(secret);
+
+    public override bool CanSetUpDomains => true;
+
+    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
+        Stored(values, DomainKeyField) is { } key ? new ResendDomainSetup(Client(BaseAddress), key) : null;
 }
 
 public sealed class Smtp2goAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
@@ -125,7 +162,8 @@ public sealed class Smtp2goAdapter(Func<HttpClient> http) : HttpProviderAdapter(
 
     public override string DisplayName => "SMTP2GO";
 
-    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ApiKey", "API key")];
+    public override IReadOnlyList<ProviderField> Fields { get; } =
+        [Secret("ApiKey", "API key", "SMTP2GO: Sending, API Keys. For the Domains page, allow it the Domains endpoints too.")];
 
     public override QuotaPolicy SuggestedQuota { get; } = new(1000, QuotaWindow.Monthly);
 
@@ -135,6 +173,11 @@ public sealed class Smtp2goAdapter(Func<HttpClient> http) : HttpProviderAdapter(
         new Smtp2goProvider(Client(BaseAddress), new Smtp2goOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new Smtp2goWebhookReceiver(secret);
+
+    public override bool CanSetUpDomains => true;
+
+    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
+        Stored(values, "ApiKey") is { } key ? new Smtp2goDomainSetup(Client(BaseAddress), key) : null;
 }
 
 /// <summary>Free plan: 100 a day, any number of domains, one signed webhook (docs/specs/sweego.md).</summary>
@@ -172,6 +215,7 @@ public sealed class AhaSendAdapter(Func<HttpClient> http) : HttpProviderAdapter(
     [
         new("AccountId", "Account ID", Secret: false, "AhaSend: Account settings."),
         Secret("ApiKey", "API key", "AhaSend: Credentials, API Key v2, allowed to send for your domains."),
+        OptionalSecret(DomainKeyField, "Domain setup key", "For the Domains page: an AhaSend API key with the domains:read and domains:write scopes."),
     ];
 
     public override QuotaPolicy SuggestedQuota { get; } = new(1000, QuotaWindow.Monthly);
@@ -182,6 +226,13 @@ public sealed class AhaSendAdapter(Func<HttpClient> http) : HttpProviderAdapter(
         new AhaSendProvider(Client(BaseAddress), new AhaSendOptions { AccountId = Value(values, "AccountId"), ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new AhaSendWebhookReceiver(secret);
+
+    public override bool CanSetUpDomains => true;
+
+    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
+        Stored(values, "AccountId") is { } account && Stored(values, DomainKeyField) is { } key
+            ? new AhaSendDomainSetup(Client(BaseAddress), account.Trim(), key)
+            : null;
 }
 
 /// <summary>Free plan: 3,000 a month, 2 domains, signed webhooks (docs/specs/maileroo.md).</summary>
@@ -193,7 +244,11 @@ public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter
 
     public override string DisplayName => "Maileroo";
 
-    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ApiKey", "Sending key", "Maileroo: Domains, Sending Keys.")];
+    public override IReadOnlyList<ProviderField> Fields { get; } =
+    [
+        Secret("ApiKey", "Sending key", "Maileroo: Domains, Sending Keys."),
+        OptionalSecret(DomainKeyField, "Domain setup key", "For the Domains page: a Maileroo account API key (roo_) with the domains scopes."),
+    ];
 
     public override QuotaPolicy SuggestedQuota { get; } = new(3000, QuotaWindow.Monthly);
 
@@ -203,6 +258,11 @@ public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter
         new MailerooProvider(Client(BaseAddress), new MailerooOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new MailerooWebhookReceiver(secret);
+
+    public override bool CanSetUpDomains => true;
+
+    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
+        Stored(values, DomainKeyField) is { } key ? new MailerooDomainSetup(Client(new Uri("https://api.maileroo.com/v1/")), key) : null;
 }
 
 /// <summary>Free plan: 100 a month, up to 10 domains, webhooks with Basic authentication (docs/specs/postmark.md).</summary>
@@ -214,7 +274,11 @@ public sealed class PostmarkAdapter(Func<HttpClient> http) : HttpProviderAdapter
 
     public override string DisplayName => "Postmark";
 
-    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ServerToken", "Server API token", "Postmark: your server, API Tokens.")];
+    public override IReadOnlyList<ProviderField> Fields { get; } =
+    [
+        Secret("ServerToken", "Server API token", "Postmark: your server, API Tokens."),
+        OptionalSecret(DomainKeyField, "Domain setup key", "For the Domains page: the Account API token (Postmark: Account, API Tokens)."),
+    ];
 
     public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Monthly);
 
@@ -224,6 +288,11 @@ public sealed class PostmarkAdapter(Func<HttpClient> http) : HttpProviderAdapter
         new PostmarkProvider(Client(BaseAddress), new PostmarkOptions { ServerToken = Value(values, "ServerToken"), SenderAddress = senderAddress });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new PostmarkWebhookReceiver(secret);
+
+    public override bool CanSetUpDomains => true;
+
+    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
+        Stored(values, DomainKeyField) is { } key ? new PostmarkDomainSetup(Client(BaseAddress), key) : null;
 }
 
 /// <summary>No webhooks: Elastic Email's free plan has none (docs/specs/elasticemail.md).</summary>

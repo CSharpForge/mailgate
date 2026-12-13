@@ -53,6 +53,15 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>Names of further scripted providers to register and set up after "test", each with a limit of 1000 a day.</summary>
     public string[] ExtraProviders { get; init; } = [];
 
+    /// <summary>Names of fake provider types that can set up domains (their optional DomainKey must be stored); not set up in the store.</summary>
+    public string[] DomainProviders { get; init; } = [];
+
+    /// <summary>The fake domain providers by name, to script their answers.</summary>
+    public Dictionary<string, FakeDomainAdapter> DomainAdapters { get; } = [];
+
+    /// <summary>Cloudflare as the tests see it: no test ever calls the real API.</summary>
+    public FakeDnsZones DnsZones { get; } = new();
+
     /// <summary>Off by default so tests can look at queued messages before anything sends them.</summary>
     public bool WorkerEnabled { get; init; }
 
@@ -148,6 +157,17 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                     DeliveryStoreFails ? new FailingDeliveryStore() : new InMemoryDeliveryStore(Queue));
                 services.AddSingleton<IProviderStore>(ProviderStore);
                 services.AddSingleton<IReadinessCheck>(new FakeReadinessCheck(DatabaseHealthy));
+                services.AddSingleton<Mailgate.Core.Domains.IDnsSettings>(new InMemoryDnsSettings());
+            }
+
+            services.AddSingleton<Mailgate.Core.Domains.IDnsZonesFactory>(DnsZones);
+            foreach (var name in DomainProviders)
+            {
+                var adapter = new FakeDomainAdapter(name, new FakeDomainSetup(
+                    new Mailgate.Core.Domains.RequiredRecord(new Mailgate.Core.Domains.DnsRecord("TXT", name + "._domainkey", "p=" + name), "DKIM"),
+                    new Mailgate.Core.Domains.RequiredRecord(new Mailgate.Core.Domains.DnsRecord("TXT", "@", "v=spf1 include:spf." + name + ".test ~all"), "SPF")));
+                DomainAdapters[name] = adapter;
+                services.AddSingleton<IProviderAdapter>(adapter);
             }
 
             // The fake provider types: "test" sends through Provider and its webhooks use FakeWebhookReceiver.

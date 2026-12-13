@@ -1,0 +1,113 @@
+@page
+@model DomainModel
+@using Mailgate.Core.Domains
+@{
+    var view = Model.View;
+    ViewData["Title"] = view.Domain;
+    var action = "/admin/domains/domain?name=" + Uri.EscapeDataString(view.Domain);
+    var canAdd = view.Providers.Any(p => p.Status?.State == DomainState.NotAdded);
+    var canCheck = view.Providers.Any(p => p.Status?.State is DomainState.Pending or DomainState.Verified);
+    static (string Text, string Css) State(ProviderDomainRow row) => row.Support switch
+    {
+        DomainSupport.NoKey => ("No domain setup key", "badge badge-warn"),
+        DomainSupport.Dashboard => ("Set up in the provider's dashboard", "badge"),
+        DomainSupport.Unavailable => ("Not usable", "badge badge-bad"),
+        _ => row.Status?.State switch
+        {
+            DomainState.Verified => ("Verified", "badge badge-ok"),
+            DomainState.Pending => ("Waiting for DNS", "badge badge-warn"),
+            DomainState.Failed => ("Failed", "badge badge-bad"),
+            _ => ("Not added", "badge"),
+        },
+    };
+    static (string Text, string Css) Act(DnsAction a) => a switch
+    {
+        DnsAction.Present => ("Present", "badge badge-ok"),
+        DnsAction.Add => ("Add", "badge badge-warn"),
+        DnsAction.Update => ("Update", "badge badge-warn"),
+        DnsAction.Kept => ("Kept", "badge"),
+        _ => ("Conflict", "badge badge-bad"),
+    };
+}
+<a class="back" href="/admin/domains">Domains</a>
+<header class="page-head">
+    <div>
+        <h1>@view.Domain</h1>
+        <p class="lede">Add the domain at your providers, put the records they ask for in DNS, then check verification. A provider sends for this domain once it has verified it.</p>
+    </div>
+    <div class="actions">
+        <form method="post" action="@action&amp;handler=Add" asp-antiforgery="true"><button type="submit" class="btn-primary" disabled="@(!canAdd)">Add at every provider</button></form>
+        <form method="post" action="@action&amp;handler=Verify" asp-antiforgery="true"><button type="submit" disabled="@(!canCheck)">Check verification</button></form>
+    </div>
+</header>
+@if (Model.Notes.Count > 0)
+{
+    <div class="notice" role="status"><ul>@foreach (var note in Model.Notes) { <li>@note</li> }</ul></div>
+}
+<partial name="_Errors" model="Model.Errors" />
+<section class="panel">
+    <header class="panel-head"><h2>Providers</h2></header>
+@if (view.Providers.Count == 0)
+{
+    <div class="empty"><strong>No providers yet</strong>Add them on the Providers page.</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Provider</th><th>State</th><th>Detail</th></tr></thead>
+            <tbody>
+            @foreach (var row in view.Providers)
+            {
+                var (text, css) = State(row);
+                <tr data-provider="@row.Provider" data-support="@row.Support" data-state="@(row.Status?.State.ToString() ?? "")">
+                    <td><a href="/admin/providers/edit?name=@Uri.EscapeDataString(row.Provider)"><strong>@row.DisplayName</strong></a></td>
+                    <td class="nowrap"><span class="@css">@text</span></td>
+                    <td class="wrap">@(row.Status?.Detail ?? (row.Support == DomainSupport.NoKey ? "Add the domain setup key on the provider's page." : ""))</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+</section>
+<section class="panel">
+    <header class="panel-head"><h2>DNS records</h2><p>@(view.Zone is null ? "" : "Cloudflare zone " + view.Zone + ". ")Mailgate only adds records and extends the SPF record; it never deletes or replaces anything else.</p></header>
+@if (view.DnsProblem is not null)
+{
+    <p class="alert caution" data-warning="dns">@view.DnsProblem</p>
+}
+@if (view.Plan.Items.Count == 0)
+{
+    <div class="empty"><strong>No records yet</strong>Add the domain at your providers first.</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Action</th><th>Type</th><th>Name</th><th>Value</th><th>For</th><th>Note</th></tr></thead>
+            <tbody>
+            @foreach (var item in view.Plan.Items)
+            {
+                var (text, css) = Act(item.Action);
+                <tr data-record="@item.Record.Type @item.Record.Name" data-action="@item.Action">
+                    <td class="nowrap"><span class="@css">@text</span></td>
+                    <td>@item.Record.Type@(item.Record.Priority is { } p ? " " + p : "")</td>
+                    <td class="wrap"><code>@item.Record.Name</code></td>
+                    <td class="wrap"><code>@item.Record.Value</code></td>
+                    <td class="wrap">@item.Purpose<span class="sub">@string.Join(", ", item.Providers)</span></td>
+                    <td class="wrap">@item.Note</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+@if (view.CanApply)
+{
+    <form class="panel-body" method="post" action="@action&amp;handler=Apply" asp-antiforgery="true">
+        <label class="check"><input name="Confirm" type="checkbox" value="yes" /> I have checked these @view.Plan.Changes changes to @view.Zone</label>
+        <div class="form-actions"><button type="submit" class="btn-primary">Apply @view.Plan.Changes changes in Cloudflare</button></div>
+    </form>
+}
+</section>

@@ -207,7 +207,11 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
 
             if (value.Trim().Length == 0)
             {
-                errors[field.Key] = "Required.";
+                // PRV-020: an optional field left empty (with nothing stored to keep) is simply not stored.
+                if (!field.Optional)
+                {
+                    errors[field.Key] = "Required.";
+                }
             }
             else if (value.Length > MaxValueLength)
             {

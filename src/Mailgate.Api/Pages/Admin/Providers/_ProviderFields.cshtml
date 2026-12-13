@@ -2,8 +2,9 @@
 @foreach (var field in Model.Adapter.Fields)
 {
     var hintId = field.Key + "-hint";
+    var stored = Model.StoredSecrets.Contains(field.Key);
     <div class="field @(Model.Errors.ContainsKey(field.Key) ? "field-invalid" : "")">
-        <label for="@field.Key">@field.Label</label>
+        <label for="@field.Key">@field.Label@if (field.Optional) { <span class="muted"> (optional)</span> }</label>
         @if (field.Choices is { Count: > 0 } choices)
         {
             <select id="@field.Key" name="@field.Key" aria-describedby="@hintId">
@@ -15,13 +16,13 @@
         }
         else if (field.Secret)
         {
-            <input id="@field.Key" name="@field.Key" type="password" autocomplete="new-password" spellcheck="false" required="@(!(Model.Editing && Model.SecretsStored))" aria-describedby="@hintId" />
+            <input id="@field.Key" name="@field.Key" type="password" autocomplete="new-password" spellcheck="false" required="@(!field.Optional && !(Model.Editing && stored))" aria-describedby="@hintId" data-optional="@(field.Optional ? "yes" : null)" />
         }
         else
         {
-            <input id="@field.Key" name="@field.Key" type="text" value="@Model.Values.GetValueOrDefault(field.Key)" spellcheck="false" required aria-describedby="@hintId" />
+            <input id="@field.Key" name="@field.Key" type="text" value="@Model.Values.GetValueOrDefault(field.Key)" spellcheck="false" required="@(!field.Optional)" aria-describedby="@hintId" />
         }
-        <span class="hint" id="@hintId">@field.Hint @if (field.Secret && Model.Editing) { @(Model.SecretsStored ? "Stored. Leave empty to keep it." : "Enter it again: the stored value cannot be read.") }</span>
+        <span class="hint" id="@hintId">@field.Hint @if (field.Secret && Model.Editing) { @(stored ? "Stored. Leave empty to keep it." : !Model.SecretsStored ? "Enter it again: the stored value cannot be read." : field.Optional ? "Not set." : "") }</span>
     </div>
 }
 <div class="grid-2 compact">

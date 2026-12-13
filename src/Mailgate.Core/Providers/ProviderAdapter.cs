@@ -1,3 +1,4 @@
+using Mailgate.Core.Domains;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Webhooks;
@@ -6,9 +7,10 @@ namespace Mailgate.Core.Providers;
 
 /// <summary>
 /// One value an adapter needs, as the admin page asks for it. A secret field is typed into a password input and never shown again.
-/// A field with choices accepts only one of them (compared without regard to case, stored as written here).
+/// A field with choices accepts only one of them (compared without regard to case, stored as written here). An optional field may be left
+/// empty (PRV-020); then it is not stored.
 /// </summary>
-public sealed record ProviderField(string Key, string Label, bool Secret, string? Hint = null, IReadOnlyList<string>? Choices = null);
+public sealed record ProviderField(string Key, string Label, bool Secret, string? Hint = null, IReadOnlyList<string>? Choices = null, bool Optional = false);
 
 /// <summary>
 /// A provider type mailgate can send through (Brevo, Resend, ...). It describes itself, so the admin page, the store and rotation work
@@ -38,6 +40,15 @@ public interface IProviderAdapter
 
     /// <summary>Builds the webhook receiver. Throws <see cref="ArgumentException"/> when the secret is not acceptable.</summary>
     IWebhookReceiver CreateReceiver(string secret);
+
+    /// <summary>True when the adapter can set up sending domains through the provider's API (domains.md).</summary>
+    bool CanSetUpDomains => false;
+
+    /// <summary>
+    /// Builds the domain setup from the stored values; null when the adapter cannot set up domains or a value it needs (the domain setup key)
+    /// is not stored.
+    /// </summary>
+    IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) => null;
 }
 
 /// <summary>

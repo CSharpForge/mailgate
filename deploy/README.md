@@ -66,6 +66,12 @@ anyway and logs that mail waits in the queue until one is added.
    Add more in the order you want them used; Up and Down change the order. Mail that was waiting is sent within a minute.
    If a provider has verified only some of your domains, list them under **Sending domains**: only sites whose From address is on one of them
    send through it (a provider with none listed sends for any domain). Mail for a domain no provider may send for waits in the queue.
+4. **Set up the sending domains** on the **Domains** page. Optionally save a Cloudflare API token there (Cloudflare: My Profile, API Tokens,
+   template "Edit zone DNS", limited to your sites' zones). For Resend, Postmark, AhaSend and Maileroo first add their **domain setup key** on
+   the provider's page (a full-access key, the account API token, a key with the domains scopes, an account API key); Brevo, Mailjet and
+   SMTP2GO use their sending key (SMTP2GO's must be allowed the Domains endpoints). Open a domain, press **Add at every provider**, read the DNS
+   records it shows, tick the box and apply them (or add them by hand without a token), then **Check verification** until every provider says
+   Verified. Elastic Email and Sweego are set up in their own dashboards.
 
 ## 4. Optional: put it behind Nginx Proxy Manager
 
@@ -116,6 +122,7 @@ From a machine **outside** your network (a phone on mobile data is enough):
 | Logs | `docker compose logs -f mailgate` |
 | Change a setting (not a site or provider) | edit `.env`, then `docker compose up -d` |
 | Add, change or reorder providers | the admin interface's **Providers** page (no restart) |
+| Verify a sending domain at the providers | the admin interface's **Domains** page (adds the DNS records in Cloudflare after you confirm) |
 | Add, change, rotate or disable a site | see "Change a site" below, then `docker compose restart mailgate` |
 | Let a suppressed address be mailed again | the admin interface's **Suppression** page, or `DELETE FROM Suppressions WHERE Address = 'user@example.com'` |
 | Back up | back up the `Mailgate` database like your others, and keep `MAILGATE_SECRETS_KEY` safe; the container itself holds nothing |

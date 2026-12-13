@@ -20,6 +20,8 @@ Sends one queued message through Mailjet's Send API v3.1 and translates its answ
 - **MLJ-008** The adapter MUST refuse to be built without an API key, a secret key or a valid sender address, naming the missing setting. — tests: MailjetProviderTests
 - **MLJ-009** Adding `mailjet` on the Providers page MUST be refused while its API key and secret key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **MLJ-010** On success the adapter MUST return the first recipient's `MessageID` from the response as the provider message id. — tests: MailjetProviderTests
+- **MLJ-011** Domain setup (domains.md) MUST use the API key and secret key (Basic authentication) against `https://api.mailjet.com/v3/REST/`: a domain is the sender `*@<domain>`, read with `GET sender?Email=*@<domain>` (none, or only deleted ones, means not added), added with `POST sender` `{"Email":"*@<domain>","EmailType":"transactional"}`, and its records read from the `GET dns` entry whose `Domain` is the domain: the DKIM TXT (`DKIMRecordName`, `DKIMRecordValue`), the SPF terms (`SPFRecordValue`) and the ownership TXT (`OwnerShipTokenRecordName`, `OwnerShipToken`). Checking MUST call `POST dns/{id}/check` and `POST sender/{id}/validate`, then read again. The domain is verified when the sender is `Active` and `DKIMStatus` is `OK`. — tests: MailjetDomainSetupTests
+- **MLJ-012** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Mailjet's `ErrorMessage`, never containing a key; cancellation by the caller MUST propagate. — tests: MailjetDomainSetupTests
 
 ## Behaviour and edge cases
 
@@ -53,6 +55,7 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-13: Domain setup from the Domains page (domains.md): MLJ-011, MLJ-012.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added MLJ-010 (provider message id).
 - 2026-12-04: Initial spec and implementation (MLJ-001 to MLJ-009).

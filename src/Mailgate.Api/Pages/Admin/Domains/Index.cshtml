@@ -1,0 +1,62 @@
+@page
+@model DomainsModel
+@{
+    ViewData["Title"] = "Domains";
+}
+<header class="page-head">
+    <div>
+        <h1>Domains</h1>
+        <p class="lede">Each site sends from its own domain, and every provider has to verify that domain first. Open a domain to add it at your providers, put their DNS records in Cloudflare and check that they verified it.</p>
+    </div>
+</header>
+@if (Model.Message is not null)
+{
+    <p class="notice" role="status">@Model.Message</p>
+}
+<partial name="_Errors" model="Model.Errors" />
+<section class="panel">
+    <header class="panel-head"><h2>Your sending domains</h2><p>The domains of the shared From address, the sites' own From addresses and the providers' sending domains.</p></header>
+@if (Model.Domains.Count == 0)
+{
+    <div class="empty"><strong>No domains yet</strong>Set a From address on the Providers or Sites page, or open a domain below.</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Domain</th></tr></thead>
+            <tbody>
+            @foreach (var domain in Model.Domains)
+            {
+                <tr data-domain="@domain"><td><a href="/admin/domains/domain?name=@Uri.EscapeDataString(domain)"><strong>@domain</strong></a></td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+    <form class="panel-body" method="get" action="/admin/domains/domain">
+        <div class="field">
+            <label for="name">Another domain</label>
+            <input id="name" name="name" type="text" spellcheck="false" required aria-describedby="name-hint" />
+            <span class="hint" id="name-hint">For example example.com.</span>
+        </div>
+        <div class="form-actions"><button type="submit">Open</button></div>
+    </form>
+</section>
+<section class="panel">
+    <header class="panel-head"><h2>Cloudflare</h2><p>With a Cloudflare API token mailgate can add the records the providers ask for, after you confirm them. Create it in Cloudflare (My Profile, API Tokens) from the "Edit zone DNS" template, limited to your sites' zones.</p></header>
+    <form class="panel-body" method="post" action="/admin/domains?handler=Token" asp-antiforgery="true" autocomplete="off">
+        <div class="field">
+            <label for="Token">API token</label>
+            <input id="Token" name="Token" type="password" autocomplete="new-password" spellcheck="false" required aria-describedby="token-hint" />
+            <span class="hint" id="token-hint" data-token="@(Model.HasToken ? "set" : "missing")">@(Model.HasToken ? "Stored. It is never shown again; enter a new one to replace it." : "Not set: the records are shown for you to add by hand.")</span>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn-primary">Save token</button></div>
+    </form>
+@if (Model.HasToken)
+{
+    <form class="panel-body" method="post" action="/admin/domains?handler=RemoveToken" asp-antiforgery="true">
+        <div class="form-actions"><button type="submit" class="btn-danger">Remove the token</button></div>
+    </form>
+}
+</section>
