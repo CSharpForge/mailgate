@@ -33,7 +33,7 @@ public class NewProviderModel(ProviderAdmin admin) : PageModel
         var result = await admin.AddAsync(adapter.Name, typed, Caller.Address(HttpContext), ct);
         if (result.Succeeded)
         {
-            return Redirect("/admin/providers?saved=added");
+            return Redirect("/admin/providers?saved=added" + KeyCheckQuery.For(result.KeyCheck));
         }
 
         Form = ProviderFormView.Blank(adapter).Again(typed, result.Errors);

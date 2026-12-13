@@ -1,3 +1,5 @@
+using System.Net.Http.Headers;
+using System.Text;
 using Mailgate.Core.Domains;
 using Mailgate.Core.Providers;
 using Mailgate.Core.Queue;
@@ -45,6 +47,9 @@ public abstract class HttpProviderAdapter(Func<HttpClient> http) : IProviderAdap
     /// <summary>The domain setup; null when the adapter has none or its key is not stored.</summary>
     public virtual IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) => null;
 
+    /// <summary>Checks the keys with read-only requests (PRV-021); by default there is no check.</summary>
+    public virtual Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default) => Task.FromResult(KeyCheck.Unsupported);
+
     protected HttpClient Client(Uri baseAddress)
     {
         var client = http();
@@ -90,6 +95,11 @@ public sealed class BrevoAdapter(Func<HttpClient> http) : HttpProviderAdapter(ht
 
     public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
         Stored(values, "ApiKey") is { } key ? new BrevoDomainSetup(Client(BaseAddress), key) : null;
+
+    /// <summary>BRV-015: GET /v3/account.</summary>
+    public override Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default) =>
+        KeyChecks.GetAsync(Client(BaseAddress), "Brevo", "account", r => r.Headers.Add("api-key", Value(values, "ApiKey")),
+            (status, body) => status == 401 || (status == 400 && KeyChecks.Text(body, "code") == "unauthorized") ? KeyChecks.Refused("ApiKey", "Brevo", status) : null, ct);
 }
 
 public sealed class MailjetAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
@@ -121,6 +131,12 @@ public sealed class MailjetAdapter(Func<HttpClient> http) : HttpProviderAdapter(
         Stored(values, "ApiKey") is { } key && Stored(values, "SecretKey") is { } secret
             ? new MailjetDomainSetup(Client(new Uri("https://api.mailjet.com/v3/REST/")), key, secret)
             : null;
+
+    /// <summary>MLJ-013: GET /v3/REST/sender?Limit=1 with Basic authentication.</summary>
+    public override Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default) =>
+        KeyChecks.GetAsync(Client(new Uri("https://api.mailjet.com/v3/REST/")), "Mailjet", "sender?Limit=1",
+            r => r.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Value(values, "ApiKey")}:{Value(values, "SecretKey")}"))),
+            (status, _) => status == 401 ? KeyChecks.Refused("ApiKey", "Mailjet", status) : null, ct);
 }
 
 public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
@@ -150,6 +166,27 @@ public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(h
 
     public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
         Stored(values, DomainKeyField) is { } key ? new ResendDomainSetup(Client(BaseAddress), key) : null;
+
+    /// <summary>RSD-015: GET /domains?limit=1; a sending-only key answers restricted_api_key, which proves it is real.</summary>
+    public override async Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        Task<KeyCheck> Check(string field, string key, bool sendingOnlyIsFine) =>
+            KeyChecks.GetAsync(Client(BaseAddress), "Resend", "domains?limit=1", r => r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key),
+                (status, body) =>
+                {
+                    var restricted = status == 401 && KeyChecks.Text(body, "name") == "restricted_api_key";
+                    if (restricted)
+                    {
+                        return sendingOnlyIsFine ? KeyCheck.Works : KeyCheck.Refused(field, "This Resend key can only send. The domain setup key needs Full access.");
+                    }
+
+                    return status is 400 or 401 ? KeyChecks.Refused(field, "Resend", status) : null;
+                },
+                ct);
+
+        var sending = await Check("ApiKey", Value(values, "ApiKey"), sendingOnlyIsFine: true);
+        return Stored(values, DomainKeyField) is { } domainKey ? KeyCheck.Combine(sending, await Check(DomainKeyField, domainKey, sendingOnlyIsFine: false)) : sending;
+    }
 }
 
 /// <summary>Free plan: 100 a day, any number of domains, one signed webhook (docs/specs/sweego.md).</summary>
@@ -205,6 +242,25 @@ public sealed class AhaSendAdapter(Func<HttpClient> http) : HttpProviderAdapter(
         Stored(values, "AccountId") is { } account && Stored(values, DomainKeyField) is { } key
             ? new AhaSendDomainSetup(Client(BaseAddress), account.Trim(), key)
             : null;
+
+    /// <summary>AHS-015: GET /v2/ping (any scope) with the API key; GET /v2/accounts/{account}/domains?limit=1 with the domain setup key.</summary>
+    public override async Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        Task<KeyCheck> Check(string field, string key, string path, string what) =>
+            KeyChecks.GetAsync(Client(BaseAddress), "AhaSend", path, r => r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key),
+                (status, _) => status switch
+                {
+                    401 => KeyChecks.Refused(field, "AhaSend", status),
+                    403 => KeyChecks.NotAllowed(field, "AhaSend", status, what),
+                    _ => null,
+                },
+                ct);
+
+        var sending = await Check("ApiKey", Value(values, "ApiKey"), "v2/ping", "be used");
+        return Stored(values, DomainKeyField) is { } domainKey
+            ? KeyCheck.Combine(sending, await Check(DomainKeyField, domainKey, $"v2/accounts/{Uri.EscapeDataString(Value(values, "AccountId").Trim())}/domains?limit=1", "read domains (domains:read)"))
+            : sending;
+    }
 }
 
 /// <summary>Free plan: 3,000 a month, 2 domains, signed webhooks (docs/specs/maileroo.md).</summary>
@@ -235,6 +291,26 @@ public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter
 
     public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
         Stored(values, DomainKeyField) is { } key ? new MailerooDomainSetup(Client(new Uri("https://api.maileroo.com/v1/")), key) : null;
+
+    /// <summary>MLR-014: only the domain setup key can be checked (GET /v1/domains?page=1); the sending key has no read-only request.</summary>
+    public override async Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        if (Stored(values, DomainKeyField) is not { } key)
+        {
+            return KeyCheck.Unsupported;
+        }
+
+        var domain = await KeyChecks.GetAsync(Client(new Uri("https://api.maileroo.com/v1/")), "Maileroo", "domains?page=1",
+            r => r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key),
+            (status, _) => status switch
+            {
+                401 => KeyChecks.Refused(DomainKeyField, "Maileroo", status),
+                403 => KeyChecks.NotAllowed(DomainKeyField, "Maileroo", status, "read domains (domains.read)"),
+                _ => null,
+            },
+            ct);
+        return KeyCheck.Combine(domain, KeyCheck.Unsupported);
+    }
 }
 
 /// <summary>Free plan: 100 a month, up to 10 domains, webhooks with Basic authentication (docs/specs/postmark.md).</summary>
@@ -265,6 +341,19 @@ public sealed class PostmarkAdapter(Func<HttpClient> http) : HttpProviderAdapter
 
     public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
         Stored(values, DomainKeyField) is { } key ? new PostmarkDomainSetup(Client(BaseAddress), key) : null;
+
+    /// <summary>PMK-014: GET /server with the server token; GET /servers?count=1&amp;offset=0 with the account token.</summary>
+    public override async Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        Task<KeyCheck> Check(string field, string header, string key, string path) =>
+            KeyChecks.GetAsync(Client(BaseAddress), "Postmark", path, r => r.Headers.Add(header, key),
+                (status, _) => status == 401 ? KeyChecks.Refused(field, "Postmark", status) : null, ct);
+
+        var server = await Check("ServerToken", "X-Postmark-Server-Token", Value(values, "ServerToken"), "server");
+        return Stored(values, DomainKeyField) is { } account
+            ? KeyCheck.Combine(server, await Check(DomainKeyField, "X-Postmark-Account-Token", account, "servers?count=1&offset=0"))
+            : server;
+    }
 }
 
 /// <summary>
@@ -324,6 +413,19 @@ public sealed class SmtpAdapter(Func<ISmtpSession>? sessions = null) : IProvider
 
     public IWebhookReceiver CreateReceiver(string secret) =>
         throw new ArgumentException("SMTP gives no delivery reports, so it has no webhooks.", nameof(secret));
+
+    /// <summary>SMT-013: sign in and disconnect, sending nothing.</summary>
+    public async Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        try
+        {
+            return await ((SmtpProvider)CreateSender(values)).CheckSignInAsync(ct);
+        }
+        catch (ArgumentException)
+        {
+            return KeyCheck.Unreachable("The SMTP settings could not be read for a check.");
+        }
+    }
 }
 
 /// <summary>Every real adapter, for registration.</summary>

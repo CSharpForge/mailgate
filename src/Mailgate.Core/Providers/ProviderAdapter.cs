@@ -52,6 +52,12 @@ public interface IProviderAdapter
     /// is not stored.
     /// </summary>
     IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) => null;
+
+    /// <summary>
+    /// Checks the keys with the provider by read-only requests, sending nothing and changing nothing (PRV-021). Never throws, except when the
+    /// caller cancels. By default the adapter has no such check.
+    /// </summary>
+    Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default) => Task.FromResult(KeyCheck.Unsupported);
 }
 
 /// <summary>

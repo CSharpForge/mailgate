@@ -41,6 +41,7 @@ no provider at all, and holds that mail in the queue until one is added.
 - **PRV-017** Adding or editing a provider MUST accept an optional list of sending domains (separated by commas, spaces or line breaks; repeats dropped; at most 50; each a domain name of at least two dot-separated labels made of letters, digits and inner hyphens, each label at most 63 characters, at most 253 characters in all), stored in lower case. Any other entry MUST be refused naming `Domains`, changing nothing. An empty list means the provider may send for any domain (provider-rotation.md ROT-015). — tests: ProviderAdminTests, SqlProviderStoreTests, AdminProvidersTests
 - **PRV-018** Every adapter MUST send from the message's From address, which is its site's (API-015, SIT-010); a message without one MUST be reported as a permanent failure saying so, without calling the provider. — tests: BrevoProviderTests, MailjetProviderTests, ResendProviderTests, SweegoProviderTests, AhaSendProviderTests, MailerooProviderTests, PostmarkProviderTests, SmtpProviderTests
 - **PRV-020** An adapter MAY have optional fields; Resend, Postmark, AhaSend and Maileroo have one, the domain setup key their APIs need to manage sending domains (domains.md). An optional field left empty MUST NOT be stored on adding and MUST keep the stored value on editing (as PRV-007), and the form MUST mark it optional. — tests: ProviderAdminTests, ProviderAdaptersTests, AdminProvidersTests
+- **PRV-021** Adding a provider, and editing one when a credential field was typed, MUST check its keys with the provider by a read-only request when its adapter can (each adapter's spec says how) before storing anything. A key the provider refuses MUST refuse the form, naming that field, with no audit entry. When the provider cannot be reached or answers unclearly, or the adapter has no check, the provider MUST still be saved and the page MUST say that its keys were not checked. The check MUST NOT send an email or change anything at the provider, and its messages MUST NOT contain a key. — tests: ProviderAdminTests, AdminProvidersTests, ProviderKeyCheckTests
 - **PRV-019** Mailgate MUST offer only provider types whose free plan lets one account send for more than one domain, so every provider can serve every site: Brevo, Mailjet, Resend, Sweego, AhaSend, Maileroo, Postmark and any SMTP server. Mailtrap, Mailgun and MailerSend, whose free plans allow one sending domain, MUST NOT be offered, nor Elastic Email (the owner's choice: its free account asks for a card before it may send, and it has no webhooks or domain API on the free plan) or SMTP2GO (the owner's choice: an unreliable platform in the owner's use). A stored provider of a type that is no longer offered MUST be left out of rotation and webhooks and named as a problem, without stopping mailgate. — tests: ProviderAdaptersTests, ProviderRosterTests
 
 ### Webhooks
@@ -81,12 +82,13 @@ Core rules (`ProviderAdminTests`, `ProviderRosterTests`) use in-memory stores an
 ## Known limitations
 
 - One account per provider type (two Brevo accounts would need two names, which the adapters do not support).
-- No "send a test message" button; the first real message shows whether the credentials work (the message log shows the provider's answer).
+- Keys are checked with the provider on save where it documents a read-only request (PRV-021); Maileroo's and Sweego's sending keys cannot be, and there is no "send a test message" button, so for those the first real message shows whether the key works (the message log shows the provider's answer).
 - No key rotation for `Mailgate:Secrets:Key`: changing it means re-entering every provider's credentials.
 - Moving a provider is one step at a time (up or down).
 
 ## Change log
 
+- 2026-12-13: New PRV-021, at the owner's request: keys are checked with the provider when a provider is saved.
 - 2026-12-13: At the owner's request there is no shared From address: PRV-004 removed; PRV-001, PRV-002, PRV-005, PRV-010, PRV-011 and PRV-018 reworded. Every site has its own From address (sites.md SIT-010).
 - 2026-12-13: SMTP2GO removed at the owner's request (PRV-018 and PRV-019 updated; smtp2go.md is deprecated).
 - 2026-12-13: Elastic Email removed at the owner's request (PRV-019 and PRV-018 updated; elasticemail.md is deprecated).

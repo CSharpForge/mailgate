@@ -23,6 +23,7 @@ Sends one queued message through Postmark's email API and translates its answer 
 - **PMK-011** Adding `postmark` on the Providers page MUST be refused while its server token is missing, and its suggested limit MUST be 100 a month. — tests: ProviderAdaptersTests, ProviderAdminTests
 - **PMK-012** Domain setup (domains.md) MUST use the optional account API token (`X-Postmark-Account-Token`, provider-setup.md PRV-020); without it the provider shows "No domain setup key". A domain MUST be found in `GET /domains?count=500&offset=0` by `Name`, read with `GET /domains/{id}`, added with `POST /domains` `{"Name","ReturnPathDomain":"pm-bounces.<domain>"}` (`ErrorCode` 512, already exists, MUST find it instead) and checked with `PUT /domains/{id}/verifyDkim` and `PUT /domains/{id}/verifyReturnPath`. The records MUST be the DKIM TXT (`DKIMPendingHost`/`DKIMPendingTextValue` when set, else `DKIMHost`/`DKIMTextValue`) and the return-path CNAME (`ReturnPathDomain` to `ReturnPathDomainCNAMEValue`); the domain is verified when `DKIMVerified` and `ReturnPathDomainVerified` are true. — tests: PostmarkDomainSetupTests, ProviderAdaptersTests
 - **PMK-013** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure naming Postmark's `ErrorCode` and `Message`, never containing a token; cancellation by the caller MUST propagate. — tests: PostmarkDomainSetupTests
+- **PMK-014** The key check (PRV-021) MUST be `GET /server` with the server token and, when the domain setup key is given, `GET /servers?count=1&offset=0` with it as the account token: 200 means it works; 401 means it is refused (fields `ServerToken`, `DomainKey`). — tests: ProviderKeyCheckTests
 
 ## Behaviour and edge cases
 
@@ -53,6 +54,7 @@ account, verified domains and a key.
 
 ## Change log
 
+- 2026-12-13: PMK-014: key check on save (PRV-021).
 - 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): PMK-010, PMK-011 no longer mention it; the adapter sends from the message's From address (PRV-018).
 - 2026-12-13: Domain setup from the Domains page (domains.md): PMK-012, PMK-013.
 - 2026-12-13: Initial spec and implementation (PMK-001 to PMK-011), at the owner's request (free plan with more than one sending domain, provider-setup.md PRV-019).

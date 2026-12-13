@@ -295,4 +295,65 @@ public class ProviderAdminTests
         var refused = await admin.UpdateAsync("gamma", Typed("", "bad\nkey"), Caller);
         Assert.True(refused.Errors.ContainsKey("DomainKey"));
     }
+
+    // PRV-021: keys are checked with the provider when a provider is saved.
+    [Fact]
+    public async Task A_key_the_provider_refuses_refuses_the_form_naming_the_field_and_stores_nothing()
+    {
+        var result = await _admin.AddAsync("alpha", Form(apiKey: FakeProviderAdapter.RefusedByProvider), Caller);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("refused", result.Errors["ApiKey"]);
+        Assert.Empty(_store.Providers);
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task A_key_that_works_is_saved_and_the_change_says_it_was_checked()
+    {
+        var result = await _admin.AddAsync("alpha", Form(), Caller);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(KeyCheckOutcome.Works, result.KeyCheck?.Outcome);
+        Assert.Single(_alpha.KeyChecks);
+    }
+
+    [Fact]
+    public async Task A_provider_that_cannot_be_reached_is_still_saved_and_the_change_says_so()
+    {
+        var result = await _admin.AddAsync("alpha", Form(apiKey: FakeProviderAdapter.Unreachable), Caller);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(KeyCheckOutcome.Unreachable, result.KeyCheck?.Outcome);
+        Assert.Single(_store.Providers);
+    }
+
+    [Fact]
+    public async Task An_edit_checks_the_keys_only_when_a_credential_was_typed()
+    {
+        await _admin.AddAsync("alpha", Form(), Caller);
+        _alpha.KeyChecks.Clear();
+
+        var limitOnly = await _admin.UpdateAsync("alpha", Form(apiKey: "", limit: "50"), Caller);
+        var newKey = await _admin.UpdateAsync("alpha", Form(apiKey: "key-2"), Caller);
+        var refused = await _admin.UpdateAsync("alpha", Form(apiKey: FakeProviderAdapter.RefusedByProvider), Caller);
+
+        Assert.Null(limitOnly.KeyCheck);
+        Assert.Equal(KeyCheckOutcome.Works, newKey.KeyCheck?.Outcome);
+        Assert.Equal(2, _alpha.KeyChecks.Count);
+        Assert.False(refused.Succeeded);
+        Assert.Equal("key-2", _store.Providers.Single().Values["ApiKey"]);
+    }
+
+    [Fact]
+    public void Several_checks_combine_to_the_first_refusal_then_unreachable_then_unsupported()
+    {
+        var refused = KeyCheck.Refused("DomainKey", "no");
+        var unreachable = KeyCheck.Unreachable("down");
+
+        Assert.Same(refused, KeyCheck.Combine(KeyCheck.Works, unreachable, refused));
+        Assert.Same(unreachable, KeyCheck.Combine(KeyCheck.Unsupported, unreachable));
+        Assert.Equal(KeyCheckOutcome.Unsupported, KeyCheck.Combine(KeyCheck.Works, KeyCheck.Unsupported).Outcome);
+        Assert.Equal(KeyCheckOutcome.Works, KeyCheck.Combine(KeyCheck.Works, KeyCheck.Works).Outcome);
+    }
 }

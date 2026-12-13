@@ -96,6 +96,26 @@ public sealed class FakeProviderAdapter(
 {
     public const string Refused = "refuse-me";
 
+    /// <summary>An API key the fake provider refuses when its keys are checked (PRV-021).</summary>
+    public const string RefusedByProvider = "refused-by-provider";
+
+    /// <summary>An API key whose check cannot reach the fake provider.</summary>
+    public const string Unreachable = "unreachable";
+
+    /// <summary>The values of every key check, oldest first.</summary>
+    public List<IReadOnlyDictionary<string, string>> KeyChecks { get; } = [];
+
+    public Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        KeyChecks.Add(values);
+        return Task.FromResult(values.GetValueOrDefault("ApiKey") switch
+        {
+            RefusedByProvider => KeyCheck.Refused("ApiKey", "Fake refused this key (HTTP 401)."),
+            Unreachable => KeyCheck.Unreachable("Could not reach Fake (network error)."),
+            _ => KeyCheck.Works,
+        });
+    }
+
     public string Name { get; } = name;
 
     public string DisplayName => "Fake " + Name;

@@ -19,9 +19,14 @@ public sealed record ProviderForm(
 /// <summary>The outcome of a change. Errors hold one message per field that was not acceptable; nothing was changed then.</summary>
 public sealed record ProviderChange(bool Succeeded, IReadOnlyDictionary<string, string> Errors, bool NotFound = false)
 {
+    /// <summary>What checking the keys with the provider found (PRV-021); null when they were not checked (no key was typed).</summary>
+    public KeyCheck? KeyCheck { get; init; }
+
     private static readonly IReadOnlyDictionary<string, string> NoErrors = new Dictionary<string, string>();
 
     public static ProviderChange Ok() => new(true, NoErrors);
+
+    public static ProviderChange Ok(KeyCheck? check) => new(true, NoErrors) { KeyCheck = check };
 
     public static ProviderChange Refused(IReadOnlyDictionary<string, string> errors) => new(false, errors);
 
@@ -76,6 +81,12 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             return ProviderChange.Refused(checkedForm.Errors);
         }
 
+        var keys = await CheckKeysAsync(adapter, checkedForm.Values, ct);
+        if (keys.Outcome == KeyCheckOutcome.Refused)
+        {
+            return ProviderChange.Refused(keys.Field ?? "Credentials", keys.Message ?? "The provider refused this key.");
+        }
+
         if (!await store.AddAsync(
                 new ProviderSettings(adapter.Name, checkedForm.Quota!, checkedForm.Values, checkedForm.WebhookSecret, checkedForm.Domains), ct))
         {
@@ -84,7 +95,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
 
         await roster.RefreshAsync(ct);
         await Record("provider.added", adapter.Name, caller, ct);
-        return ProviderChange.Ok();
+        return ProviderChange.Ok(keys);
     }
 
     public async Task<ProviderChange> UpdateAsync(string? name, ProviderForm form, string caller, CancellationToken ct = default)
@@ -102,11 +113,22 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             return ProviderChange.Refused(checkedForm.Errors);
         }
 
+        // PRV-021: the keys are checked only when a credential was typed; changing only the limit or domains calls nobody.
+        KeyCheck? keys = null;
+        if (CredentialTyped(adapter, form, stored))
+        {
+            keys = await CheckKeysAsync(adapter, checkedForm.Values, ct);
+            if (keys.Outcome == KeyCheckOutcome.Refused)
+            {
+                return ProviderChange.Refused(keys.Field ?? "Credentials", keys.Message ?? "The provider refused this key.");
+            }
+        }
+
         await store.UpdateAsync(
             new ProviderSettings(stored.Name, checkedForm.Quota!, checkedForm.Values, checkedForm.WebhookSecret, checkedForm.Domains), ct);
         await roster.RefreshAsync(ct);
         await Record("provider.updated", stored.Name, caller, ct);
-        return ProviderChange.Ok();
+        return ProviderChange.Ok(keys);
     }
 
     /// <summary>Moves a provider one place earlier (<paramref name="up"/>) or later in the rotation. At either end it does nothing.</summary>
@@ -303,6 +325,35 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
         var message = ex.Message;
         var cut = message.IndexOf(" (Parameter '", StringComparison.Ordinal);
         return cut > 0 ? message[..cut] : message;
+    }
+
+    /// <summary>True when a secret field was typed, or a non-secret field differs from what is stored.</summary>
+    private static bool CredentialTyped(IProviderAdapter adapter, ProviderForm form, StoredProvider stored) =>
+        adapter.Fields.Any(f =>
+        {
+            var typed = form.Values.GetValueOrDefault(f.Key);
+            return f.Secret
+                ? !string.IsNullOrWhiteSpace(typed)
+                : !string.Equals((typed ?? string.Empty).Trim(), stored.Values?.GetValueOrDefault(f.Key) ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        });
+
+    /// <summary>The adapter's key check; a check that breaks its promise not to throw counts as unreachable. Cancellation propagates.</summary>
+    private static async Task<KeyCheck> CheckKeysAsync(IProviderAdapter adapter, IReadOnlyDictionary<string, string> values, CancellationToken ct)
+    {
+        try
+        {
+            return await adapter.CheckKeysAsync(values, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // A failing check must not stop the owner from saving; its message may hold a value, so it is not shown.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return KeyCheck.Unreachable("The check failed unexpectedly.");
+        }
     }
 
     private Task Record(string action, string target, string caller, CancellationToken ct) =>

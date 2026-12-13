@@ -39,7 +39,7 @@ public class ProvidersModel(ProviderOverview overview, ProviderAdmin admin, Prov
 
     public string? Message { get; private set; }
 
-    public async Task OnGetAsync(string? saved, CancellationToken ct)
+    public async Task OnGetAsync(string? saved, string? keys, CancellationToken ct)
     {
         Message = saved switch
         {
@@ -48,6 +48,11 @@ public class ProvidersModel(ProviderOverview overview, ProviderAdmin admin, Prov
             "removed" => "The provider is removed.",
             _ => null,
         };
+        if (Message is not null && KeyCheckQuery.Describe(keys) is { } checkedKeys)
+        {
+            Message += " " + checkedKeys;
+        }
+
         await LoadAsync(ct);
     }
 

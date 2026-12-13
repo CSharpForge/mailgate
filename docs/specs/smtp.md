@@ -24,6 +24,7 @@ failure, permanent failure. When the server is the domain's own mail host, its e
 - **SMT-010** The adapter MUST refuse to be built without a plain host name, a port from 1 to 65535, a security choice of `SSL/TLS` or `STARTTLS`, a user name and a password; the Providers page MUST name the field (provider-setup.md). — tests: SmtpProviderTests, ProviderAdaptersTests
 - **SMT-011** Each send MUST use its own connection, closed afterwards (with QUIT) whatever the outcome. — tests: SmtpProviderTests
 - **SMT-012** SMTP has no webhooks: the provider MUST have no webhook endpoint and the page MUST NOT ask for a webhook secret. — tests: ProviderAdaptersTests
+- **SMT-013** The key check (PRV-021) MUST connect with the chosen encryption, sign in and disconnect, sending nothing: a refused sign-in means the password or user name is refused (field `Password`); a server that cannot be reached or a TLS failure means the check could not be made. — tests: ProviderKeyCheckTests
 
 ## Behaviour and edge cases
 
@@ -72,6 +73,7 @@ against the owner's real server once credentials are entered: send one message f
 
 ## Change log
 
+- 2026-12-13: SMT-013: sign-in check on save (PRV-021).
 - 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): SMT-010 no longer asks for one; the From address is the message's (PRV-018).
 - 2026-12-12: Messages may carry their site's own From address (provider-setup.md PRV-018), also used for the Message-ID domain; noted the mailbox's own sending rules. No SMT requirement changed.
 - 2026-12-12: Made generic at the owner's request: the page's hints and the spec no longer assume IONOS, and the server starts with no limit (provider-rotation.md ROT-014). No requirement changed.

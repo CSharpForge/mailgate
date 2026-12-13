@@ -26,6 +26,7 @@ understands (see queue.md): sent, quota exhausted, temporary failure, permanent 
 - **BRV-012** On success the adapter MUST return Brevo's `messageId` (or the first of `messageIds`) as the provider message id. — tests: BrevoProviderTests
 - **BRV-013** Domain setup (domains.md) MUST use the API key: it MUST read a domain with `GET /v3/senders/domains/{domain}` (404 means not added), add it with `POST /v3/senders/domains` `{"name"}` (an answer that it already exists MUST read it instead), and check it with `PUT /v3/senders/domains/{domain}/authenticate` followed by a read. The records MUST be the `brevo_code`, `dkim_record` and `dmarc_record` entries of `dns_records` (type, `host_name` relative to the domain, value); the domain is verified when `authenticated` is true. — tests: BrevoDomainSetupTests
 - **BRV-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Brevo's `message`, never containing the key; cancellation by the caller MUST propagate. — tests: BrevoDomainSetupTests
+- **BRV-015** The key check (provider-setup.md PRV-021) MUST be `GET /v3/account` with the API key: 200 means it works; 401, or 400 whose `code` is `unauthorized`, means it is refused (field `ApiKey`). — tests: ProviderKeyCheckTests
 
 ## Behaviour and edge cases
 
@@ -64,6 +65,7 @@ owner has a Brevo account, a verified sender and an API key.
 
 ## Change log
 
+- 2026-12-13: BRV-015: key check on save (PRV-021).
 - 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): BRV-009, BRV-010, BRV-011 no longer mention it; the adapter sends from the message's From address (PRV-018).
 - 2026-12-13: Domain setup from the Domains page (domains.md): BRV-013, BRV-014.
 - 2026-12-12: BRV-010 and BRV-011 had become identical; BRV-010 is now the refusal, BRV-011 the success.

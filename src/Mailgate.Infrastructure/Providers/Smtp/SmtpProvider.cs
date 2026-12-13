@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
+using Mailgate.Core.Providers;
 using Mailgate.Core.Queue;
 using MimeKit;
 using MimeKit.Utils;
@@ -163,6 +164,39 @@ public sealed partial class SmtpProvider : IEmailProvider
         catch (Exception ex) when (ex is IOException or SocketException or TimeoutException or ServiceNotConnectedException or OperationCanceledException)
         {
             return SendResult.TransientFailure($"Could not reach {Label.ToLowerInvariant()} (network error or timeout).");
+        }
+        finally
+        {
+            await CloseAsync(session, connected);
+        }
+    }
+
+    /// <summary>
+    /// SMT-013: connects, signs in and disconnects, sending nothing. A refused sign-in is a refused password; anything else that fails
+    /// (network, TLS, protocol) proves nothing about the password.
+    /// </summary>
+    public async Task<KeyCheck> CheckSignInAsync(CancellationToken ct = default)
+    {
+        var session = _sessions();
+        var connected = false;
+        try
+        {
+            await session.ConnectAsync(_options.Host, _options.Port, _options.Security, ct);
+            connected = true;
+            await session.AuthenticateAsync(_options.UserName, _options.Password, ct);
+            return KeyCheck.Works;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (AuthenticationException)
+        {
+            return KeyCheck.Refused("Password", $"{Label} refused the user name or password.");
+        }
+        catch (Exception ex) when (ex is SmtpCommandException or SslHandshakeException or SmtpProtocolException or IOException or SocketException or TimeoutException or ServiceNotConnectedException or OperationCanceledException)
+        {
+            return KeyCheck.Unreachable($"Could not sign in to {Label.ToLowerInvariant()} to check (connection, TLS or protocol problem).");
         }
         finally
         {

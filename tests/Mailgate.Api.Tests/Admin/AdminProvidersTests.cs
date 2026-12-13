@@ -102,9 +102,9 @@ public class AdminProvidersTests(SqlServerFixture sql)
         Assert.Contains("value=\"300\"", formHtml); // the adapter's documented free quota
         var added = await admin.PostAsync(browser, "/admin/providers/new?type=test", Fields(webhook: "hook-secret-marker"), formHtml);
         Assert.Equal(HttpStatusCode.Redirect, added.Response.StatusCode);
-        Assert.Equal("/admin/providers?saved=added", added.Response.Headers.Location?.OriginalString);
+        Assert.Equal("/admin/providers?saved=added&keys=works", added.Response.Headers.Location?.OriginalString); // PRV-021
 
-        var (_, list) = await admin.GetAsync(browser, "/admin/providers?saved=added");
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers?saved=added&keys=works");
         Assert.Contains("data-provider=\"test\"", list);
         Assert.Contains("<td data-column=\"limit\">250</td>", list);
         Assert.Contains("Monthly", list);
@@ -312,5 +312,30 @@ public class AdminProvidersTests(SqlServerFixture sql)
         var (_, edit) = await admin.GetAsync(browser, "/admin/providers/edit?name=gamma");
         Assert.Contains("Not set.", edit);
         Assert.Contains("Stored. Leave empty to keep it.", edit);
+    }
+
+    // PRV-021: the keys are checked with the provider before the provider is saved.
+    [Fact]
+    public async Task A_key_the_provider_refuses_is_named_on_the_form_and_a_working_one_is_reported_as_checked()
+    {
+        var (admin, browser) = await StartAsync(seedProviders: false);
+        using var _ = admin;
+
+        var refused = await admin.SubmitAsync(browser, "/admin/providers/new?type=test", "/admin/providers/new?type=test", Fields(apiKey: FakeProviderAdapter.RefusedByProvider));
+        Assert.Equal(HttpStatusCode.OK, refused.Response.StatusCode);
+        Assert.Contains("data-field=\"ApiKey\"", refused.Html);
+        Assert.DoesNotContain(FakeProviderAdapter.RefusedByProvider, refused.Html);
+        await using (var ctx = admin.OpenDatabase())
+        {
+            Assert.Empty(await ctx.Providers.ToListAsync());
+        }
+
+        var added = await admin.SubmitAsync(browser, "/admin/providers/new?type=test", "/admin/providers/new?type=test", Fields());
+        Assert.Equal("/admin/providers?saved=added&keys=works", added.Response.Headers.Location?.OriginalString);
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers?saved=added&keys=works");
+        Assert.Contains("Its keys were checked with the provider and work.", list);
+
+        var unchecked_ = await admin.SubmitAsync(browser, "/admin/providers/edit?name=test", "/admin/providers/edit?name=test", Fields(apiKey: FakeProviderAdapter.Unreachable));
+        Assert.Equal("/admin/providers?saved=updated&keys=unchecked", unchecked_.Response.Headers.Location?.OriginalString);
     }
 }

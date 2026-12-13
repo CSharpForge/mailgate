@@ -31,7 +31,7 @@ public class EditProviderModel(ProviderAdmin admin, ProviderRoster roster) : Pag
 
         if (result.Succeeded)
         {
-            return Redirect("/admin/providers?saved=updated");
+            return Redirect("/admin/providers?saved=updated" + KeyCheckQuery.For(result.KeyCheck));
         }
 
         Form = Form.Again(typed, result.Errors);

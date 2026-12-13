@@ -24,6 +24,7 @@ Sends one queued message through Resend's email API (`POST https://api.resend.co
 - **RSD-012** On success the adapter MUST return the response `id` as the provider message id. — tests: ResendProviderTests
 - **RSD-013** Domain setup (domains.md) MUST use the optional full-access key (provider-setup.md PRV-020); without it the provider shows "No domain setup key". A domain MUST be found in `GET /domains?limit=100` by `name`, read with `GET /domains/{id}`, added with `POST /domains` `{"name"}` and checked with `POST /domains/{id}/verify` followed by a read. The records MUST be the `records` entries (type, `name` relative to the domain or full, value, priority) except link tracking; the domain is verified when `status` is `verified`. — tests: ResendDomainSetupTests, ProviderAdaptersTests
 - **RSD-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Resend's `message`, never containing a key; cancellation by the caller MUST propagate. — tests: ResendDomainSetupTests
+- **RSD-015** The key check (PRV-021) MUST be `GET /domains?limit=1`: for the API key, 200 or 401 `restricted_api_key` (a sending-only key) means it works, and 400 or 401 with another error means it is refused (field `ApiKey`); for the domain setup key, only 200 means it works, and 401 `restricted_api_key` MUST be refused saying it needs Full access (field `DomainKey`). — tests: ProviderKeyCheckTests
 
 ## Behaviour and edge cases
 
@@ -57,6 +58,7 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-13: RSD-015: key check on save (PRV-021).
 - 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): RSD-010, RSD-011 no longer mention it; the adapter sends from the message's From address (PRV-018).
 - 2026-12-13: Domain setup from the Domains page (domains.md): RSD-013, RSD-014.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
