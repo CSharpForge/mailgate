@@ -68,8 +68,8 @@ anyway and logs that mail waits in the queue until one is added.
    send through it (a provider with none listed sends for any domain). Mail for a domain no provider may send for waits in the queue.
 4. **Set up the sending domains** on the **Domains** page. Optionally save a Cloudflare API token there (Cloudflare: My Profile, API Tokens,
    template "Edit zone DNS", limited to your sites' zones). For Resend, Postmark, AhaSend and Maileroo first add their **domain setup key** on
-   the provider's page (a full-access key, the account API token, a key with the domains scopes, an account API key); Brevo, Mailjet and
-   SMTP2GO use their sending key (SMTP2GO's must be allowed the Domains endpoints). Open a domain, press **Add at every provider**, read the DNS
+   the provider's page (a full-access key, the account API token, a key with the domains scopes, an account API key); Brevo and Mailjet use
+   their sending key. Open a domain, press **Add at every provider**, read the DNS
    records it shows, tick the box and apply them (or add them by hand without a token), then **Check verification** until every provider says
    Verified. Sweego is set up in its own dashboard.
 
@@ -98,7 +98,7 @@ Only needed for HTTPS, or so providers can deliver webhooks (bounce tracking) fr
    ```
    Put that address (or its network, for example `172.18.0.0/16`) in `TRUSTED_PROXIES` in `.env` and run `docker compose up -d`.
 
-DNS and certificates for the hostnames are created the usual way (tell me the exact record before it is added, per your rules). Webhook URLs to give each provider: `https://hooks.<your domain>/webhooks/brevo`, `/mailjet`, `/resend`, `/smtp2go`, `/sweego`, `/ahasend`, `/maileroo`, `/postmark`
+DNS and certificates for the hostnames are created the usual way (tell me the exact record before it is added, per your rules). Webhook URLs to give each provider: `https://hooks.<your domain>/webhooks/brevo`, `/mailjet`, `/resend`, `/sweego`, `/ahasend`, `/maileroo`, `/postmark`
 (setup details per provider: the README's "Webhooks and suppression").
 
 ## 5. Point a site at it

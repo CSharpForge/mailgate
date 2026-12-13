@@ -39,17 +39,17 @@ public class SqlProviderStoreTests(SqlServerFixture fixture)
     {
         var (db, store) = await CreateAsync();
 
-        Assert.True(await store.AddAsync(Settings("smtp2go", limit: 3000, window: QuotaWindow.Monthly)));
+        Assert.True(await store.AddAsync(Settings("postmark", limit: 3000, window: QuotaWindow.Monthly)));
         Assert.True(await store.AddAsync(Settings("brevo", webhook: null)));
         var listed = await new SqlProviderStore(db, Box, _time).ListAsync();
 
-        Assert.Equal(["smtp2go", "brevo"], listed.Select(p => p.Name));
-        var smtp2go = listed[0];
-        Assert.True(smtp2go.Readable);
-        Assert.Equal(new QuotaPolicy(3000, QuotaWindow.Monthly), smtp2go.Quota);
-        Assert.Equal("not-a-real-key", smtp2go.Values!["ApiKey"]);
-        Assert.Equal("EU", smtp2go.Values["Region"]);
-        Assert.Equal("hook-secret", smtp2go.WebhookSecret);
+        Assert.Equal(["postmark", "brevo"], listed.Select(p => p.Name));
+        var postmark = listed[0];
+        Assert.True(postmark.Readable);
+        Assert.Equal(new QuotaPolicy(3000, QuotaWindow.Monthly), postmark.Quota);
+        Assert.Equal("not-a-real-key", postmark.Values!["ApiKey"]);
+        Assert.Equal("EU", postmark.Values["Region"]);
+        Assert.Equal("hook-secret", postmark.WebhookSecret);
         Assert.Null(listed[1].WebhookSecret);
     }
 

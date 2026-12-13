@@ -10,7 +10,6 @@ using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Postmark;
 using Mailgate.Infrastructure.Providers.Resend;
 using Mailgate.Infrastructure.Providers.Smtp;
-using Mailgate.Infrastructure.Providers.Smtp2go;
 using Mailgate.Infrastructure.Providers.Sweego;
 
 namespace Mailgate.Infrastructure.Providers;
@@ -151,32 +150,6 @@ public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(h
 
     public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
         Stored(values, DomainKeyField) is { } key ? new ResendDomainSetup(Client(BaseAddress), key) : null;
-}
-
-public sealed class Smtp2goAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
-{
-    private static readonly Uri BaseAddress = new("https://api.smtp2go.com/v3/");
-
-    public override string Name => Smtp2goProvider.ProviderName;
-
-    public override string DisplayName => "SMTP2GO";
-
-    public override IReadOnlyList<ProviderField> Fields { get; } =
-        [Secret("ApiKey", "API key", "SMTP2GO: Sending, API Keys. For the Domains page, allow it the Domains endpoints too.")];
-
-    public override QuotaPolicy SuggestedQuota { get; } = new(1000, QuotaWindow.Monthly);
-
-    public override string? WebhookSecretHint => "Make one up and put \"Bearer <secret>\" in the webhook's Authorization header field (JSON output).";
-
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new Smtp2goProvider(Client(BaseAddress), new Smtp2goOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
-
-    public override IWebhookReceiver CreateReceiver(string secret) => new Smtp2goWebhookReceiver(secret);
-
-    public override bool CanSetUpDomains => true;
-
-    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
-        Stored(values, "ApiKey") is { } key ? new Smtp2goDomainSetup(Client(BaseAddress), key) : null;
 }
 
 /// <summary>Free plan: 100 a day, any number of domains, one signed webhook (docs/specs/sweego.md).</summary>
@@ -362,7 +335,6 @@ public static class ProviderAdapters
         new BrevoAdapter(http),
         new MailjetAdapter(http),
         new ResendAdapter(http),
-        new Smtp2goAdapter(http),
         new SweegoAdapter(http),
         new AhaSendAdapter(http),
         new MailerooAdapter(http),

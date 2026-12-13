@@ -15,8 +15,8 @@ update the message's delivery state (see delivery.md) and add addresses to the s
 Endpoint and processing:
 
 - **HOK-001** `POST /webhooks/{provider}` MUST answer 404 when no receiver is configured for that provider. — tests: WebhookApiTests
-- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests, SweegoWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, PostmarkWebhookReceiverTests
-- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests, SweegoWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, PostmarkWebhookReceiverTests
+- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, SweegoWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, PostmarkWebhookReceiverTests
+- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, SweegoWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, PostmarkWebhookReceiverTests
 - **HOK-004** A verified request MUST get 200 once its events are processed, including requests with only event types mailgate ignores (opens, clicks, sent). — tests: WebhookApiTests
 - **HOK-005** Each event MUST update the delivery state of the message with that provider and provider message id when there is one, and MUST add the recipient to the suppression list when the policy says so, even when no message matches. — tests: DeliveryEventProcessorTests, WebhookApiTests
 - **HOK-006** The delivery detail MUST NOT contain the recipient address. — tests: DeliveryEventProcessorTests
@@ -48,11 +48,11 @@ Resend (Svix signature):
 - **HOK-042** Resend events MUST be mapped: `email.delivered` to delivered, `email.delivery_delayed` to deferred, `email.bounced` with bounce type `Permanent` to hard bounce and any other bounce to soft bounce, `email.complained` to complaint, `email.suppressed` to blocked; all other types MUST be ignored. — tests: ResendWebhookReceiverTests
 - **HOK-043** The recipient MUST come from `data.to` (first entry), the message id from `data.email_id`, the detail from `data.bounce.message` and the time from `created_at`. — tests: ResendWebhookReceiverTests
 
-SMTP2GO (shared secret):
+SMTP2GO (removed 2026-12-13, kept for its IDs):
 
-- **HOK-060** SMTP2GO calls MUST be accepted only with the shared secret, in the same three forms as Brevo (SMTP2GO sends it as an `Authorization` header set on the webhook, or as Basic authentication in the URL). — tests: Smtp2goWebhookReceiverTests
-- **HOK-061** SMTP2GO events MUST be mapped: `delivered` to delivered, `bounce` with `bounce` `hard` to hard bounce and any other bounce to soft bounce, `spam` to complaint, `unsubscribe` to unsubscribed, `reject` to blocked; all other events MUST be ignored. — tests: Smtp2goWebhookReceiverTests
-- **HOK-062** The recipient MUST come from `rcpt`, the message id from `email_id`, the detail from `message` (or else `context`), and the time from `time`, read as Unix seconds or as an ISO 8601 date; a single object and an array MUST both be accepted. A form-encoded body MUST be treated as malformed. — tests: Smtp2goWebhookReceiverTests
+- **HOK-060** ~~SMTP2GO calls MUST be accepted only with the shared secret, in the same three forms as Brevo (SMTP2GO sends it as an `Authorization` header set on the webhook, or as Basic authentication in the URL).~~ (removed 2026-12-13) — tests: manual
+- **HOK-061** ~~SMTP2GO events MUST be mapped: `delivered` to delivered, `bounce` with `bounce` `hard` to hard bounce and any other bounce to soft bounce, `spam` to complaint, `unsubscribe` to unsubscribed, `reject` to blocked; all other events MUST be ignored.~~ (removed 2026-12-13) — tests: manual
+- **HOK-062** ~~The recipient MUST come from `rcpt`, the message id from `email_id`, the detail from `message` (or else `context`), and the time from `time`, read as Unix seconds or as an ISO 8601 date; a single object and an array MUST both be accepted. A form-encoded body MUST be treated as malformed.~~ (removed 2026-12-13) — tests: manual
 
 Mailgun (signature; removed 2026-12-13 with the Mailgun adapter, PRV-019):
 
@@ -101,13 +101,11 @@ Startup:
 
 ## Behaviour and edge cases
 
-- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/smtp2go`, `/webhooks/sweego`, `/webhooks/ahasend`, `/webhooks/maileroo`, `/webhooks/postmark`.
+- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/sweego`, `/webhooks/ahasend`, `/webhooks/maileroo`, `/webhooks/postmark`.
 - Providers retry on any non-200 answer, so authenticated requests with unknown event types still get 200.
 - A provider message id that matches nothing is not an error (the account may send other mail): suppression still applies.
 - Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (a custom header at Brevo, Basic
   authentication in the URL at Mailjet) and, where the proxy allows, also restrict the source IP addresses the providers publish.
-- SMTP2GO does not sign requests either. Put the shared secret in the webhook's "Authorization header" field as
-  `Bearer <secret>` and choose the JSON output type. The free plan allows one webhook.
 - Opens and clicks are ignored.
 - Maileroo's and Postmark's calls carry no timestamp, so a recorded call could be replayed; a repeat is harmless (HOK-007). AhaSend retries 6 times over about 16 minutes, Maileroo 8 times over about 14 hours, Postmark on 5xx and timeouts for about an hour.
 - Sweego retries a failed call every 15 minutes for about 5 hours and may deliver an event twice; a repeat is harmless (HOK-007).
@@ -121,7 +119,7 @@ verification is logged with the provider name only.
 
 ## Configuration
 
-Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo, Mailjet and SMTP2GO use a shared secret the owner makes up; Resend its `whsec_…` secret; Sweego the webhook's secret (64 characters, base64); AhaSend its `aha-whsec-…` secret; Maileroo its shared secret; Postmark a secret the owner makes up, put in the webhook URL as the Basic password.
+Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo and Mailjet use a shared secret the owner makes up; Resend its `whsec_…` secret; Sweego the webhook's secret (64 characters, base64); AhaSend its `aha-whsec-…` secret; Maileroo its shared secret; Postmark a secret the owner makes up, put in the webhook URL as the Basic password.
 
 A receiver exists only when its provider is set up, its stored values can be read, and it has a webhook secret (PRV-016). Changes apply to the next call.
 
@@ -134,8 +132,6 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 - Mailjet's payload field names and Brevo's message id formats are not confirmed by their documentation; parsing is
   tolerant, and suppression does not depend on matching ids.
-- SMTP2GO's webhook time format and whether it sends one event or a list per call are not stated in its documentation; both
-  forms are accepted.
 - Whether Resend's webhook ids equal the ids returned when sending is unconfirmed, so delivery states may not attach.
 - Brevo's custom webhook header is documented in its API but unproven here.
 - No event history is kept, only the latest delivery state per message.
@@ -144,6 +140,7 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 ## Change log
 
+- 2026-12-13: SMTP2GO removed at the owner's request (provider-setup.md PRV-019): HOK-060 to HOK-062 struck through; its receiver tests are no longer cited.
 - 2026-12-13: Elastic Email removed from mailgate (provider-setup.md PRV-019); no requirement changed.
 - 2026-12-13: Added AhaSend (HOK-100 to HOK-103), Maileroo (HOK-110 to HOK-112) and Postmark (HOK-120 to HOK-123); their receivers are cited by HOK-002 and HOK-003.
 - 2026-12-13: Added Sweego (HOK-090 to HOK-093); its receiver is cited by HOK-002 and HOK-003.

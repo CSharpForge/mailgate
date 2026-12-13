@@ -33,7 +33,6 @@ public class ProviderAdaptersTests
             ["brevo"] = (300, "Daily"),
             ["mailjet"] = (200, "Daily"),
             ["resend"] = (100, "Daily"),
-            ["smtp2go"] = (1000, "Monthly"),
             ["sweego"] = (100, "Daily"),
             ["ahasend"] = (1000, "Monthly"),
             ["maileroo"] = (3000, "Monthly"),
@@ -82,9 +81,11 @@ public class ProviderAdaptersTests
         Assert.DoesNotContain(All, a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
-    [Fact]
-    public void Elastic_email_is_not_offered() =>
-        Assert.DoesNotContain(All, a => string.Equals(a.Name, "elasticemail", StringComparison.OrdinalIgnoreCase));
+    [Theory]
+    [InlineData("elasticemail")]
+    [InlineData("smtp2go")]
+    public void Providers_the_owner_removed_are_not_offered(string name) =>
+        Assert.DoesNotContain(All, a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
 
     [Fact]
     public void Smtp_refuses_an_encryption_that_is_not_one_of_its_choices()
@@ -168,7 +169,7 @@ public class ProviderAdaptersTests
     public void Adapters_say_whether_they_set_up_domains_and_only_some_have_an_optional_domain_setup_key()
     {
         Assert.Equal(
-            ["ahasend", "brevo", "maileroo", "mailjet", "postmark", "resend", "smtp2go"],
+            ["ahasend", "brevo", "maileroo", "mailjet", "postmark", "resend"],
             All.Where(a => a.CanSetUpDomains).Select(a => a.Name).Order());
         Assert.Equal(
             ["ahasend", "maileroo", "postmark", "resend"],

@@ -45,7 +45,7 @@ public class DnsPlannerTests
     [Fact]
     public void A_cname_target_is_compared_without_case_or_final_dot()
     {
-        var plan = DnsPlanner.Plan(Domain, [Need("smtp2go", "CNAME", "em1.example.test", "Return.SMTP2GO.net.", "Return path")], [Have("CNAME", "em1.example.test", "return.smtp2go.net")]);
+        var plan = DnsPlanner.Plan(Domain, [Need("postmark", "CNAME", "pm-bounces.example.test", "PM.MTASV.net.", "Return path")], [Have("CNAME", "pm-bounces.example.test", "pm.mtasv.net")]);
 
         Assert.Equal(DnsAction.Present, Single(plan).Action);
     }

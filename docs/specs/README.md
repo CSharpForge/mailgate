@@ -46,7 +46,7 @@ or the code is out of date.
 | [mailtrap.md](mailtrap.md) | MTR | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [resend.md](resend.md) | RSD | Resend provider adapter and its error mapping |
 | [smtp.md](smtp.md) | SMT | SMTP provider adapter (any SMTP server with TLS) and its error mapping |
-| [smtp2go.md](smtp2go.md) | SGO | SMTP2GO provider adapter and its error mapping |
+| [smtp2go.md](smtp2go.md) | SGO | Removed 2026-12-13 (owner's choice); kept for its IDs |
 | [domains.md](domains.md) | DOM | Sending domains set up at the providers through their APIs and in Cloudflare, from the admin Domains page |
 | [provider-setup.md](provider-setup.md) | PRV | The From address and the providers (order, quotas, keys, webhook secrets) stored encrypted in the database and set up in the admin interface |
 | [admin.md](admin.md) | ADM | **Implemented.** Private admin interface: sites and keys, message log, provider usage, suppression list, audit log and the clean-up of old messages (server-rendered Razor Pages) |
