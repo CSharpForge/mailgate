@@ -9,7 +9,7 @@ using MimeKit;
 namespace Mailgate.Infrastructure.Tests.Providers;
 
 /// <summary>
-/// PRV-021 and BRV-015, MLJ-013, RSD-015, PMK-014, AHS-015, MLR-014, SMT-013: each adapter checks its keys with one read-only request,
+/// PRV-021 and BRV-015, MLJ-013, RSD-015, AHS-015, MLR-014, SMT-013: each adapter checks its keys with one read-only request,
 /// through a fake HTTP handler (or a fake SMTP session). Nothing is sent and no message contains a key.
 /// </summary>
 public class ProviderKeyCheckTests
@@ -73,20 +73,6 @@ public class ProviderKeyCheckTests
     }
 
     [Fact]
-    public async Task Postmark_reads_the_server_and_the_servers_with_the_account_token()
-    {
-        var api = new DomainApi()
-            .On("GET", "/server", """{"ID":1,"Name":"My First Server"}""")
-            .On("GET", "/servers?count=1&offset=0", """{"ErrorCode":10,"Message":"Bad or missing API token"}""", HttpStatusCode.Unauthorized);
-
-        var check = await new PostmarkAdapter(api.Http).CheckKeysAsync(Values(("ServerToken", Key), (HttpProviderAdapter.DomainKeyField, DomainKey)));
-
-        Assert.Equal((KeyCheckOutcome.Refused, HttpProviderAdapter.DomainKeyField), (check.Outcome, check.Field));
-        Assert.Equal(Key, api.Request("GET", "/server").Headers.GetValues("X-Postmark-Server-Token").Single());
-        Assert.Equal(DomainKey, api.Request("GET", "/servers?count=1&offset=0").Headers.GetValues("X-Postmark-Account-Token").Single());
-    }
-
-    [Fact]
     public async Task AhaSend_pings_with_the_api_key_and_reads_domains_with_the_domain_setup_key()
     {
         var works = new DomainApi()
@@ -126,23 +112,14 @@ public class ProviderKeyCheckTests
         Assert.Equal(KeyCheckOutcome.Unsupported, (await new MailerooAdapter(new DomainApi().Http).CheckKeysAsync(Values(("ApiKey", Key)))).Outcome);
     }
 
-    [Fact]
-    public async Task Sweego_has_no_check()
-    {
-        var api = new DomainApi();
-
-        Assert.Equal(KeyCheckOutcome.Unsupported, (await new SweegoAdapter(api.Http).CheckKeysAsync(Values(("ApiKey", Key)))).Outcome);
-        Assert.Empty(api.Calls);
-    }
-
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
     [InlineData(HttpStatusCode.TooManyRequests)]
     public async Task An_unclear_answer_is_unreachable_not_refused(HttpStatusCode status)
     {
-        var api = new DomainApi().On("GET", "/server", "{}", status);
+        var api = new DomainApi().On("GET", "/v3/account", "{}", status);
 
-        var check = await new PostmarkAdapter(api.Http).CheckKeysAsync(Values(("ServerToken", Key)));
+        var check = await new BrevoAdapter(api.Http).CheckKeysAsync(Values(("ApiKey", Key)));
 
         Assert.Equal(KeyCheckOutcome.Unreachable, check.Outcome);
         Assert.Contains(((int)status).ToString(System.Globalization.CultureInfo.InvariantCulture), check.Message);

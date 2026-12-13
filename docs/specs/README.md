@@ -41,8 +41,8 @@ or the code is out of date.
 | [mailjet.md](mailjet.md) | MLJ | Mailjet provider adapter and its error mapping |
 | [ahasend.md](ahasend.md) | AHS | AhaSend provider adapter and its error mapping |
 | [maileroo.md](maileroo.md) | MLR | Maileroo provider adapter and its error mapping |
-| [postmark.md](postmark.md) | PMK | Postmark provider adapter and its error mapping |
-| [sweego.md](sweego.md) | SWG | Sweego provider adapter and its error mapping |
+| [postmark.md](postmark.md) | PMK | Removed 2026-12-13 (owner's choice); kept for its IDs |
+| [sweego.md](sweego.md) | SWG | Removed 2026-12-13 (owner's choice); kept for its IDs |
 | [mailtrap.md](mailtrap.md) | MTR | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [resend.md](resend.md) | RSD | Resend provider adapter and its error mapping |
 | [smtp.md](smtp.md) | SMT | SMTP provider adapter (any SMTP server with TLS) and its error mapping |

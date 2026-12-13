@@ -31,10 +31,8 @@ public class ProviderAdaptersTests
             ["brevo"] = (300, "Daily"),
             ["mailjet"] = (200, "Daily"),
             ["resend"] = (100, "Daily"),
-            ["sweego"] = (100, "Daily"),
             ["ahasend"] = (1000, "Monthly"),
             ["maileroo"] = (3000, "Monthly"),
-            ["postmark"] = (100, "Monthly"),
             ["smtp"] = (null, "Daily"),
         }, quotas);
     }
@@ -80,6 +78,8 @@ public class ProviderAdaptersTests
     [Theory]
     [InlineData("elasticemail")]
     [InlineData("smtp2go")]
+    [InlineData("sweego")]
+    [InlineData("postmark")]
     public void Providers_the_owner_removed_are_not_offered(string name) =>
         Assert.DoesNotContain(All, a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
 
@@ -108,7 +108,6 @@ public class ProviderAdaptersTests
         var secret = name switch
         {
             "resend" => "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
-            "sweego" => "c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFsLXNlY3JldC1mb3ItdGVzdHM=",
             "ahasend" => "aha-whsec-not-a-real-secret",
             _ => "not-a-real-secret",
         };
@@ -165,10 +164,10 @@ public class ProviderAdaptersTests
     public void Adapters_say_whether_they_set_up_domains_and_only_some_have_an_optional_domain_setup_key()
     {
         Assert.Equal(
-            ["ahasend", "brevo", "maileroo", "mailjet", "postmark", "resend"],
+            ["ahasend", "brevo", "maileroo", "mailjet", "resend"],
             All.Where(a => a.CanSetUpDomains).Select(a => a.Name).Order());
         Assert.Equal(
-            ["ahasend", "maileroo", "postmark", "resend"],
+            ["ahasend", "maileroo", "resend"],
             All.Where(a => a.Fields.Any(f => f.Optional)).Select(a => a.Name).Order());
         Assert.All(All.SelectMany(a => a.Fields).Where(f => f.Optional), f =>
         {
@@ -179,7 +178,6 @@ public class ProviderAdaptersTests
 
     [Theory]
     [InlineData("resend")]
-    [InlineData("postmark")]
     [InlineData("ahasend")]
     [InlineData("maileroo")]
     public void A_provider_with_a_domain_setup_key_sets_up_domains_only_once_the_key_is_stored(string name)
@@ -197,7 +195,7 @@ public class ProviderAdaptersTests
     [Fact]
     public void Dashboard_only_providers_have_no_domain_setup()
     {
-        foreach (var name in new[] { "sweego", "smtp" })
+        foreach (var name in new[] { "smtp" })
         {
             Assert.False(Adapter(name).CanSetUpDomains);
             Assert.Null(Adapter(name).CreateDomainSetup(Valid(Adapter(name))));

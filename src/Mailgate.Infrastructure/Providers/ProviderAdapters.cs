@@ -9,10 +9,8 @@ using Mailgate.Infrastructure.Providers.AhaSend;
 using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Providers.Maileroo;
 using Mailgate.Infrastructure.Providers.Mailjet;
-using Mailgate.Infrastructure.Providers.Postmark;
 using Mailgate.Infrastructure.Providers.Resend;
 using Mailgate.Infrastructure.Providers.Smtp;
-using Mailgate.Infrastructure.Providers.Sweego;
 
 namespace Mailgate.Infrastructure.Providers;
 
@@ -189,28 +187,6 @@ public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(h
     }
 }
 
-/// <summary>Free plan: 100 a day, any number of domains, one signed webhook (docs/specs/sweego.md).</summary>
-public sealed class SweegoAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
-{
-    private static readonly Uri BaseAddress = new("https://api.sweego.io/");
-
-    public override string Name => SweegoProvider.ProviderName;
-
-    public override string DisplayName => "Sweego";
-
-    public override IReadOnlyList<ProviderField> Fields { get; } =
-        [Secret("ApiKey", "API key", "Sweego: Credentials, Create API key, with access to your sending domains.")];
-
-    public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Daily);
-
-    public override string? WebhookSecretHint => "The webhook's secret shown in Sweego (64 characters).";
-
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
-        new SweegoProvider(Client(BaseAddress), new SweegoOptions { ApiKey = Value(values, "ApiKey") });
-
-    public override IWebhookReceiver CreateReceiver(string secret) => new SweegoWebhookReceiver(secret);
-}
-
 /// <summary>Free plan: 1,000 a month, 3 domains, signed webhooks (docs/specs/ahasend.md).</summary>
 public sealed class AhaSendAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
 {
@@ -313,49 +289,6 @@ public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter
     }
 }
 
-/// <summary>Free plan: 100 a month, up to 10 domains, webhooks with Basic authentication (docs/specs/postmark.md).</summary>
-public sealed class PostmarkAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
-{
-    private static readonly Uri BaseAddress = new("https://api.postmarkapp.com/");
-
-    public override string Name => PostmarkProvider.ProviderName;
-
-    public override string DisplayName => "Postmark";
-
-    public override IReadOnlyList<ProviderField> Fields { get; } =
-    [
-        Secret("ServerToken", "Server API token", "Postmark: your server, API Tokens."),
-        OptionalSecret(DomainKeyField, "Domain setup key", "For the Domains page: the Account API token (Postmark: Account, API Tokens)."),
-    ];
-
-    public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Monthly);
-
-    public override string? WebhookSecretHint => "Make one up and put it in the webhook URL as the Basic password: https://mailgate:<secret>@<host>/webhooks/postmark.";
-
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
-        new PostmarkProvider(Client(BaseAddress), new PostmarkOptions { ServerToken = Value(values, "ServerToken") });
-
-    public override IWebhookReceiver CreateReceiver(string secret) => new PostmarkWebhookReceiver(secret);
-
-    public override bool CanSetUpDomains => true;
-
-    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
-        Stored(values, DomainKeyField) is { } key ? new PostmarkDomainSetup(Client(BaseAddress), key) : null;
-
-    /// <summary>PMK-014: GET /server with the server token; GET /servers?count=1&amp;offset=0 with the account token.</summary>
-    public override async Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
-    {
-        Task<KeyCheck> Check(string field, string header, string key, string path) =>
-            KeyChecks.GetAsync(Client(BaseAddress), "Postmark", path, r => r.Headers.Add(header, key),
-                (status, _) => status == 401 ? KeyChecks.Refused(field, "Postmark", status) : null, ct);
-
-        var server = await Check("ServerToken", "X-Postmark-Server-Token", Value(values, "ServerToken"), "server");
-        return Stored(values, DomainKeyField) is { } account
-            ? KeyCheck.Combine(server, await Check(DomainKeyField, "X-Postmark-Account-Token", account, "servers?count=1&offset=0"))
-            : server;
-    }
-}
-
 /// <summary>
 /// Any SMTP server with TLS: a mailbox at the domain's mail host, a company server or a relay (docs/specs/smtp.md). It sends over SMTP with MailKit rather than HTTP, so it has no use
 /// for the HttpClient factory, and SMTP gives no delivery reports, so it has no webhooks.
@@ -436,10 +369,8 @@ public static class ProviderAdapters
         new BrevoAdapter(http),
         new MailjetAdapter(http),
         new ResendAdapter(http),
-        new SweegoAdapter(http),
         new AhaSendAdapter(http),
         new MailerooAdapter(http),
-        new PostmarkAdapter(http),
         new SmtpAdapter(),
     ];
 }
