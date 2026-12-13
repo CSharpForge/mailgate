@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Authentication;
 using System.Security.Claims;
 using Mailgate.Core.Admin;
 using Microsoft.AspNetCore.Identity;
@@ -41,7 +43,8 @@ public sealed class OwnerService(
     OwnerSetupGate gate,
     IAuditLog audit,
     TimeProvider time,
-    ILogger<OwnerService> logger)
+    ILogger<OwnerService> logger,
+    IOptions<AdminOptions>? adminOptions = null)
 {
     public const int MinimumPasswordLength = 14;
     private const string SignInFailed = "signin.failed";
@@ -105,7 +108,14 @@ public sealed class OwnerService(
     }
 
     /// <summary>True only when the name and the password are right and neither the account nor the address is blocked. Every failure looks the same.</summary>
-    public async Task<bool> SignInAsync(string? userName, string? password, string address, CancellationToken ct = default)
+    public async Task<bool> SignInAsync(string? userName, string? password, string address, CancellationToken ct = default) =>
+        await SignInAsync(userName, password, address, keepSignedIn: false, ct);
+
+    /// <summary>
+    /// As above; with <paramref name="keepSignedIn"/> the cookie is persistent and lasts RememberDays without a request instead of the idle
+    /// time (ADM-007).
+    /// </summary>
+    public async Task<bool> SignInAsync(string? userName, string? password, string address, bool keepSignedIn, CancellationToken ct = default)
     {
         var limiterKey = "signin:" + address;
         if (limiter.IsBlocked(limiterKey))
@@ -137,7 +147,14 @@ public sealed class OwnerService(
 
         await users.ResetAccessFailedCountAsync(user);
         limiter.Clear(limiterKey);
-        await signIn.SignInAsync(user, isPersistent: false);
+        var properties = keepSignedIn
+            ? new AuthenticationProperties
+            {
+                IsPersistent = true,
+                ExpiresUtc = time.GetUtcNow().AddDays((adminOptions?.Value ?? new AdminOptions()).RememberDays),
+            }
+            : new AuthenticationProperties { IsPersistent = false };
+        await signIn.SignInAsync(user, properties);
         await audit.AppendAsync(AuditEntry.Create(time.GetUtcNow(), "signin.succeeded", user.UserName, address), ct);
         return true;
     }

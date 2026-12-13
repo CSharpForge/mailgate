@@ -171,6 +171,10 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<IProviderStore>(ProviderStore);
                 services.AddSingleton<IReadinessCheck>(new FakeReadinessCheck(DatabaseHealthy));
                 services.AddSingleton<Mailgate.Core.Domains.IDnsSettings>(new InMemoryDnsSettings());
+
+                // No database here, so the sign-in keys stay in memory (with a database they are stored, ADM-074).
+                Microsoft.AspNetCore.DataProtection.DataProtectionBuilderExtensions.UseEphemeralDataProtectionProvider(
+                    Microsoft.Extensions.DependencyInjection.DataProtectionServiceCollectionExtensions.AddDataProtection(services));
             }
 
             services.AddSingleton<Mailgate.Core.Domains.IDnsZonesFactory>(DnsZones);

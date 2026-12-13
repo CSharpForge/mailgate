@@ -80,7 +80,7 @@ public partial class AdminSignInTests(SqlServerFixture sql)
     }
 
     [Fact]
-    public async Task The_sign_in_page_asks_only_for_the_name_and_the_password()
+    public async Task The_sign_in_page_asks_only_for_the_name_the_password_and_whether_to_stay_signed_in()
     {
         using var admin = await AdminHarness.StartAsync(sql);
         await admin.CompleteSetupAsync();
@@ -88,7 +88,7 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         var (_, html) = await admin.GetAsync(admin.NewBrowser(), "/admin/signin");
 
         var fields = Regex.Matches(html, "<input[^>]*name=\"([^\"]+)\"").Select(m => m.Groups[1].Value).Where(n => n != "__RequestVerificationToken").ToList();
-        Assert.Equal(["UserName", "Password"], fields);
+        Assert.Equal(["UserName", "Password", "KeepSignedIn"], fields);
         Assert.DoesNotContain("authenticator", html, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -267,5 +267,50 @@ public partial class AdminSignInTests(SqlServerFixture sql)
         Assert.Single(Regex.Matches(html, "<form", RegexOptions.IgnoreCase));
         Assert.Contains("action=\"/admin/signout\"", html);
         Assert.DoesNotContain("delete", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ADM-007: "Keep me signed in" makes the cookie persistent for RememberDays.
+    [Fact]
+    public async Task Keep_me_signed_in_gives_a_cookie_that_lasts_thirty_days()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        var fields = Fields(owner.UserName, owner.Password);
+        fields["KeepSignedIn"] = "yes";
+
+        var (response, _) = await admin.SubmitAsync(admin.NewBrowser(), "/admin/signin", "/admin/signin", fields);
+
+        var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith("mailgate.admin=", StringComparison.Ordinal));
+        var expires = Regex.Match(cookie, "expires=([^;]+)", RegexOptions.IgnoreCase);
+        Assert.True(expires.Success, cookie);
+        var at = DateTimeOffset.Parse(expires.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(at, DateTimeOffset.UtcNow.AddDays(29), DateTimeOffset.UtcNow.AddDays(31));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ADM-074: the keys behind the cookie are stored, so a restart (a new application over the same database) keeps the owner signed in.
+    [Fact]
+    public async Task A_session_survives_a_restart_of_mailgate()
+    {
+        string connectionString;
+        string cookie;
+        using (var first = await AdminHarness.StartAsync(sql))
+        {
+            connectionString = first.ConnectionString;
+            var owner = await first.CompleteSetupAsync();
+            var fields = Fields(owner.UserName, owner.Password);
+            fields["KeepSignedIn"] = "yes";
+            var (response, _) = await first.SubmitAsync(first.NewBrowser(), "/admin/signin", "/admin/signin", fields);
+            cookie = response.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith("mailgate.admin=", StringComparison.Ordinal)).Split(';')[0];
+        }
+
+        using var second = await AdminHarness.StartAsync(sql, connectionString: connectionString);
+        var browser = second.NewBrowser();
+        browser.DefaultRequestHeaders.Add("Cookie", cookie);
+
+        var home = await browser.GetAsync("/admin/home");
+
+        Assert.Equal(HttpStatusCode.OK, home.StatusCode);
     }
 }

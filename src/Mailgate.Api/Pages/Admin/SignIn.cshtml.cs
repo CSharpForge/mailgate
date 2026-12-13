@@ -9,9 +9,9 @@ public class SignInModel(OwnerService owner) : PageModel
 
     public IActionResult OnGet() => User.Identity?.IsAuthenticated == true ? Redirect("/admin/home") : Page();
 
-    public async Task<IActionResult> OnPostAsync(string? userName, string? password, CancellationToken ct)
+    public async Task<IActionResult> OnPostAsync(string? userName, string? password, string? keepSignedIn, CancellationToken ct)
     {
-        if (await owner.SignInAsync(userName, password, Caller.Address(HttpContext), ct))
+        if (await owner.SignInAsync(userName, password, Caller.Address(HttpContext), keepSignedIn == "yes", ct))
         {
             return Redirect("/admin/home");
         }

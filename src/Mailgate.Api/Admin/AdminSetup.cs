@@ -33,8 +33,13 @@ public static class AdminSetup
         services.AddSingleton(sp => new AttemptLimiter(
             admin.MaxFailuresPerAddress, TimeSpan.FromMinutes(admin.FailureWindowMinutes), sp.GetRequiredService<TimeProvider>()));
 
-        // The keys behind cookies and form tokens are kept in memory only (the container's disk is read-only), so a restart signs the owner out.
-        services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        // The keys behind cookies and form tokens are kept in the database, each encrypted with the secrets key, so a restart does not sign
+        // the owner out (ADM-074). This is Microsoft's EF Core key store; the encryption uses the documented IXmlEncryptor extension point.
+        services.AddDataProtection()
+            .SetApplicationName("mailgate")
+            .PersistKeysToDbContext<MailgateDbContext>();
+        services.AddOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>()
+            .Configure<Mailgate.Infrastructure.Secrets.SecretBox>((options, secrets) => options.XmlEncryptor = new Mailgate.Infrastructure.Secrets.SecretBoxXmlEncryptor(secrets));
 
         // Identity's stores want a context of their own per request; the application otherwise builds contexts from the factory.
         services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<MailgateDbContext>>().CreateDbContext());
@@ -106,6 +111,7 @@ public static class AdminSetup
             options.Conventions.AllowAnonymousToPage("/Admin/Setup");
         });
 
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(admin));
         services.AddScoped<OwnerService>();
         services.AddSingleton<SiteAdmin>();
         services.AddSingleton<SuppressionAdmin>();

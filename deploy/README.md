@@ -141,7 +141,7 @@ Right now it has sign-in, the audit log, the **Sites** pages (create a site, cha
 3. Open `http://<docker host LAN address>:8090/admin/setup` (plain HTTP is served to private networks only; behind a TLS proxy use its HTTPS name and set `ADMIN_PLAIN_HTTP_ON_PRIVATE_NETWORKS=false`), enter the code, and choose a name and a password of at least 14 characters. That is the whole setup: sign in with that name and password.
 4. Do it straight away: until setup is finished, the setup page is open to anyone your network rules let in (it needs the setup code, which only the host's log has).
 
-Sessions end after 20 minutes without a request, and when mailgate restarts (the keys behind the cookies are kept in memory only). Five wrong sign-ins lock the account for 15 minutes; the settings under
+Sessions end after 20 minutes without a request, or after 30 days with "Keep me signed in" (`Mailgate__Admin__RememberDays`). They survive a restart: the keys behind the cookies are stored in the database, encrypted with `MAILGATE_SECRETS_KEY`. Five wrong sign-ins lock the account for 15 minutes; the settings under
 `Mailgate:Admin` are listed in docs/specs/admin.md.
 
 ## Reset the owner

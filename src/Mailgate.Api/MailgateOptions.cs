@@ -36,6 +36,9 @@ public sealed class AdminOptions
     /// <summary>A session ends after this many minutes without a request.</summary>
     public int SessionIdleMinutes { get; set; } = 20;
 
+    /// <summary>With "Keep me signed in", a session ends after this many days without a request (ADM-007).</summary>
+    public int RememberDays { get; set; } = 30;
+
     /// <summary>Wrong password or code this many times in a row locks the owner account for LockoutMinutes.</summary>
     public int MaxFailedSignIns { get; set; } = 5;
 
@@ -50,6 +53,7 @@ public sealed class AdminOptions
     public void Validate()
     {
         Check(SessionIdleMinutes, nameof(SessionIdleMinutes));
+        Check(RememberDays, nameof(RememberDays));
         Check(MaxFailedSignIns, nameof(MaxFailedSignIns));
         Check(LockoutMinutes, nameof(LockoutMinutes));
         Check(MaxFailuresPerAddress, nameof(MaxFailuresPerAddress));

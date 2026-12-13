@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Mailgate.Core.Queue;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Mailgate.Infrastructure.Data;
 
 /// <summary>The database. Also holds the owner account (ASP.NET Core Identity, users only: no roles) for the admin interface.</summary>
-public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> options) : IdentityUserContext<IdentityUser>(options)
+public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> options) : IdentityUserContext<IdentityUser>(options), IDataProtectionKeyContext
 {
     public DbSet<QueuedMessage> Messages => Set<QueuedMessage>();
 
@@ -23,6 +24,9 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
     public DbSet<ProviderRow> Providers => Set<ProviderRow>();
 
     public DbSet<SettingRow> Settings => Set<SettingRow>();
+
+    /// <summary>The keys behind the admin session cookie and form tokens, each stored encrypted (admin.md ADM-074).</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     /// <summary>Shadow column used for the worker lease: when the message was last claimed.</summary>
     internal const string ClaimedAt = nameof(ClaimedAt);

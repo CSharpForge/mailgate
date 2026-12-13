@@ -27,9 +27,10 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-004** There MUST be exactly one owner account. Apart from the one-time setup of ADM-050, there MUST be no way to register an account. Its password MUST be stored only as a salted slow hash, and a password shorter than 14 characters MUST be refused when it is set. — tests: AdminSetupTests, AdminSignInTests
 - **ADM-005** Signing in MUST need the owner's name and password, and nothing else: there is no second factor (see Decisions, 2026-12-12). — tests: AdminSignInTests, AdminSetupTests
 - **ADM-006** A wrong user name and a wrong password MUST give the same answer. Failed sign-ins MUST be limited by caller address and by account (temporary lockout) and MUST be logged with the caller's address and without the name or password that was typed. — tests: AdminSignInTests, AdminSetupTests, AttemptLimiterTests
-- **ADM-007** The session cookie MUST be HttpOnly and SameSite=Strict, MUST be Secure whenever the request is HTTPS (every request except a plain-HTTP one that ADM-072 allows from this machine or a private network), MUST expire after a set idle time, and MUST be invalidated on sign-out. — tests: AdminSignInTests
+- **ADM-007** The session cookie MUST be HttpOnly and SameSite=Strict, MUST be Secure whenever the request is HTTPS (every request except a plain-HTTP one that ADM-072 allows from this machine or a private network), MUST expire after a set idle time, and MUST be invalidated on sign-out. When the owner ticks "Keep me signed in", the cookie MUST be persistent (it survives closing the browser) and MUST expire after `Mailgate:Admin:RememberDays` (default 30) days without a request instead of the idle time; signing out MUST still end it at once. — tests: AdminSignInTests
 - **ADM-072** The admin interface MUST be served over HTTPS, as the request reached the application (behind the trusted proxy, the scheme the proxy forwards), and over plain HTTP only to a loopback address, a local socket or, unless `Mailgate:Admin:AllowPlainHttpOnPrivateNetworks` is false (default true), a caller on a private network (the default networks of ACS-001). Any other plain-HTTP request MUST be refused with an empty 403 and a log line saying why. It MUST NOT fail with a server error. — tests: AdminAccessTests
 - **ADM-073** While the admin interface is on, `GET /` MUST redirect to `/admin`, so the bare address opens the admin interface instead of an empty page. It MUST stay subject to the network check (ADM-002); with the admin interface off, `/` MUST answer like an unknown path. — tests: AdminAccessTests
+- **ADM-074** The keys behind the session cookie and the form tokens MUST be stored in the database (Microsoft's Data Protection key store for Entity Framework Core), each encrypted with AES-256-GCM under `Mailgate:Secrets:Key` before it is stored, so the owner stays signed in through a restart. A stored key that cannot be decrypted (the secrets key changed) MUST NOT stop mailgate: new keys are made and the owner signs in again. — tests: SqlSignInKeyStoreTests, AdminSignInTests
 - **ADM-008** Every state-changing admin action MUST be protected against cross-site request forgery, and a form post without a valid token MUST be refused. — tests: AdminSignInTests
 - **ADM-009** Admin responses MUST keep the headers of ACS-009 (no-store, nosniff, no framing, no referrer). Their Content-Security-Policy MUST allow no script at all, and only same-origin styles, images and form submissions. — tests: AdminAccessTests
 
@@ -129,6 +130,7 @@ What it deliberately never stores, logs or shows: plain keys after creation, pas
 - `Mailgate:Admin:Enabled`: default true (ADM-001). In Docker, `ADMIN_ENABLED` in `.env`.
 - `Mailgate:Admin:AllowPlainHttpOnPrivateNetworks`: default true (ADM-072).
 - `Mailgate:Admin:SessionIdleMinutes` (default 20): a session ends after this long without a request (ADM-007).
+- `Mailgate:Admin:RememberDays` (default 30): with "Keep me signed in", a session ends after this many days without a request (ADM-007).
 - `Mailgate:Admin:MaxFailedSignIns` (default 5) and `Mailgate:Admin:LockoutMinutes` (default 15): this many wrong passwords in a row lock the account for that long (ADM-006).
 - `Mailgate:Admin:MaxFailuresPerAddress` (default 10) and `Mailgate:Admin:FailureWindowMinutes` (default 15): a caller address with this many failures (sign-in or setup) inside the window is refused until the window passes (ADM-006, ADM-057).
 - A number below 1 in any of these stops the start, naming the setting. The admin pages also have their own allowance of 120 requests per minute per address.
@@ -202,7 +204,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 ## Known limitations
 
 - SQL on the `Sites` table (deploy/README.md) remains as a fallback, but it needs a restart because the database is only read at start and after a change made in the interface.
-- The keys behind the session and form tokens are kept in memory only (the container's disk is read-only), so a restart signs the owner out and an unfinished setup step has to be repeated.
+- Changing `Mailgate:Secrets:Key` makes the stored sign-in keys unreadable, so the owner signs in again (ADM-074).
 - Sign-in is by password only (no second factor): a password known to someone on an allowed network is enough. See Decisions, 2026-12-12.
 - Failure counts per address are held in memory, so a restart forgets them; the account lockout is kept in the database.
 - One owner only: no roles, no extra users, no per-site logins.
@@ -215,6 +217,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Change log
 
+- 2026-12-13: At the owner's request: "Keep me signed in" (ADM-007 extended, new setting `Mailgate:Admin:RememberDays`) and sign-in keys stored encrypted in the database so a restart no longer signs the owner out (new ADM-074; the owner approved the Microsoft.AspNetCore.DataProtection.EntityFrameworkCore package).
 - 2026-12-13: ADM-010 shows "None" for a site without a From address and ADM-011 requires it, at the owner's request (sites.md SIT-010; no shared From address).
 - 2026-12-12: Sites have an optional From address (sites.md SIT-010): ADM-010 lists it, ADM-011 validates it, ADM-012 lets the owner edit it.
 - 2026-12-12: Added ADM-073: the bare address (`/`) redirects to `/admin`. The owner opened `http://<host>:8090` and saw an empty 404.
