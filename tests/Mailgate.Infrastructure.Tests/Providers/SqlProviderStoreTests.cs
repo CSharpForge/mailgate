@@ -39,17 +39,17 @@ public class SqlProviderStoreTests(SqlServerFixture fixture)
     {
         var (db, store) = await CreateAsync();
 
-        Assert.True(await store.AddAsync(Settings("mailgun", limit: 3000, window: QuotaWindow.Monthly)));
+        Assert.True(await store.AddAsync(Settings("smtp2go", limit: 3000, window: QuotaWindow.Monthly)));
         Assert.True(await store.AddAsync(Settings("brevo", webhook: null)));
         var listed = await new SqlProviderStore(db, Box, _time).ListAsync();
 
-        Assert.Equal(["mailgun", "brevo"], listed.Select(p => p.Name));
-        var mailgun = listed[0];
-        Assert.True(mailgun.Readable);
-        Assert.Equal(new QuotaPolicy(3000, QuotaWindow.Monthly), mailgun.Quota);
-        Assert.Equal("not-a-real-key", mailgun.Values!["ApiKey"]);
-        Assert.Equal("EU", mailgun.Values["Region"]);
-        Assert.Equal("hook-secret", mailgun.WebhookSecret);
+        Assert.Equal(["smtp2go", "brevo"], listed.Select(p => p.Name));
+        var smtp2go = listed[0];
+        Assert.True(smtp2go.Readable);
+        Assert.Equal(new QuotaPolicy(3000, QuotaWindow.Monthly), smtp2go.Quota);
+        Assert.Equal("not-a-real-key", smtp2go.Values!["ApiKey"]);
+        Assert.Equal("EU", smtp2go.Values["Region"]);
+        Assert.Equal("hook-secret", smtp2go.WebhookSecret);
         Assert.Null(listed[1].WebhookSecret);
     }
 
@@ -162,13 +162,13 @@ public class SqlProviderStoreTests(SqlServerFixture fixture)
     {
         var (db, store) = await CreateAsync();
 
-        await store.AddAsync(Settings("mailtrap") with { Domains = ["alpha-site.test"] });
+        await store.AddAsync(Settings("resend") with { Domains = ["alpha-site.test"] });
         await store.AddAsync(Settings("brevo"));
         var listed = await new SqlProviderStore(db, Box, _time).ListAsync();
         Assert.Equal(["alpha-site.test"], listed[0].Domains);
         Assert.Empty(listed[1].Domains ?? []);
 
-        await store.UpdateAsync(Settings("mailtrap") with { Domains = ["beta-site.test", "other.test"] });
+        await store.UpdateAsync(Settings("resend") with { Domains = ["beta-site.test", "other.test"] });
         Assert.Equal(["beta-site.test", "other.test"], (await new SqlProviderStore(db, Box, _time).ListAsync())[0].Domains);
     }
 }

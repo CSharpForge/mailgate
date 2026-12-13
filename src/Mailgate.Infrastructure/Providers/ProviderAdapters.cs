@@ -4,10 +4,7 @@ using Mailgate.Core.Rotation;
 using Mailgate.Core.Webhooks;
 using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Providers.ElasticEmail;
-using Mailgate.Infrastructure.Providers.MailerSend;
-using Mailgate.Infrastructure.Providers.Mailgun;
 using Mailgate.Infrastructure.Providers.Mailjet;
-using Mailgate.Infrastructure.Providers.Mailtrap;
 using Mailgate.Infrastructure.Providers.Resend;
 using Mailgate.Infrastructure.Providers.Smtp;
 using Mailgate.Infrastructure.Providers.Smtp2go;
@@ -96,26 +93,6 @@ public sealed class MailjetAdapter(Func<HttpClient> http) : HttpProviderAdapter(
     public override IWebhookReceiver CreateReceiver(string secret) => new MailjetWebhookReceiver(secret);
 }
 
-public sealed class MailtrapAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
-{
-    private static readonly Uri BaseAddress = new("https://send.api.mailtrap.io/api/");
-
-    public override string Name => MailtrapProvider.ProviderName;
-
-    public override string DisplayName => "Mailtrap";
-
-    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ApiToken", "API token")];
-
-    public override QuotaPolicy SuggestedQuota { get; } = new(150, QuotaWindow.Daily);
-
-    public override string? WebhookSecretHint => "The signing secret Mailtrap shows for the webhook.";
-
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new MailtrapProvider(Client(BaseAddress), new MailtrapOptions { ApiToken = Value(values, "ApiToken"), SenderAddress = senderAddress });
-
-    public override IWebhookReceiver CreateReceiver(string secret) => new MailtrapWebhookReceiver(secret);
-}
-
 public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
 {
     private static readonly Uri BaseAddress = new("https://api.resend.com/");
@@ -156,31 +133,6 @@ public sealed class Smtp2goAdapter(Func<HttpClient> http) : HttpProviderAdapter(
     public override IWebhookReceiver CreateReceiver(string secret) => new Smtp2goWebhookReceiver(secret);
 }
 
-public sealed class MailgunAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
-{
-    public override string Name => MailgunProvider.ProviderName;
-
-    public override string DisplayName => "Mailgun";
-
-    public override IReadOnlyList<ProviderField> Fields { get; } =
-    [
-        Secret("ApiKey", "API key"),
-        new("Domain", "Sending domain", Secret: false, "The domain as added in Mailgun, for example mail.example.com."),
-        new("Region", "Region", Secret: false, "Where the domain was created.", ["US", "EU"]),
-    ];
-
-    public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Daily);
-
-    public override string? WebhookSecretHint => "The HTTP webhook signing key (Settings, API Security). It is not the API key.";
-
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new MailgunProvider(
-            Client(MailgunOptions.BaseAddressFor(Value(values, "Region"))),
-            new MailgunOptions { ApiKey = Value(values, "ApiKey"), Domain = Value(values, "Domain"), SenderAddress = senderAddress });
-
-    public override IWebhookReceiver CreateReceiver(string secret) => new MailgunWebhookReceiver(secret);
-}
-
 /// <summary>No webhooks: Elastic Email's free plan has none (docs/specs/elasticemail.md).</summary>
 public sealed class ElasticEmailAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
 {
@@ -203,27 +155,6 @@ public sealed class ElasticEmailAdapter(Func<HttpClient> http) : HttpProviderAda
 
     public override IWebhookReceiver CreateReceiver(string secret) =>
         throw new ArgumentException("Elastic Email has no webhooks on its free plan.", nameof(secret));
-}
-
-public sealed class MailerSendAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
-{
-    private static readonly Uri BaseAddress = new("https://api.mailersend.com/v1/");
-
-    public override string Name => MailerSendProvider.ProviderName;
-
-    public override string DisplayName => "MailerSend";
-
-    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ApiToken", "API token")];
-
-    /// <summary>500 messages a month, but only 100 API requests a day: 16 a day keeps within both.</summary>
-    public override QuotaPolicy SuggestedQuota { get; } = new(16, QuotaWindow.Daily);
-
-    public override string? WebhookSecretHint => "The webhook's signing secret (webhook version 2).";
-
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new MailerSendProvider(Client(BaseAddress), new MailerSendOptions { ApiToken = Value(values, "ApiToken"), SenderAddress = senderAddress });
-
-    public override IWebhookReceiver CreateReceiver(string secret) => new MailerSendWebhookReceiver(secret);
 }
 
 /// <summary>
@@ -293,12 +224,9 @@ public static class ProviderAdapters
     [
         new BrevoAdapter(http),
         new MailjetAdapter(http),
-        new MailtrapAdapter(http),
         new ResendAdapter(http),
         new Smtp2goAdapter(http),
-        new MailgunAdapter(http),
         new ElasticEmailAdapter(http),
-        new MailerSendAdapter(http),
         new SmtpAdapter(),
     ];
 }

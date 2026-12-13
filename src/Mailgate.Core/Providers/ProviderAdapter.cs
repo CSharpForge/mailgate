@@ -11,7 +11,7 @@ namespace Mailgate.Core.Providers;
 public sealed record ProviderField(string Key, string Label, bool Secret, string? Hint = null, IReadOnlyList<string>? Choices = null);
 
 /// <summary>
-/// A provider type mailgate can send through (Brevo, Mailgun, ...). It describes itself, so the admin page, the store and rotation work
+/// A provider type mailgate can send through (Brevo, Resend, ...). It describes itself, so the admin page, the store and rotation work
 /// for any adapter without knowing it: adding a provider means adding an adapter (docs/specs/provider-setup.md).
 /// </summary>
 public interface IProviderAdapter

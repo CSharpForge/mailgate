@@ -3,7 +3,7 @@ using Mailgate.Infrastructure.Providers;
 
 namespace Mailgate.Infrastructure.Tests.Providers;
 
-/// <summary>PRV-005, PRV-006: every real adapter describes itself and is built from the values the Providers page stores.</summary>
+/// <summary>PRV-005, PRV-006, PRV-019: every real adapter describes itself and is built from the values the Providers page stores.</summary>
 public class ProviderAdaptersTests
 {
     private const string Sender = "no-reply@mail.example.test";
@@ -32,12 +32,9 @@ public class ProviderAdaptersTests
         {
             ["brevo"] = (300, "Daily"),
             ["mailjet"] = (200, "Daily"),
-            ["mailtrap"] = (150, "Daily"),
             ["resend"] = (100, "Daily"),
             ["smtp2go"] = (1000, "Monthly"),
-            ["mailgun"] = (100, "Daily"),
             ["elasticemail"] = (100, "Daily"),
-            ["mailersend"] = (16, "Daily"),
             ["smtp"] = (null, "Daily"),
         }, quotas);
     }
@@ -73,15 +70,23 @@ public class ProviderAdaptersTests
         Assert.Throws<ArgumentException>(() => adapter.CreateSender(Valid(adapter), "not an address"));
     }
 
-    [Fact]
-    public void Mailgun_offers_the_us_and_eu_regions_and_refuses_another()
+    [Theory]
+    [InlineData("mailtrap")]
+    [InlineData("mailgun")]
+    [InlineData("mailersend")]
+    public void Providers_whose_free_plan_allows_only_one_sending_domain_are_not_offered(string name)
     {
-        var mailgun = Adapter("mailgun");
-        var values = Valid(mailgun);
-        values["Region"] = "AU";
+        Assert.DoesNotContain(All, a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
 
-        Assert.Equal(["US", "EU"], mailgun.Fields.Single(f => f.Key == "Region").Choices);
-        Assert.Contains("Mailgun region", Assert.Throws<ArgumentException>(() => mailgun.CreateSender(values, Sender)).Message);
+    [Fact]
+    public void Smtp_refuses_an_encryption_that_is_not_one_of_its_choices()
+    {
+        var smtp = Adapter("smtp");
+        var values = Valid(smtp);
+        values["Security"] = "None";
+
+        Assert.Contains("security", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values, Sender)).Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

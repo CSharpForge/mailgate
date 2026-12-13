@@ -36,10 +36,10 @@ or the code is out of date.
 | [send-api.md](send-api.md) | API | `POST /v1/emails`, `GET /v1/emails/{id}`, validation |
 | [brevo.md](brevo.md) | BRV | Brevo provider adapter and its error mapping |
 | [elasticemail.md](elasticemail.md) | ELE | Elastic Email provider adapter and its error mapping (no webhooks on the free plan) |
-| [mailgun.md](mailgun.md) | MGN | Mailgun provider adapter and its error mapping |
-| [mailersend.md](mailersend.md) | MSD | MailerSend provider adapter and its error mapping |
+| [mailgun.md](mailgun.md) | MGN | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
+| [mailersend.md](mailersend.md) | MSD | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [mailjet.md](mailjet.md) | MLJ | Mailjet provider adapter and its error mapping |
-| [mailtrap.md](mailtrap.md) | MTR | Mailtrap provider adapter and its error mapping |
+| [mailtrap.md](mailtrap.md) | MTR | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [resend.md](resend.md) | RSD | Resend provider adapter and its error mapping |
 | [smtp.md](smtp.md) | SMT | SMTP provider adapter (any SMTP server with TLS) and its error mapping |
 | [smtp2go.md](smtp2go.md) | SGO | SMTP2GO provider adapter and its error mapping |

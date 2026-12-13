@@ -1,28 +1,30 @@
 # Spec: MailerSend provider adapter
 
-Status: Implemented
+Status: Deprecated
 ID prefix: MSD
-Owner area: src/Mailgate.Infrastructure/Providers/MailerSend; src/Mailgate.Api (registration)
+Owner area: none (removed 2026-12-13)
 
 ## Purpose
+
+**Removed on 2026-12-13, at the owner's request.** MailerSend's free plan allows only one sending domain, and mailgate offers only providers that can send for every site's domain (provider-setup.md PRV-019). The adapter, its webhook receiver and their tests were deleted; this spec is kept so its requirement IDs are never reused. Everything below describes the removed adapter.
 
 Sends one queued message through MailerSend's email API (`POST https://api.mailersend.com/v1/email`) and translates
 MailerSend's answer into the outcomes the dispatcher understands (see queue.md).
 
 ## Requirements
 
-- **MSD-001** The adapter MUST POST to `https://api.mailersend.com/v1/email` with `Authorization: Bearer <token>` and a JSON body with `from` (`email` the configured sender address, `name` the site's display name), `to` (one entry with the recipient's `email`), `subject`, `html` and `text` (each only when present) and `reply_to` (`email`) only when set. — tests: MailerSendProviderTests
-- **MSD-002** A display name MUST be reduced to letters, digits, spaces and `. - _ ' &` before being put in `from.name`; when nothing is left `from.name` MUST be left out. — tests: MailerSendProviderTests
-- **MSD-003** A 2xx answer MUST be reported as sent, with the `x-message-id` header as the provider message id. — tests: MailerSendProviderTests
-- **MSD-004** A 2xx answer without `x-message-id` whose warnings include `ALL_SUPPRESSED` MUST be reported as a permanent failure (MailerSend did not send it). — tests: MailerSendProviderTests
-- **MSD-005** HTTP 429 MUST be reported as quota exhausted when the message holds `#MS42901` (daily API quota) or the header `x-apiquota-remaining` is 0, and as a temporary failure otherwise (per-minute rate limit). — tests: MailerSendProviderTests
-- **MSD-006** HTTP 422 holding `#MS42242` (monthly overage limit), `#MS42204` (email usage limit) or `#MS42222` (trial domain quota) MUST be reported as quota exhausted. — tests: MailerSendProviderTests
-- **MSD-007** HTTP 401, 403 and a 422 holding `#MS42207` (unverified sending domain) MUST be reported as a temporary failure saying the key or account needs attention. — tests: MailerSendProviderTests
-- **MSD-008** Other 4xx answers (except 408, 409, 421 and 429) MUST be reported as a permanent failure naming the HTTP status and MailerSend's error texts. — tests: MailerSendProviderTests
-- **MSD-009** HTTP 408, 409, 421 (maintenance), any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: MailerSendProviderTests
-- **MSD-010** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API token. — tests: MailerSendProviderTests
-- **MSD-011** The adapter MUST refuse to be built without an API token or with an invalid sender address, naming the missing setting. — tests: MailerSendProviderTests
-- **MSD-012** Adding `mailersend` on the Providers page MUST be refused while its API token or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
+- **MSD-001** ~~The adapter MUST POST to `https://api.mailersend.com/v1/email` with `Authorization: Bearer <token>` and a JSON body with `from` (`email` the configured sender address, `name` the site's display name), `to` (one entry with the recipient's `email`), `subject`, `html` and `text` (each only when present) and `reply_to` (`email`) only when set.~~ (removed 2026-12-13) — tests: manual
+- **MSD-002** ~~A display name MUST be reduced to letters, digits, spaces and `. - _ ' &` before being put in `from.name`; when nothing is left `from.name` MUST be left out.~~ (removed 2026-12-13) — tests: manual
+- **MSD-003** ~~A 2xx answer MUST be reported as sent, with the `x-message-id` header as the provider message id.~~ (removed 2026-12-13) — tests: manual
+- **MSD-004** ~~A 2xx answer without `x-message-id` whose warnings include `ALL_SUPPRESSED` MUST be reported as a permanent failure (MailerSend did not send it).~~ (removed 2026-12-13) — tests: manual
+- **MSD-005** ~~HTTP 429 MUST be reported as quota exhausted when the message holds `#MS42901` (daily API quota) or the header `x-apiquota-remaining` is 0, and as a temporary failure otherwise (per-minute rate limit).~~ (removed 2026-12-13) — tests: manual
+- **MSD-006** ~~HTTP 422 holding `#MS42242` (monthly overage limit), `#MS42204` (email usage limit) or `#MS42222` (trial domain quota) MUST be reported as quota exhausted.~~ (removed 2026-12-13) — tests: manual
+- **MSD-007** ~~HTTP 401, 403 and a 422 holding `#MS42207` (unverified sending domain) MUST be reported as a temporary failure saying the key or account needs attention.~~ (removed 2026-12-13) — tests: manual
+- **MSD-008** ~~Other 4xx answers (except 408, 409, 421 and 429) MUST be reported as a permanent failure naming the HTTP status and MailerSend's error texts.~~ (removed 2026-12-13) — tests: manual
+- **MSD-009** ~~HTTP 408, 409, 421 (maintenance), any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate.~~ (removed 2026-12-13) — tests: manual
+- **MSD-010** ~~Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API token.~~ (removed 2026-12-13) — tests: manual
+- **MSD-011** ~~The adapter MUST refuse to be built without an API token or with an invalid sender address, naming the missing setting.~~ (removed 2026-12-13) — tests: manual
+- **MSD-012** ~~Adding `mailersend` on the Providers page MUST be refused while its API token or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md).~~ (removed 2026-12-13) — tests: manual
 
 ## Behaviour and edge cases
 
@@ -48,8 +50,7 @@ Nothing in configuration. On the admin interface's Providers page (provider-setu
 
 ## Verification
 
-Unit tests drive the adapter through a fake HTTP handler. No test calls the provider. A real send is a manual check once
-the owner has an account, a verified domain and an API token. Startup behaviour is tested through the real host.
+Nothing to verify: the adapter was removed on 2026-12-13. `ProviderAdaptersTests` checks that it is no longer offered (PRV-019).
 
 ## Known limitations
 
@@ -60,5 +61,6 @@ the owner has an account, a verified domain and an API token. Startup behaviour 
 
 ## Change log
 
+- 2026-12-13: Removed at the owner's request (free plan allows one sending domain; provider-setup.md PRV-019). Every MSD requirement is struck through.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-12: Initial spec and implementation (MSD-001 to MSD-012).

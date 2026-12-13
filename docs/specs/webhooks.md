@@ -15,8 +15,8 @@ update the message's delivery state (see delivery.md) and add addresses to the s
 Endpoint and processing:
 
 - **HOK-001** `POST /webhooks/{provider}` MUST answer 404 when no receiver is configured for that provider. — tests: WebhookApiTests
-- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, MailtrapWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests, MailgunWebhookReceiverTests, MailerSendWebhookReceiverTests
-- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, MailtrapWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests, MailgunWebhookReceiverTests, MailerSendWebhookReceiverTests
+- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests
+- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, Smtp2goWebhookReceiverTests
 - **HOK-004** A verified request MUST get 200 once its events are processed, including requests with only event types mailgate ignores (opens, clicks, sent). — tests: WebhookApiTests
 - **HOK-005** Each event MUST update the delivery state of the message with that provider and provider message id when there is one, and MUST add the recipient to the suppression list when the policy says so, even when no message matches. — tests: DeliveryEventProcessorTests, WebhookApiTests
 - **HOK-006** The delivery detail MUST NOT contain the recipient address. — tests: DeliveryEventProcessorTests
@@ -35,11 +35,11 @@ Mailjet (shared secret):
 - **HOK-021** Mailjet events MUST be mapped: `sent` to delivered, `bounce` with `hard_bounce` true to hard bounce and otherwise to soft bounce, `blocked` to blocked, `spam` to complaint, `unsub` to unsubscribed; all other events MUST be ignored. — tests: MailjetWebhookReceiverTests
 - **HOK-022** The recipient MUST come from `email`, the message id from `MessageID`, the detail from `error` (with `error_related_to`), and the time from `time`; a single object and an array MUST both be accepted. — tests: MailjetWebhookReceiverTests
 
-Mailtrap (signature):
+Mailtrap (signature; removed 2026-12-13 with the Mailtrap adapter, PRV-019):
 
-- **HOK-030** Mailtrap calls MUST be accepted only when the `Mailtrap-Signature` header equals the hex HMAC-SHA256 of the raw body keyed with the signing secret (any letter case, compared in constant time). — tests: MailtrapWebhookReceiverTests
-- **HOK-031** Mailtrap events MUST be mapped: `delivery` to delivered, `soft bounce` (also `soft_bounce`) to soft bounce, `bounce` to hard bounce, `spam` (also `spam_complaint`) to complaint, `unsubscribe` to unsubscribed, `reject` to blocked; all other events MUST be ignored. — tests: MailtrapWebhookReceiverTests
-- **HOK-032** A body MUST be accepted as `{"events":[…]}`, as one event object, or as JSON Lines; the recipient MUST come from `email`, the message id from `message_id`, the detail from `reason` or `response`, and the time from `timestamp`. — tests: MailtrapWebhookReceiverTests
+- **HOK-030** ~~Mailtrap calls MUST be accepted only when the `Mailtrap-Signature` header equals the hex HMAC-SHA256 of the raw body keyed with the signing secret (any letter case, compared in constant time).~~ (removed 2026-12-13) — tests: manual
+- **HOK-031** ~~Mailtrap events MUST be mapped: `delivery` to delivered, `soft bounce` (also `soft_bounce`) to soft bounce, `bounce` to hard bounce, `spam` (also `spam_complaint`) to complaint, `unsubscribe` to unsubscribed, `reject` to blocked; all other events MUST be ignored.~~ (removed 2026-12-13) — tests: manual
+- **HOK-032** ~~A body MUST be accepted as `{"events":[…]}`, as one event object, or as JSON Lines; the recipient MUST come from `email`, the message id from `message_id`, the detail from `reason` or `response`, and the time from `timestamp`.~~ (removed 2026-12-13) — tests: manual
 
 Resend (Svix signature):
 
@@ -54,18 +54,18 @@ SMTP2GO (shared secret):
 - **HOK-061** SMTP2GO events MUST be mapped: `delivered` to delivered, `bounce` with `bounce` `hard` to hard bounce and any other bounce to soft bounce, `spam` to complaint, `unsubscribe` to unsubscribed, `reject` to blocked; all other events MUST be ignored. — tests: Smtp2goWebhookReceiverTests
 - **HOK-062** The recipient MUST come from `rcpt`, the message id from `email_id`, the detail from `message` (or else `context`), and the time from `time`, read as Unix seconds or as an ISO 8601 date; a single object and an array MUST both be accepted. A form-encoded body MUST be treated as malformed. — tests: Smtp2goWebhookReceiverTests
 
-Mailgun (signature):
+Mailgun (signature; removed 2026-12-13 with the Mailgun adapter, PRV-019):
 
-- **HOK-070** Mailgun calls MUST be accepted only when `signature.signature` in the JSON body equals the hex HMAC-SHA256 of `signature.timestamp` followed by `signature.token` (no separator), keyed with the webhook signing key (any letter case, compared in constant time). A body whose signature cannot be read MUST be refused as unverified. — tests: MailgunWebhookReceiverTests
-- **HOK-071** The `signature.timestamp` MUST be no more than 24 hours old and no more than 5 minutes ahead of the current time. — tests: MailgunWebhookReceiverTests
-- **HOK-072** Mailgun events (`event-data.event`) MUST be mapped: `delivered` to delivered, `failed` with `severity` `permanent` to hard bounce and any other `failed` to soft bounce, `permanent_fail` to hard bounce, `temporary_fail` to soft bounce, `complained` to complaint, `unsubscribed` to unsubscribed, `rejected` to blocked; all other events MUST be ignored. — tests: MailgunWebhookReceiverTests
-- **HOK-073** The recipient MUST come from `event-data.recipient`, the message id from `event-data.message.headers.message-id`, the detail from `delivery-status.message`, else `delivery-status.description`, else `reason`, and the time from `event-data.timestamp` (Unix seconds with a fraction). A verified body without an `event-data` object MUST be treated as malformed. — tests: MailgunWebhookReceiverTests
+- **HOK-070** ~~Mailgun calls MUST be accepted only when `signature.signature` in the JSON body equals the hex HMAC-SHA256 of `signature.timestamp` followed by `signature.token` (no separator), keyed with the webhook signing key (any letter case, compared in constant time). A body whose signature cannot be read MUST be refused as unverified.~~ (removed 2026-12-13) — tests: manual
+- **HOK-071** ~~The `signature.timestamp` MUST be no more than 24 hours old and no more than 5 minutes ahead of the current time.~~ (removed 2026-12-13) — tests: manual
+- **HOK-072** ~~Mailgun events (`event-data.event`) MUST be mapped: `delivered` to delivered, `failed` with `severity` `permanent` to hard bounce and any other `failed` to soft bounce, `permanent_fail` to hard bounce, `temporary_fail` to soft bounce, `complained` to complaint, `unsubscribed` to unsubscribed, `rejected` to blocked; all other events MUST be ignored.~~ (removed 2026-12-13) — tests: manual
+- **HOK-073** ~~The recipient MUST come from `event-data.recipient`, the message id from `event-data.message.headers.message-id`, the detail from `delivery-status.message`, else `delivery-status.description`, else `reason`, and the time from `event-data.timestamp` (Unix seconds with a fraction). A verified body without an `event-data` object MUST be treated as malformed.~~ (removed 2026-12-13) — tests: manual
 
-MailerSend (signature):
+MailerSend (signature; removed 2026-12-13 with the MailerSend adapter, PRV-019):
 
-- **HOK-080** MailerSend calls MUST be accepted only when the `Signature` header equals the hex HMAC-SHA256 of the raw body keyed with the webhook's signing secret (any letter case, compared in constant time). — tests: MailerSendWebhookReceiverTests
-- **HOK-081** MailerSend events (`type`) MUST be mapped: `activity.delivered` to delivered, `activity.deferred` to deferred, `activity.soft_bounced` to soft bounce, `activity.hard_bounced` to hard bounce, `activity.spam_complaint` to complaint, `activity.unsubscribed` to unsubscribed, `activity.suppressed` to blocked; all other types MUST be ignored. — tests: MailerSendWebhookReceiverTests
-- **HOK-082** The recipient MUST come from `data.recipient` (else `data.email` as text, else `data.email.recipient.email`), the message id from `data.message_id` (else `data.email.message.id`), the detail from `data.meta.bounce_reason` (else `suppression_reason`, else `unsubscribe_reason`) and the time from `created_at`; a single object and an array MUST both be accepted. — tests: MailerSendWebhookReceiverTests
+- **HOK-080** ~~MailerSend calls MUST be accepted only when the `Signature` header equals the hex HMAC-SHA256 of the raw body keyed with the webhook's signing secret (any letter case, compared in constant time).~~ (removed 2026-12-13) — tests: manual
+- **HOK-081** ~~MailerSend events (`type`) MUST be mapped: `activity.delivered` to delivered, `activity.deferred` to deferred, `activity.soft_bounced` to soft bounce, `activity.hard_bounced` to hard bounce, `activity.spam_complaint` to complaint, `activity.unsubscribed` to unsubscribed, `activity.suppressed` to blocked; all other types MUST be ignored.~~ (removed 2026-12-13) — tests: manual
+- **HOK-082** ~~The recipient MUST come from `data.recipient` (else `data.email` as text, else `data.email.recipient.email`), the message id from `data.message_id` (else `data.email.message.id`), the detail from `data.meta.bounce_reason` (else `suppression_reason`, else `unsubscribe_reason`) and the time from `created_at`; a single object and an array MUST both be accepted.~~ (removed 2026-12-13) — tests: manual
 
 Startup:
 
@@ -74,10 +74,9 @@ Startup:
 
 ## Behaviour and edge cases
 
-- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/mailtrap`, `/webhooks/resend`, `/webhooks/smtp2go`, `/webhooks/mailgun`, `/webhooks/mailersend`.
+- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/smtp2go`.
 - Providers retry on any non-200 answer, so authenticated requests with unknown event types still get 200.
 - A provider message id that matches nothing is not an error (the account may send other mail): suppression still applies.
-- Mailtrap batches up to 500 events per request.
 - Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (a custom header at Brevo, Basic
   authentication in the URL at Mailjet) and, where the proxy allows, also restrict the source IP addresses the providers publish.
 - SMTP2GO does not sign requests either. Put the shared secret in the webhook's "Authorization header" field as
@@ -87,14 +86,13 @@ Startup:
 
 ## Security and privacy notes
 
-Verification happens before any state change (for Mailgun the body is read first, because the signature is inside it). Shared
-secrets and signatures are compared in constant time. The Svix timestamp check stops replays. Mailgun's window is a day,
-because Mailgun warns that its webhooks can be delayed; a replayed genuine call within that day is harmless (HOK-007). Secrets are stored encrypted in the database (provider-setup.md) and are never logged. Failed
+Verification happens before any state change. Shared
+secrets and signatures are compared in constant time. The Svix timestamp check stops replays. Secrets are stored encrypted in the database (provider-setup.md) and are never logged. Failed
 verification is logged with the provider name only.
 
 ## Configuration
 
-Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo, Mailjet and SMTP2GO use a shared secret the owner makes up; Mailtrap and MailerSend their signing secret; Resend its `whsec_…` secret; Mailgun its HTTP webhook signing key (not the API key).
+Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo, Mailjet and SMTP2GO use a shared secret the owner makes up; Resend its `whsec_…` secret.
 
 A receiver exists only when its provider is set up, its stored values can be read, and it has a webhook secret (PRV-016). Changes apply to the next call.
 
@@ -105,16 +103,11 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 ## Known limitations
 
-- Mailjet's payload field names and Brevo's and Mailtrap's message id formats are not confirmed by their documentation; parsing is
+- Mailjet's payload field names and Brevo's message id formats are not confirmed by their documentation; parsing is
   tolerant, and suppression does not depend on matching ids.
 - SMTP2GO's webhook time format and whether it sends one event or a list per call are not stated in its documentation; both
   forms are accepted.
-- Mailgun's webhook body fields inside `event-data` (other than `event` and `timestamp`) are taken from its Events API, not
-  from a documented webhook example; both `failed` with `severity` and the `permanent_fail`/`temporary_fail` names are accepted.
-- MailerSend's pages disagree on where the recipient and message id sit (`data.recipient` and `data.message_id` in the version 2
-  example, `data.email` and `data.email.message.id` elsewhere), so all are read. They also disagree on whether the test ping is
-  signed with the webhook's secret or a fixed test secret; with the fixed one the ping gets 401.
-- Whether Mailtrap's and Resend's webhook ids equal the ids returned when sending is unconfirmed, so delivery states may not attach.
+- Whether Resend's webhook ids equal the ids returned when sending is unconfirmed, so delivery states may not attach.
 - Brevo's custom webhook header is documented in its API but unproven here.
 - No event history is kept, only the latest delivery state per message.
 - Rate limiting of the webhook endpoint is per caller address, which behind a proxy is the proxy's address until forwarded-header
@@ -122,6 +115,7 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 ## Change log
 
+- 2026-12-13: Mailtrap, Mailgun and MailerSend removed at the owner's request (provider-setup.md PRV-019): HOK-030 to HOK-032, HOK-070 to HOK-073 and HOK-080 to HOK-082 struck through; their receivers dropped from HOK-002 and HOK-003.
 - 2026-12-12: Added MailerSend (HOK-080 to HOK-082).
 - 2026-12-12: Noted that Elastic Email has no webhook endpoint (no requirement changed).
 - 2026-12-12: Added Mailgun (HOK-070 to HOK-073).

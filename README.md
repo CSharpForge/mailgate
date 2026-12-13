@@ -2,7 +2,7 @@
 
 A small, self-hosted email gateway. Your sites send mail through one HTTP API; mailgate handles queueing, retries, templates, delivery events and suppression, and hands each message to an email provider.
 
-> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email and MailerSend adapters are implemented (none has been tried against a live account yet), and providers are set up in the admin interface after the first start (mailgate accepts mail and holds it in the queue until one exists). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
+> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Resend, SMTP2GO and Elastic Email adapters and a generic SMTP adapter are implemented (none has been tried against a live account yet), and providers are set up in the admin interface after the first start (mailgate accepts mail and holds it in the queue until one exists). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
 
 ## Why
 
@@ -13,7 +13,7 @@ Running several sites means every site needs email. Wiring each one to a provide
 - `POST /v1/emails` with an API key per site
 - Per-site keys, From names, From addresses (each site can send from its own domain), Reply-To addresses and rate limits
 - Persisted queue with background sending and retry with backoff
-- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email, MailerSend, or any SMTP server you already have); a provider can be limited to the domains verified there
+- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Resend, SMTP2GO, Elastic Email, or any SMTP server you already have); a provider can be limited to the domains verified there
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
@@ -36,17 +36,17 @@ on a domain, or a single mailbox, that you verify at each provider) and add prov
 secret is optional. Keys are stored encrypted (AES-256-GCM) and never shown again. Changes apply to the next email, with no restart. Until a
 provider exists, mailgate accepts mail and keeps it queued. Spec: [docs/specs/provider-setup.md](docs/specs/provider-setup.md).
 
-| Provider | What the page asks for | Documented free quota | Spec |
-|---|---|---|---|
-| Brevo | API key | 300 per day ([Brevo](https://www.brevo.com/free-smtp-server/)) | [brevo.md](docs/specs/brevo.md) |
-| Mailjet | API key, secret key | 200 per day, 6,000 per month ([Mailjet](https://www.mailjet.com/pricing/)) | [mailjet.md](docs/specs/mailjet.md) |
-| Mailtrap | API token | 150 per day, 4,000 per month ([Mailtrap](https://mailtrap.io/pricing/)) | [mailtrap.md](docs/specs/mailtrap.md) |
-| Resend | API key | 100 per day, 3,000 per month ([Resend](https://resend.com/docs/knowledge-base/resend-sending-limits)) | [resend.md](docs/specs/resend.md) |
-| SMTP2GO | API key | 1,000 per month ([SMTP2GO](https://www.smtp2go.com/pricing/)) | [smtp2go.md](docs/specs/smtp2go.md) |
-| Mailgun | API key, sending domain, region (`US` or `EU`) | 100 per day, 3,000 per month ([Mailgun](https://www.mailgun.com/pricing/)) | [mailgun.md](docs/specs/mailgun.md) |
-| Elastic Email | API key (SendHttp access) | 100 per day, 3,000 per month ([Elastic Email](https://elasticemail.com/email-api-pricing)) | [elasticemail.md](docs/specs/elasticemail.md) |
-| MailerSend | API token | 500 per month, 100 API requests per day ([MailerSend](https://www.mailersend.com/pricing)); use 16 a day | [mailersend.md](docs/specs/mailersend.md) |
-| SMTP server (any: your mail host, a company server, a relay) | host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password | none set by default: mailgate sends until the server answers that its limit is reached | [smtp.md](docs/specs/smtp.md) |
+Only providers whose free plan can send for more than one domain are offered, so every provider can serve every site (PRV-019).
+Mailtrap, Mailgun and MailerSend were removed on 2026-12-13 because their free plans allow one sending domain.
+
+| Provider | What the page asks for | Documented free quota | Sending domains on the free plan | Spec |
+|---|---|---|---|---|
+| Brevo | API key | 300 per day ([Brevo](https://www.brevo.com/free-smtp-server/)) | no limit in the free plan's listed limits | [brevo.md](docs/specs/brevo.md) |
+| Mailjet | API key, secret key | 200 per day, 6,000 per month ([Mailjet](https://www.mailjet.com/pricing/)) | up to 100 senders (addresses or domains) per API key | [mailjet.md](docs/specs/mailjet.md) |
+| Resend | API key | 100 per day, 3,000 per month ([Resend](https://resend.com/docs/knowledge-base/resend-sending-limits)) | 3 | [resend.md](docs/specs/resend.md) |
+| SMTP2GO | API key | 1,000 per month ([SMTP2GO](https://www.smtp2go.com/pricing/)) | 5 verified senders (domains and single addresses together) | [smtp2go.md](docs/specs/smtp2go.md) |
+| Elastic Email | API key (SendHttp access) | 100 per day, 3,000 per month ([Elastic Email](https://elasticemail.com/email-api-pricing)) | custom domains included, no number given | [elasticemail.md](docs/specs/elasticemail.md) |
+| SMTP server (any: your mail host, a company server, a relay) | host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password | none set by default: mailgate sends until the server answers that its limit is reached | set by the server; a mailbox usually sends only as its own domain | [smtp.md](docs/specs/smtp.md) |
 
 Quotas change; confirm them on each provider's own page before relying on them.
 
@@ -175,11 +175,8 @@ reachable from the internet, so a mailgate that is only on your LAN cannot recei
 |---|---|---|---|
 | Brevo | `https://<host>/webhooks/brevo` | one you make up | Not signed. Add the header `X-Webhook-Token: <secret>` to the webhook (Brevo's API `headers` field). |
 | Mailjet | `https://<host>/webhooks/mailjet` | one you make up | Not signed. Use Basic authentication in the callback URL (`https://mailgate:<secret>@<host>/webhooks/mailjet`). |
-| Mailtrap | `https://<host>/webhooks/mailtrap` | Mailtrap's signing secret | HMAC signature; paste the webhook's signing secret. |
 | Resend | `https://<host>/webhooks/resend` | Resend's `whsec_...` secret | Svix signature; paste the `whsec_...` secret. |
 | SMTP2GO | `https://<host>/webhooks/smtp2go` | one you make up | Not signed. Put `Bearer <secret>` in the webhook's Authorization header field and choose the JSON output type. |
-| Mailgun | `https://<host>/webhooks/mailgun` | Mailgun's HTTP webhook signing key | HMAC signature; paste the HTTP webhook signing key (Settings, API Security), not the API key. |
-| MailerSend | `https://<host>/webhooks/mailersend` | MailerSend's signing secret | HMAC signature; paste the webhook's signing secret (webhook version 2). |
 | Elastic Email | none | none | Webhooks are not included on Elastic Email's free plan, so its bounces are not tracked (startup warns). |
 | SMTP server | none | none | SMTP gives no delivery reports; bounces arrive as emails in the mailbox, which mailgate does not read. |
 
