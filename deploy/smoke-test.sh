@@ -33,7 +33,7 @@ cat > "$WORK/config/mailgate.json" <<JSON
 {
   "Mailgate": {
     "Worker": { "Enabled": false },
-    "Sites": [ { "Id": "smoke", "DisplayName": "Smoke Site", "ApiKeySha256": "$HASH", "RatePerMinute": 60 } ]
+    "Sites": [ { "Id": "smoke", "DisplayName": "Smoke Site", "ApiKeySha256": "$HASH", "RatePerMinute": 60, "FromAddress": "smoke@example.test" } ]
   }
 }
 JSON
