@@ -120,4 +120,82 @@ public class ProviderRosterTests
         await selector.ReportQuotaExceededAsync("alpha");
         Assert.Null((await selector.SelectAsync()).Provider);
     }
+
+
+    // ROT-015, ROT-016: a provider with sending domains is chosen only for messages from those domains.
+    private static ProviderSettings ForDomains(string name, int limit, params string[] domains) =>
+        Settings(name, limit: limit) with { Domains = domains };
+
+    private async Task<RosterProviderSelector> DomainSelectorAsync(InMemoryUsageStore usage, FakeTime time)
+    {
+        var roster = Roster();
+        await roster.RefreshAsync();
+        return new RosterProviderSelector(roster, usage, time);
+    }
+
+    [Fact]
+    public async Task A_provider_with_sending_domains_is_chosen_only_for_a_from_address_on_one_of_them()
+    {
+        await _store.SetSenderAddressAsync("no-reply@shared.test");
+        await _store.AddAsync(ForDomains("alpha", 100, "alpha-site.test"));
+        await _store.AddAsync(ForDomains("beta", 100, "beta-site.test", "other.test"));
+        var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
+
+        Assert.Equal("alpha", (await selector.SelectForAsync("support@Alpha-Site.TEST")).Provider?.Name);
+        Assert.Equal("beta", (await selector.SelectForAsync("no-reply@beta-site.test")).Provider?.Name);
+        Assert.Null((await selector.SelectForAsync("no-reply@mail.alpha-site.test")).Provider);
+    }
+
+    [Fact]
+    public async Task A_message_without_its_own_from_address_is_matched_on_the_shared_one()
+    {
+        await _store.SetSenderAddressAsync("no-reply@beta-site.test");
+        await _store.AddAsync(ForDomains("alpha", 100, "alpha-site.test"));
+        await _store.AddAsync(ForDomains("beta", 100, "beta-site.test"));
+        var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
+
+        Assert.Equal("beta", (await selector.SelectForAsync(null)).Provider?.Name);
+    }
+
+    [Fact]
+    public async Task A_provider_without_sending_domains_may_send_for_any_domain_in_rotation_order()
+    {
+        await _store.SetSenderAddressAsync("no-reply@shared.test");
+        await _store.AddAsync(Settings("alpha"));
+        await _store.AddAsync(ForDomains("beta", 100, "beta-site.test"));
+        var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
+
+        Assert.Equal("alpha", (await selector.SelectForAsync("no-reply@beta-site.test")).Provider?.Name);
+        Assert.Equal("alpha", (await selector.SelectForAsync("someone@anywhere.test")).Provider?.Name);
+    }
+
+    [Fact]
+    public async Task With_no_provider_for_the_domain_there_is_no_provider_and_no_reset_time()
+    {
+        await _store.SetSenderAddressAsync("no-reply@shared.test");
+        await _store.AddAsync(ForDomains("alpha", 1, "alpha-site.test"));
+        var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
+
+        var choice = await selector.SelectForAsync("no-reply@beta-site.test");
+
+        Assert.Null(choice.Provider);
+        Assert.Null(choice.NextAvailableAt);
+    }
+
+    [Fact]
+    public async Task When_every_provider_for_the_domain_is_used_up_the_earliest_reset_among_them_is_returned()
+    {
+        var now = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
+        await _store.SetSenderAddressAsync("no-reply@shared.test");
+        await _store.AddAsync(ForDomains("alpha", 1, "alpha-site.test"));
+        await _store.AddAsync(ForDomains("beta", 100, "beta-site.test"));
+        var usage = new InMemoryUsageStore();
+        var selector = await DomainSelectorAsync(usage, new FakeTime(now));
+        await selector.RecordSentAsync("alpha");
+
+        var choice = await selector.SelectForAsync("support@alpha-site.test");
+
+        Assert.Null(choice.Provider);
+        Assert.Equal(new DateTimeOffset(2026, 12, 13, 0, 0, 0, TimeSpan.Zero), choice.NextAvailableAt);
+    }
 }

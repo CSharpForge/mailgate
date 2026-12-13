@@ -68,14 +68,15 @@ public sealed class EmailSubmissionService(
             return new SubmissionResult.Suppressed(listed.Reason);
         }
 
-        // The From name always comes from the site's configuration, never from the request.
+        // The From name and From address always come from the site's configuration, never from the request (API-005, API-015).
         var email = new OutgoingEmail(
             request.To!,
             site.DisplayName,
             request.ReplyTo ?? site.ReplyTo,
             request.Subject!,
             request.HtmlBody,
-            request.TextBody);
+            request.TextBody,
+            site.FromAddress);
 
         var message = QueuedMessage.Create(site.Id, email, time.GetUtcNow(), idempotencyKey: idempotencyKey);
         try

@@ -297,4 +297,21 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         Assert.Equal(Now.AddMinutes(3), (await ReadAsync(db, suppressed.Id)).FinishedAt);
         Assert.Null((await ReadAsync(db, rescheduled.Id)).FinishedAt);
     }
+
+
+    // API-015: the site's own From address is stored with the message.
+    [Fact]
+    public async Task A_messages_own_from_address_is_stored_and_none_stays_none()
+    {
+        var (db, store) = await CreateAsync();
+        var own = QueuedMessage.Create(
+            "site-a", new OutgoingEmail("user@example.test", "Site A", null, "Hi", null, "Hi", "support@alpha-site.test"), Now);
+        var shared = NewMessage(Now);
+
+        await store.EnqueueAsync(own);
+        await store.EnqueueAsync(shared);
+
+        Assert.Equal("support@alpha-site.test", (await ReadAsync(db, own.Id)).Email.FromAddress);
+        Assert.Null((await ReadAsync(db, shared.Id)).Email.FromAddress);
+    }
 }

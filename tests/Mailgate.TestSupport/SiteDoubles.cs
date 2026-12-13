@@ -50,8 +50,17 @@ public sealed class InMemorySiteStore : ISiteStore
     }
 
     public Task<bool> UpdateAsync(
-        string id, string displayName, string? replyTo, int ratePerMinute, IReadOnlyList<string> allowedNetworks, CancellationToken ct = default) =>
-        Change(id, s => s with { DisplayName = displayName, ReplyTo = replyTo, RatePerMinute = ratePerMinute, AllowedNetworks = allowedNetworks });
+        string id,
+        string displayName,
+        string? replyTo,
+        int ratePerMinute,
+        IReadOnlyList<string> allowedNetworks,
+        string? fromAddress = null,
+        CancellationToken ct = default) =>
+        Change(id, s => s with
+        {
+            DisplayName = displayName, ReplyTo = replyTo, RatePerMinute = ratePerMinute, AllowedNetworks = allowedNetworks, FromAddress = fromAddress,
+        });
 
     public Task<bool> SetKeyHashAsync(string id, string apiKeySha256, DateTimeOffset at, CancellationToken ct = default) =>
         Change(id, s => s with { ApiKeySha256 = apiKeySha256, KeyCreatedAt = at });

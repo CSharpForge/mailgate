@@ -205,4 +205,18 @@ public class MailjetProviderTests
 
         Assert.Equal("1", (await provider.SendAsync(Email())).ProviderMessageId);
     }
+
+
+    // PRV-018: a message with its own From address (its site's, SIT-010) is sent from it instead of the shared one.
+    private const string Own = "support@own-domain.test";
+
+    [Fact]
+    public async Task Sends_from_the_messages_own_from_address_when_it_has_one()
+    {
+        var (provider, handler) = Create(HttpStatusCode.OK, Success);
+
+        await provider.SendAsync(Email() with { FromAddress = Own });
+
+        Assert.Equal(Own, Message(handler).GetProperty("From").GetProperty("Email").GetString());
+    }
 }

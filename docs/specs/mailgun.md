@@ -58,8 +58,11 @@ the owner has an account, a verified domain and an API key. Startup behaviour is
   (that would show up as a 403, a key or account problem).
 - The AU region (contract only) is not offered.
 - Mailgun counts every recipient toward its quota; mailgate sends one recipient per message.
+- The sending domain is part of the API address, so Mailgun can only send From addresses on that domain. When sites send from
+  their own domains (sites.md SIT-010), list that one domain as Mailgun's sending domain (provider-setup.md PRV-017).
 
 ## Change log
 
+- 2026-12-12: Messages may carry their site's own From address (provider-setup.md PRV-018); noted that Mailgun sends only for its own sending domain. No MGN requirement changed.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-12: Initial spec and implementation (MGN-001 to MGN-012).

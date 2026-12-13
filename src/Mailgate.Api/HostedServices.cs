@@ -122,7 +122,8 @@ public sealed class SitesStartup(
         var now = time.GetUtcNow();
         var configured = options.Value.Sites
             .Select(s => new SiteRecord(
-                s.Id, s.DisplayName, s.ReplyTo, s.ApiKeySha256, s.RatePerMinute, s.AllowedNetworks.ToList(), Enabled: true, now, now))
+                s.Id, s.DisplayName, s.ReplyTo, s.ApiKeySha256, s.RatePerMinute, s.AllowedNetworks.ToList(), Enabled: true, now, now,
+                string.IsNullOrWhiteSpace(s.FromAddress) ? null : s.FromAddress.Trim()))
             .ToList();
 
         var seeded = await SiteSeeder.SeedAsync(store, configured, cancellationToken);

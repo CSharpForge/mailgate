@@ -40,6 +40,11 @@
         </select>
     </div>
 </div>
+<div class="field @(Model.Errors.ContainsKey("Domains") ? "field-invalid" : "")">
+    <label for="Domains">Sending domains <span class="muted">(optional)</span></label>
+    <textarea id="Domains" name="Domains" rows="2" spellcheck="false" aria-describedby="domains-hint">@Model.Domains</textarea>
+    <span class="hint" id="domains-hint">The domains verified at this provider, one per line, such as example.com. Only sites whose From address is on one of them send through it. Empty means any domain.</span>
+</div>
 @if (Model.Adapter.HasWebhooks)
 {
     <div class="field @(Model.Errors.ContainsKey("WebhookSecret") ? "field-invalid" : "")">

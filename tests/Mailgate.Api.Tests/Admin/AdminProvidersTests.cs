@@ -274,4 +274,33 @@ public class AdminProvidersTests(SqlServerFixture sql)
         await using var ctx = admin.OpenDatabase();
         Assert.Null((await ctx.Providers.SingleAsync()).Limit);
     }
+
+
+    // PRV-017, PRV-011: sending domains on the add and edit forms, and on the list.
+    [Fact]
+    public async Task Sending_domains_are_saved_shown_and_checked()
+    {
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers");
+        Assert.Contains("<td data-column=\"domains\">Any domain</td>", list);
+
+        var refusedFields = Fields();
+        refusedFields["Domains"] = "alpha-site.test not_a_domain";
+        var refused = await admin.SubmitAsync(browser, "/admin/providers/edit?name=beta", "/admin/providers/edit?name=beta", refusedFields);
+        Assert.Contains("data-field=\"Domains\"", refused.Html);
+
+        var fields = Fields();
+        fields["Domains"] = "Alpha-Site.test\nbeta-site.test";
+        var saved = await admin.SubmitAsync(browser, "/admin/providers/edit?name=beta", "/admin/providers/edit?name=beta", fields);
+        Assert.Equal(HttpStatusCode.Redirect, saved.Response.StatusCode);
+
+        var (_, after) = await admin.GetAsync(browser, "/admin/providers");
+        Assert.Contains("<td data-column=\"domains\">alpha-site.test, beta-site.test</td>", after);
+        await using var ctx = admin.OpenDatabase();
+        Assert.Equal("alpha-site.test,beta-site.test", (await ctx.Providers.SingleAsync(p => p.Name == "beta")).Domains);
+        var (_, form) = await admin.GetAsync(browser, "/admin/providers/edit?name=beta");
+        Assert.Contains("alpha-site.test", form);
+    }
 }

@@ -21,9 +21,9 @@ public class EditSiteModel(SiteAdmin admin, ISiteStore store) : PageModel
     public async Task<IActionResult> OnGetAsync(string? id, CancellationToken ct) => await LoadAsync(id, null, ct) ? Page() : NotFound();
 
     public async Task<IActionResult> OnPostAsync(
-        string? id, string? displayName, string? replyTo, string? ratePerMinute, string? allowedNetworks, CancellationToken ct)
+        string? id, string? displayName, string? replyTo, string? ratePerMinute, string? allowedNetworks, string? fromAddress, CancellationToken ct)
     {
-        var submitted = new SiteForm(null, displayName, replyTo, ratePerMinute, allowedNetworks);
+        var submitted = new SiteForm(null, displayName, replyTo, ratePerMinute, allowedNetworks, fromAddress);
         var result = await admin.UpdateAsync(id ?? string.Empty, submitted, Caller.Address(HttpContext), ct);
         if (result.NotFound)
         {
@@ -84,7 +84,7 @@ public class EditSiteModel(SiteAdmin admin, ISiteStore store) : PageModel
         }
 
         Site = site;
-        Form = submitted ?? new SiteForm(site.Id, site.DisplayName, site.ReplyTo, site.RatePerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join('\n', site.AllowedNetworks));
+        Form = submitted ?? new SiteForm(site.Id, site.DisplayName, site.ReplyTo, site.RatePerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join('\n', site.AllowedNetworks), site.FromAddress);
         return true;
     }
 }

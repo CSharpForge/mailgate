@@ -20,21 +20,24 @@ public sealed class FixedEmailProviderSource(IEnumerable<IEmailProvider> provide
 
 /// <summary>
 /// What the providers are right now: the From address, the rotation in order, a sender and (when it has a secret) a webhook receiver per
-/// usable provider, and the names of stored providers that could not be used.
+/// usable provider, the sending domains of each usable provider (empty for any domain), and the names of stored providers that could not
+/// be used.
 /// </summary>
 public sealed record ProviderSnapshot(
     string? SenderAddress,
     IReadOnlyList<ProviderDefinition> Rotation,
     IReadOnlyDictionary<string, IEmailProvider> Senders,
     IReadOnlyDictionary<string, IWebhookReceiver> Receivers,
-    IReadOnlyDictionary<string, string> Problems)
+    IReadOnlyDictionary<string, string> Problems,
+    IReadOnlyDictionary<string, IReadOnlyList<string>> Domains)
 {
     public static ProviderSnapshot Empty { get; } = new(
         null,
         [],
         new Dictionary<string, IEmailProvider>(),
         new Dictionary<string, IWebhookReceiver>(),
-        new Dictionary<string, string>());
+        new Dictionary<string, string>(),
+        new Dictionary<string, IReadOnlyList<string>>());
 }
 
 /// <summary>
@@ -65,6 +68,7 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
         var senders = new Dictionary<string, IEmailProvider>(StringComparer.OrdinalIgnoreCase);
         var receivers = new Dictionary<string, IWebhookReceiver>(StringComparer.OrdinalIgnoreCase);
         var problems = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var domains = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var provider in stored)
         {
@@ -95,6 +99,7 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
                 }
 
                 rotation.Add(new ProviderDefinition(provider.Name, provider.Quota));
+                domains[provider.Name] = provider.Domains ?? [];
             }
             catch (ArgumentException)
             {
@@ -104,7 +109,7 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
             }
         }
 
-        var snapshot = new ProviderSnapshot(string.IsNullOrWhiteSpace(sender) ? null : sender, rotation, senders, receivers, problems);
+        var snapshot = new ProviderSnapshot(string.IsNullOrWhiteSpace(sender) ? null : sender, rotation, senders, receivers, problems, domains);
         _current = snapshot;
         return snapshot;
     }
@@ -113,10 +118,22 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
 /// <summary>
 /// Rotation over whatever the roster holds at the moment of each call (ROT rules, via <see cref="ProviderSelector"/>). A send or quota
 /// report for a provider that was removed in the meantime is ignored rather than failing a message that was already sent.
+/// <see cref="SelectForAsync"/> first narrows the rotation to the providers that may send for the message's domain (ROT-015, ROT-016);
+/// the selector itself is unchanged.
 /// </summary>
 public sealed class RosterProviderSelector(ProviderRoster roster, IUsageStore usage, TimeProvider time) : IProviderSelector
 {
     public Task<ProviderChoice> SelectAsync(CancellationToken ct = default) => Selector().SelectAsync(ct);
+
+    public Task<ProviderChoice> SelectForAsync(string? fromAddress, CancellationToken ct = default)
+    {
+        var snapshot = roster.Current;
+        var from = fromAddress ?? snapshot.SenderAddress;
+        var allowed = snapshot.Rotation
+            .Where(p => SendingDomains.Allows(snapshot.Domains.GetValueOrDefault(p.Name), from))
+            .ToList();
+        return new ProviderSelector(allowed, usage, time).SelectAsync(ct);
+    }
 
     public Task RecordSentAsync(string provider, CancellationToken ct = default) =>
         Known(provider) ? Selector().RecordSentAsync(provider, ct) : Task.CompletedTask;

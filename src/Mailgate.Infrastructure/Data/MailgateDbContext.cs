@@ -55,6 +55,7 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
                 email.Property(e => e.To).HasColumnName("To").HasMaxLength(320).IsRequired();
                 email.Property(e => e.FromName).HasColumnName("FromName").HasMaxLength(200).IsRequired();
                 email.Property(e => e.ReplyTo).HasColumnName("ReplyTo").HasMaxLength(320);
+                email.Property(e => e.FromAddress).HasColumnName("FromAddress").HasMaxLength(320);
                 email.Property(e => e.Subject).HasColumnName("Subject").HasMaxLength(998).IsRequired();
                 email.Property(e => e.HtmlBody).HasColumnName("HtmlBody");
                 email.Property(e => e.TextBody).HasColumnName("TextBody");
@@ -85,6 +86,7 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             site.Property(s => s.Id).HasMaxLength(100);
             site.Property(s => s.DisplayName).HasMaxLength(200).IsRequired();
             site.Property(s => s.ReplyTo).HasMaxLength(320);
+            site.Property(s => s.FromAddress).HasMaxLength(320);
             site.Property(s => s.ApiKeySha256).HasMaxLength(64).IsRequired();
             site.HasIndex(s => s.ApiKeySha256).IsUnique();
             site.Property(s => s.AllowedNetworks).IsRequired();
@@ -156,6 +158,9 @@ public sealed class SiteRow
 
     public string? ReplyTo { get; set; }
 
+    /// <summary>The site's own From address (SIT-010); null means the shared one.</summary>
+    public string? FromAddress { get; set; }
+
     /// <summary>Lower-case hex SHA-256 of the site's key.</summary>
     public string ApiKeySha256 { get; set; } = string.Empty;
 
@@ -214,6 +219,9 @@ public sealed class ProviderRow
 
     /// <summary>The webhook secret, encrypted; null when none is set.</summary>
     public string? WebhookSecret { get; set; }
+
+    /// <summary>The sending domains (PRV-017), comma separated, lower case; null or empty means any domain. Not secret.</summary>
+    public string? Domains { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

@@ -219,7 +219,9 @@ public sealed partial class SmtpProvider : IEmailProvider
     private MimeMessage Build(OutgoingEmail email)
     {
         var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(email.FromName, _options.SenderAddress));
+        // PRV-018: the site's own From address when the message has one, else the shared one.
+        var from = email.FromAddress ?? _options.SenderAddress;
+        message.From.Add(new MailboxAddress(email.FromName, from));
         message.To.Add(MailboxAddress.Parse(email.To));
         if (email.ReplyTo is not null)
         {
@@ -227,7 +229,7 @@ public sealed partial class SmtpProvider : IEmailProvider
         }
 
         message.Subject = email.Subject;
-        message.MessageId = MimeUtils.GenerateMessageId(_options.SenderAddress[(_options.SenderAddress.LastIndexOf('@') + 1)..]);
+        message.MessageId = MimeUtils.GenerateMessageId(from[(from.LastIndexOf('@') + 1)..]);
         message.Body = new BodyBuilder { TextBody = email.TextBody, HtmlBody = email.HtmlBody }.ToMessageBody();
         return message;
     }

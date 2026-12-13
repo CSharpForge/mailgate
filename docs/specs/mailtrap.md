@@ -51,9 +51,12 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
   status and text seen when a limit is hit.
 - Exact error strings for 400, 401 and 403 are not documented; classification is by status number.
 - Whether a verified domain is required on the free plan is not stated in the pages read.
+- The free plan allows one sending domain (pricing page), so with per-site From addresses (sites.md SIT-010) list that one
+  domain on the provider (provider-setup.md PRV-017).
 
 ## Change log
 
+- 2026-12-12: Messages may carry their site's own From address (provider-setup.md PRV-018); noted the free plan's single sending domain. No MTR requirement changed.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added MTR-010 (provider message id).
 - 2026-12-04: Initial spec and implementation (MTR-001 to MTR-009).

@@ -52,7 +52,7 @@ public sealed partial class MailtrapProvider : IEmailProvider
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
         var payload = new MailtrapRequest(
-            new MailtrapAddress(_options.SenderAddress, email.FromName),
+            new MailtrapAddress(email.FromAddress ?? _options.SenderAddress, email.FromName),
             [new MailtrapAddress(email.To, null)],
             email.Subject,
             string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,

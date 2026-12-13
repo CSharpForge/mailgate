@@ -151,4 +151,47 @@ public class SiteFormValidatorTests
 
         Assert.Equal(["AllowedNetworks", "DisplayName", "Id", "RatePerMinute", "ReplyTo"], result.Errors.Keys.Order().ToList());
     }
+
+
+    // SIT-010: a site may send from its own From address.
+    [Fact]
+    public void A_from_address_is_trimmed_and_kept()
+    {
+        var result = Validate(new SiteForm("my-site", "My Site", null, "60", "", " support@alpha-site.test "));
+
+        Assert.Empty(result.Errors);
+        Assert.Equal("support@alpha-site.test", result.FromAddress);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void A_missing_or_blank_from_address_means_the_shared_one(string? from)
+    {
+        var result = Validate(new SiteForm("my-site", "My Site", null, "60", "", from));
+
+        Assert.Empty(result.Errors);
+        Assert.Null(result.FromAddress);
+    }
+
+    [Theory]
+    [InlineData("not-an-address")]
+    [InlineData("Name <a@example.test>")]
+    [InlineData("a@example.test, b@example.test")]
+    [InlineData("a@exa\nmple.test")]
+    public void A_from_address_that_is_not_one_plain_address_is_refused(string from)
+    {
+        var result = Validate(new SiteForm("my-site", "My Site", null, "60", "", from.Replace("\\n", "\n")));
+
+        Assert.Contains("FromAddress", result.Errors.Keys);
+    }
+
+    [Fact]
+    public void A_from_address_over_320_characters_is_refused()
+    {
+        var result = Validate(new SiteForm("my-site", "My Site", null, "60", "", new string('a', 310) + "@example.test"));
+
+        Assert.Contains("FromAddress", result.Errors.Keys);
+    }
 }

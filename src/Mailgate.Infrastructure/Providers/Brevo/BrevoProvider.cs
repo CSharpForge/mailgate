@@ -82,7 +82,7 @@ public sealed class BrevoProvider : IEmailProvider
         var html = email.HtmlBody ?? (email.TextBody is null ? null : TextToHtml(email.TextBody));
 
         return new BrevoRequest(
-            new BrevoAddress(_options.SenderAddress, name),
+            new BrevoAddress(email.FromAddress ?? _options.SenderAddress, name),
             [new BrevoAddress(email.To, null)],
             email.Subject,
             html,

@@ -229,4 +229,33 @@ public class SqlSiteStoreTests(SqlServerFixture fixture)
 
         Assert.Equal(ApiKeyAuthenticator.Hash("key-a"), (await store.ListAsync()).Single().ApiKeySha256);
     }
+
+
+    // SIT-010: a site's own From address is stored, changed and cleared.
+    [Fact]
+    public async Task A_sites_from_address_is_stored_changed_and_cleared()
+    {
+        var (db, store) = await CreateAsync();
+
+        await store.AddAsync(Record("site-a", "key-a") with { FromAddress = "support@alpha-site.test" });
+        Assert.Equal("support@alpha-site.test", Assert.Single(await new SqlSiteStore(db).ListAsync()).FromAddress);
+
+        await store.UpdateAsync("site-a", "Name of site-a", null, 60, [], "no-reply@beta-site.test");
+        Assert.Equal("no-reply@beta-site.test", Assert.Single(await new SqlSiteStore(db).ListAsync()).FromAddress);
+
+        await store.UpdateAsync("site-a", "Name of site-a", null, 60, [], null);
+        Assert.Null(Assert.Single(await new SqlSiteStore(db).ListAsync()).FromAddress);
+    }
+
+    [Fact]
+    public async Task Imported_sites_keep_their_from_address()
+    {
+        var (db, store) = await CreateAsync();
+
+        await store.ImportIfEmptyAsync([Record("site-a", "key-a") with { FromAddress = "support@alpha-site.test" }, Record("site-b", "key-b")]);
+
+        var listed = await new SqlSiteStore(db).ListAsync();
+        Assert.Equal("support@alpha-site.test", listed.Single(s => s.Id == "site-a").FromAddress);
+        Assert.Null(listed.Single(s => s.Id == "site-b").FromAddress);
+    }
 }

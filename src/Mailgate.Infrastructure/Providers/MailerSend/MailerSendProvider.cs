@@ -63,7 +63,7 @@ public sealed class MailerSendProvider : IEmailProvider
         {
             Content = JsonContent.Create(
                 new MailerSendRequest(
-                    new Address(_options.SenderAddress, SafeName(email.FromName)),
+                    new Address(email.FromAddress ?? _options.SenderAddress, SafeName(email.FromName)),
                     [new Address(email.To, null)],
                     email.Subject,
                     string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,

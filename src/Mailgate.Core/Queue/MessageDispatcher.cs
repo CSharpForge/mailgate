@@ -88,7 +88,7 @@ public sealed class MessageDispatcher : IMessageDispatcher
         // Each quota error removes one provider from rotation, so this loop ends.
         while (true)
         {
-            var choice = await _selector.SelectAsync(ct);
+            var choice = await _selector.SelectForAsync(message.Email.FromAddress, ct);
             if (choice.Provider is null && choice.NextAvailableAt is null)
             {
                 // Nothing is set up: not a failure and not an attempt, so the message can wait as long as it takes (PRV-003).

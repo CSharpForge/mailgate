@@ -253,4 +253,48 @@ public class SiteAdminTests
         Assert.Null(s.Directory.Authenticate(rotated.Key));
         Assert.False((await s.Store.ListAsync()).Single().Enabled);
     }
+
+
+    // SIT-010, ADM-011, ADM-012: a site's own From address is stored, editable, and used for the next request.
+    [Fact]
+    public async Task A_site_can_be_created_with_its_own_from_address_and_it_applies_at_once()
+    {
+        var s = new Setup();
+
+        var created = await s.Admin.CreateAsync(new SiteForm("my-site", "My Site", null, "60", "", "support@alpha-site.test"), Address);
+
+        Assert.True(created.Succeeded);
+        Assert.Equal("support@alpha-site.test", Assert.Single(await s.Store.ListAsync()).FromAddress);
+        Assert.Equal("support@alpha-site.test", s.Directory.Authenticate(created.Key)?.FromAddress);
+    }
+
+    [Fact]
+    public async Task Editing_a_site_changes_or_clears_its_from_address_for_the_next_request()
+    {
+        var s = new Setup();
+        var created = await s.Admin.CreateAsync(Form(), Address);
+
+        await s.Admin.UpdateAsync("my-site", new SiteForm(null, "My Site", null, "60", "", "no-reply@beta-site.test"), Address);
+        Assert.Equal("no-reply@beta-site.test", Assert.Single(await s.Store.ListAsync()).FromAddress);
+        Assert.Equal("no-reply@beta-site.test", s.Directory.Authenticate(created.Key)?.FromAddress);
+
+        await s.Admin.UpdateAsync("my-site", new SiteForm(null, "My Site", null, "60", "", " "), Address);
+        Assert.Null(Assert.Single(await s.Store.ListAsync()).FromAddress);
+        Assert.Null(s.Directory.Authenticate(created.Key)?.FromAddress);
+    }
+
+    [Fact]
+    public async Task A_bad_from_address_is_refused_and_changes_nothing()
+    {
+        var s = new Setup();
+        await s.Admin.CreateAsync(Form(), Address);
+        var auditBefore = s.Audit.Entries.Count;
+
+        var change = await s.Admin.UpdateAsync("my-site", new SiteForm(null, "Renamed", null, "60", "", "not-an-address"), Address);
+
+        Assert.False(change.Succeeded);
+        Assert.Contains("FromAddress", change.Errors.Keys);
+        Assert.Equal("My Site", Assert.Single(await s.Store.ListAsync()).DisplayName);
+        Assert.Equal(auditBefore, s.Audit.Entries.Count);
+    }
 }

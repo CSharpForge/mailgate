@@ -18,6 +18,9 @@ public sealed record ProviderFormView(
     bool WebhookSecretStored,
     IReadOnlyDictionary<string, string> Errors)
 {
+    /// <summary>The sending domains as typed or stored, one per line (PRV-017); empty for any domain.</summary>
+    public string? Domains { get; init; }
+
     public static ProviderFormView Blank(IProviderAdapter adapter) => new(
         adapter,
         adapter.Fields.Where(f => !f.Secret).ToDictionary(f => f.Key, f => f.Choices?.FirstOrDefault()),
@@ -36,7 +39,10 @@ public sealed record ProviderFormView(
         Editing: true,
         SecretsStored: stored.Readable,
         WebhookSecretStored: stored.Readable && stored.WebhookSecret is not null,
-        new Dictionary<string, string>());
+        new Dictionary<string, string>())
+    {
+        Domains = string.Join('\n', stored.Domains ?? []),
+    };
 
     /// <summary>The adapter's fields as posted, keyed by field key.</summary>
     public static ProviderForm Read(IProviderAdapter adapter, IFormCollection form) => new(
@@ -44,7 +50,8 @@ public sealed record ProviderFormView(
         form["Limit"].FirstOrDefault(),
         form["Window"].FirstOrDefault(),
         form["WebhookSecret"].FirstOrDefault(),
-        form["RemoveWebhookSecret"].FirstOrDefault() == "yes");
+        form["RemoveWebhookSecret"].FirstOrDefault() == "yes",
+        form["Domains"].FirstOrDefault());
 
     /// <summary>The same form shown again after a refusal: typed values kept, secrets dropped.</summary>
     public ProviderFormView Again(ProviderForm typed, IReadOnlyDictionary<string, string> errors) => this with
@@ -52,6 +59,7 @@ public sealed record ProviderFormView(
         Values = Adapter.Fields.Where(f => !f.Secret).ToDictionary(f => f.Key, f => typed.Values.GetValueOrDefault(f.Key)),
         Limit = typed.Limit,
         Window = typed.Window,
+        Domains = typed.Domains,
         Errors = errors,
     };
 

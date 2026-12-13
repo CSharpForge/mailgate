@@ -42,8 +42,8 @@ public sealed class InMemoryProviderStore : IProviderStore
         {
             return Task.FromResult<IReadOnlyList<StoredProvider>>(_providers
                 .Select((p, i) => Unreadable.Contains(p.Name)
-                    ? new StoredProvider(p.Name, i, p.Quota, null, null, Readable: false)
-                    : new StoredProvider(p.Name, i, p.Quota, new Dictionary<string, string>(p.Values), p.WebhookSecret, Readable: true))
+                    ? new StoredProvider(p.Name, i, p.Quota, null, null, Readable: false, p.Domains)
+                    : new StoredProvider(p.Name, i, p.Quota, new Dictionary<string, string>(p.Values), p.WebhookSecret, Readable: true, p.Domains))
                 .ToList());
         }
     }

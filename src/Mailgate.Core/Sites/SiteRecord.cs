@@ -15,7 +15,8 @@ public sealed record SiteRecord(
     IReadOnlyList<string> AllowedNetworks,
     bool Enabled,
     DateTimeOffset CreatedAt,
-    DateTimeOffset KeyCreatedAt)
+    DateTimeOffset KeyCreatedAt,
+    string? FromAddress = null)
 {
     /// <summary>The site to authenticate with. An invalid network throws, naming the site and the entry.</summary>
     public Site ToSite() => new(
@@ -25,5 +26,6 @@ public sealed record SiteRecord(
         ApiKeySha256,
         RatePerMinute,
         AllowedNetworks.Count == 0 ? null : NetworkAllowList.Parse(AllowedNetworks, $"Site '{Id}' AllowedNetworks"),
-        Enabled);
+        Enabled,
+        FromAddress);
 }

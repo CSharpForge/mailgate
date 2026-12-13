@@ -248,4 +248,77 @@ public class ProviderAdminTests
         Assert.Null(_store.Providers.Single().Quota.Limit);
         Assert.Null(_roster.Current.Rotation.Single().Quota.Limit);
     }
+
+
+    // PRV-017: sending domains per provider.
+    private static ProviderForm WithDomains(string? domains) => Form() with { Domains = domains };
+
+    [Fact]
+    public async Task Sending_domains_are_split_lower_cased_deduplicated_and_stored()
+    {
+        await WithSenderAsync();
+
+        var result = await _admin.AddAsync("alpha", WithDomains(" Alpha-Site.test, beta-site.test\n alpha-site.TEST ;mail.example-1.test "), Caller);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["alpha-site.test", "beta-site.test", "mail.example-1.test"], Assert.Single(_store.Providers).Domains);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  \n ")]
+    public async Task No_sending_domains_means_any_domain(string? domains)
+    {
+        await WithSenderAsync();
+
+        var result = await _admin.AddAsync("alpha", WithDomains(domains), Caller);
+
+        Assert.True(result.Succeeded);
+        Assert.Empty(Assert.Single(_store.Providers).Domains ?? []);
+    }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("user@alpha-site.test")]
+    [InlineData("-bad.test")]
+    [InlineData("bad-.test")]
+    [InlineData("under_score.test")]
+    [InlineData("alpha-site..test")]
+    [InlineData("*.alpha-site.test")]
+    [InlineData("émile.test")]
+    public async Task A_sending_domain_that_is_not_a_domain_name_is_refused_naming_domains(string domain)
+    {
+        await WithSenderAsync();
+
+        var result = await _admin.AddAsync("alpha", WithDomains("alpha-site.test " + domain), Caller);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Domains", result.Errors.Keys);
+        Assert.Empty(_store.Providers);
+    }
+
+    [Fact]
+    public async Task Too_long_a_label_or_name_or_too_many_domains_is_refused()
+    {
+        await WithSenderAsync();
+
+        Assert.Contains("Domains", (await _admin.AddAsync("alpha", WithDomains(new string('a', 64) + ".test"), Caller)).Errors.Keys);
+        Assert.Contains("Domains", (await _admin.AddAsync("alpha", WithDomains(string.Join('.', Enumerable.Repeat(new string('a', 60), 5))), Caller)).Errors.Keys);
+        Assert.Contains("Domains", (await _admin.AddAsync("alpha", WithDomains(string.Join(' ', Enumerable.Range(1, 51).Select(i => $"d{i}.test"))), Caller)).Errors.Keys);
+        Assert.True((await _admin.AddAsync("alpha", WithDomains(string.Join(' ', Enumerable.Range(1, 50).Select(i => $"d{i}.test"))), Caller)).Succeeded);
+    }
+
+    [Fact]
+    public async Task Editing_a_provider_replaces_its_sending_domains_and_rotation_uses_them_at_once()
+    {
+        await WithSenderAsync();
+        await _admin.AddAsync("alpha", WithDomains("alpha-site.test"), Caller);
+
+        var result = await _admin.UpdateAsync("alpha", WithDomains("beta-site.test"), Caller);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["beta-site.test"], Assert.Single(_store.Providers).Domains);
+        Assert.Equal(["beta-site.test"], _roster.Current.Domains["alpha"]);
+    }
 }

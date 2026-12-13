@@ -70,7 +70,7 @@ public sealed class ElasticEmailProvider : IEmailProvider
         using var request = new HttpRequestMessage(HttpMethod.Post, "emails/transactional")
         {
             Content = JsonContent.Create(
-                new TransactionalMessage(new Recipients([email.To]), new Content(From(email.FromName), email.ReplyTo, email.Subject, parts)),
+                new TransactionalMessage(new Recipients([email.To]), new Content(From(email), email.ReplyTo, email.Subject, parts)),
                 options: Json),
         };
         request.Headers.Add("X-ElasticEmail-ApiKey", _options.ApiKey);
@@ -83,10 +83,12 @@ public sealed class ElasticEmailProvider : IEmailProvider
     }
 
     /// <summary>"Name &lt;address&gt;" with the name reduced to safe characters, so it cannot add recipients or break the header.</summary>
-    private string From(string displayName)
+    private string From(OutgoingEmail email)
     {
+        // PRV-018: the site's own From address when the message has one, else the shared one.
+        var address = email.FromAddress ?? _options.SenderAddress;
         var safe = new StringBuilder();
-        foreach (var c in displayName)
+        foreach (var c in email.FromName)
         {
             if (char.IsLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' or '\'' or '&')
             {
@@ -95,7 +97,7 @@ public sealed class ElasticEmailProvider : IEmailProvider
         }
 
         var name = safe.ToString().Trim();
-        return name.Length == 0 ? _options.SenderAddress : $"{name} <{_options.SenderAddress}>";
+        return name.Length == 0 ? address : $"{name} <{address}>";
     }
 
     private async Task<SendResult> ClassifyAsync(HttpResponseMessage response, OutgoingEmail email, CancellationToken ct)

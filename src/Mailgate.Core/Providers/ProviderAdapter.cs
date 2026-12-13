@@ -40,8 +40,16 @@ public interface IProviderAdapter
     IWebhookReceiver CreateReceiver(string secret);
 }
 
-/// <summary>What is stored for a provider to be added or changed (plain values; the store encrypts them).</summary>
-public sealed record ProviderSettings(string Name, QuotaPolicy Quota, IReadOnlyDictionary<string, string> Values, string? WebhookSecret);
+/// <summary>
+/// What is stored for a provider to be added or changed (plain values; the store encrypts them). <see cref="Domains"/> are the sending
+/// domains it may send for (PRV-017, not secret); null or empty means any domain.
+/// </summary>
+public sealed record ProviderSettings(
+    string Name,
+    QuotaPolicy Quota,
+    IReadOnlyDictionary<string, string> Values,
+    string? WebhookSecret,
+    IReadOnlyList<string>? Domains = null);
 
 /// <summary>
 /// A stored provider, decrypted. When its values cannot be decrypted (the secrets key changed, the row was altered)
@@ -53,7 +61,8 @@ public sealed record StoredProvider(
     QuotaPolicy Quota,
     IReadOnlyDictionary<string, string>? Values,
     string? WebhookSecret,
-    bool Readable);
+    bool Readable,
+    IReadOnlyList<string>? Domains = null);
 
 /// <summary>Where the providers and the shared From address live (the database). Lists are in rotation order.</summary>
 public interface IProviderStore

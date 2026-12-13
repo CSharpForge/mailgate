@@ -297,4 +297,37 @@ public class MessageDispatcherTests
         Assert.Equal(Start.AddMinutes(1), message.NextAttemptAt);
         Assert.Equal(MessageDispatcher.NoProviderNote, message.LastError);
     }
+
+
+    // ROT-015, ROT-016 through the dispatcher: rotation is asked for the message's own From address.
+    [Fact]
+    public async Task A_message_goes_only_to_a_provider_that_may_send_for_its_domain_and_otherwise_waits_without_an_attempt()
+    {
+        var store = new Mailgate.TestSupport.InMemoryProviderStore();
+        await store.SetSenderAddressAsync("no-reply@shared.test");
+        var limit = new QuotaPolicy(100, QuotaWindow.Daily);
+        var values = new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" };
+        await store.AddAsync(new Mailgate.Core.Providers.ProviderSettings("alpha", limit, values, null, ["alpha-site.test"]));
+        var alpha = new Mailgate.TestSupport.FakeProviderAdapter("alpha");
+        var roster = new Mailgate.Core.Providers.ProviderRoster(store, [alpha]);
+        await roster.RefreshAsync();
+        var dispatcher = new MessageDispatcher(
+            _queue, new Mailgate.Core.Providers.RosterProviderSelector(roster, _usage, _time), roster, Retry, _time, _suppressed);
+
+        var alphaMessage = QueuedMessage.Create(
+            "alpha", new OutgoingEmail("user@example.test", "Alpha Site", null, "Hi", null, "Hi", "support@alpha-site.test"), Start);
+        var betaMessage = QueuedMessage.Create(
+            "beta-site", new OutgoingEmail("user@example.test", "Beta Site", null, "Hi", null, "Hi", "no-reply@beta-site.test"), Start);
+        _queue.Messages.Add(alphaMessage);
+        _queue.Messages.Add(betaMessage);
+
+        Assert.Equal(DispatchResult.Sent, await dispatcher.ProcessNextAsync());
+        Assert.Equal(DispatchResult.WaitingForProvider, await dispatcher.ProcessNextAsync());
+
+        Assert.Equal("alpha", alphaMessage.Provider);
+        Assert.Equal("support@alpha-site.test", Assert.Single(alpha.Sender.Received).FromAddress);
+        Assert.Equal(MessageStatus.Queued, betaMessage.Status);
+        Assert.Equal(0, betaMessage.Attempts);
+        Assert.Equal(Start + MessageDispatcher.NoProviderDelay, betaMessage.NextAttemptAt);
+    }
 }

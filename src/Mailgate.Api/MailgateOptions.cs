@@ -122,6 +122,9 @@ public sealed class SiteOptions
 
     public string? ReplyTo { get; set; }
 
+    /// <summary>Optional: the site's own From address (SIT-010); empty means the shared one.</summary>
+    public string? FromAddress { get; set; }
+
     public string ApiKeySha256 { get; set; } = string.Empty;
 
     public int RatePerMinute { get; set; } = 60;

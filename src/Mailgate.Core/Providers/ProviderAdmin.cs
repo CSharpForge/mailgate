@@ -13,7 +13,8 @@ public sealed record ProviderForm(
     string? Limit,
     string? Window,
     string? WebhookSecret,
-    bool RemoveWebhookSecret = false);
+    bool RemoveWebhookSecret = false,
+    string? Domains = null);
 
 /// <summary>The outcome of a change. Errors hold one message per field that was not acceptable; nothing was changed then.</summary>
 public sealed record ProviderChange(bool Succeeded, IReadOnlyDictionary<string, string> Errors, bool NotFound = false)
@@ -95,7 +96,8 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             return ProviderChange.Refused(checkedForm.Errors);
         }
 
-        if (!await store.AddAsync(new ProviderSettings(adapter.Name, checkedForm.Quota!, checkedForm.Values, checkedForm.WebhookSecret), ct))
+        if (!await store.AddAsync(
+                new ProviderSettings(adapter.Name, checkedForm.Quota!, checkedForm.Values, checkedForm.WebhookSecret, checkedForm.Domains), ct))
         {
             return ProviderChange.Refused("Type", $"{adapter.DisplayName} is already set up. Edit it instead.");
         }
@@ -126,7 +128,8 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             return ProviderChange.Refused(checkedForm.Errors);
         }
 
-        await store.UpdateAsync(new ProviderSettings(stored.Name, checkedForm.Quota!, checkedForm.Values, checkedForm.WebhookSecret), ct);
+        await store.UpdateAsync(
+            new ProviderSettings(stored.Name, checkedForm.Quota!, checkedForm.Values, checkedForm.WebhookSecret, checkedForm.Domains), ct);
         await roster.RefreshAsync(ct);
         await Record("provider.updated", stored.Name, caller, ct);
         return ProviderChange.Ok();
@@ -178,7 +181,8 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
         Dictionary<string, string> Errors,
         QuotaPolicy? Quota,
         IReadOnlyDictionary<string, string> Values,
-        string? WebhookSecret);
+        string? WebhookSecret,
+        IReadOnlyList<string> Domains);
 
     /// <summary>
     /// Checks every field (PRV-006). On an edit (<paramref name="stored"/> given) an empty secret keeps the stored value (PRV-007), unless the
@@ -280,6 +284,13 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             }
         }
 
+        // PRV-017: sending domains, not secret, empty for any domain.
+        var domains = SendingDomains.Parse(form.Domains);
+        if (domains.Error is not null)
+        {
+            errors["Domains"] = domains.Error;
+        }
+
         // The adapter has the last word on its own values (PRV-006). Its message is meant for the owner and never contains the value.
         if (errors.Count == 0)
         {
@@ -305,7 +316,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             }
         }
 
-        return new CheckedForm(errors, quota, values, webhookSecret);
+        return new CheckedForm(errors, quota, values, webhookSecret, domains.Domains);
     }
 
     /// <summary>The exception's message without the " (Parameter 'x')" that .NET appends.</summary>

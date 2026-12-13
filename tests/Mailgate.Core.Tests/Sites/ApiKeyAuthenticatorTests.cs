@@ -134,4 +134,25 @@ public class ApiKeyAuthenticatorTests
         // printf %s abc | sha256sum
         Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", ApiKeyAuthenticator.Hash("abc"));
     }
+
+
+    // SIT-010: a stored site with a From address that is not one plain address stops the load.
+    [Theory]
+    [InlineData("not-an-address")]
+    [InlineData("Name <a@example.test>")]
+    public void Rejects_a_site_whose_from_address_is_not_one_plain_address(string from)
+    {
+        var site = new Site("site-a", "Site A", null, ApiKeyAuthenticator.Hash(KeyA), 60, FromAddress: from);
+
+        var error = Assert.Throws<ArgumentException>(() => new ApiKeyAuthenticator([site]));
+        Assert.Contains("site-a", error.Message);
+    }
+
+    [Fact]
+    public void Accepts_a_site_with_its_own_from_address()
+    {
+        var site = new Site("site-a", "Site A", null, ApiKeyAuthenticator.Hash(KeyA), 60, FromAddress: "support@alpha-site.test");
+
+        Assert.Equal("support@alpha-site.test", new ApiKeyAuthenticator([site]).Authenticate(KeyA)?.FromAddress);
+    }
 }

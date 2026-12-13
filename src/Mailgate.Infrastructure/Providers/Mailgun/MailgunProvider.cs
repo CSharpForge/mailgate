@@ -79,7 +79,7 @@ public sealed class MailgunProvider : IEmailProvider
     {
         var form = new MultipartFormDataContent
         {
-            { new StringContent(From(email.FromName)), "from" },
+            { new StringContent(From(email)), "from" },
             { new StringContent(email.To), "to" },
             { new StringContent(email.Subject), "subject" },
         };
@@ -123,10 +123,12 @@ public sealed class MailgunProvider : IEmailProvider
     }
 
     /// <summary>"Name &lt;address&gt;" with the name reduced to safe characters, so it cannot add recipients or break the header.</summary>
-    private string From(string displayName)
+    private string From(OutgoingEmail email)
     {
+        // PRV-018: the site's own From address when the message has one, else the shared one.
+        var address = email.FromAddress ?? _options.SenderAddress;
         var safe = new StringBuilder();
-        foreach (var c in displayName)
+        foreach (var c in email.FromName)
         {
             if (char.IsLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' or '\'' or '&')
             {
@@ -135,7 +137,7 @@ public sealed class MailgunProvider : IEmailProvider
         }
 
         var name = safe.ToString().Trim();
-        return name.Length == 0 ? _options.SenderAddress : $"{name} <{_options.SenderAddress}>";
+        return name.Length == 0 ? address : $"{name} <{address}>";
     }
 
     private async Task<SendResult> ClassifyAsync(HttpResponseMessage response, OutgoingEmail email, CancellationToken ct)

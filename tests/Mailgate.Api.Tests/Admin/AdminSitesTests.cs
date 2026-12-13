@@ -326,4 +326,32 @@ public partial class AdminSitesTests(SqlServerFixture sql)
             Assert.DoesNotMatch(@"(?i)(src|href|action)\s*=\s*""(https?:)?//", html);
         }
     }
+
+
+    // SIT-010, ADM-010 to ADM-012: a site's own From address on the sites pages.
+    [Fact]
+    public async Task A_site_can_be_given_its_own_from_address_which_the_list_shows_and_a_bad_one_is_refused()
+    {
+        var (admin, browser, _) = await StartSignedInAsync();
+        using var _ = admin;
+
+        var withFrom = Fields(id: "own-from");
+        withFrom["FromAddress"] = "support@alpha-site.test";
+        var (created, _) = await CreateAsync(admin, browser, withFrom);
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+
+        var (_, list) = await admin.GetAsync(browser, "/admin/sites");
+        Assert.Contains("support@alpha-site.test", list);
+        Assert.Contains("Shared", list); // the seeded sites have none of their own
+
+        var (_, refused) = await PostToEditAsync(admin, browser, "own-from", null,
+            new() { ["DisplayName"] = "New Site", ["ReplyTo"] = "", ["FromAddress"] = "not an address", ["RatePerMinute"] = "60", ["AllowedNetworks"] = "" });
+        Assert.Equal(["FromAddress"], ErrorFields(refused));
+
+        var (_, saved) = await PostToEditAsync(admin, browser, "own-from", null,
+            new() { ["DisplayName"] = "New Site", ["ReplyTo"] = "", ["FromAddress"] = "no-reply@beta-site.test", ["RatePerMinute"] = "60", ["AllowedNetworks"] = "" });
+        Assert.Contains("Saved", saved);
+        await using var db = admin.OpenDatabase();
+        Assert.Equal("no-reply@beta-site.test", (await db.Sites.SingleAsync(s => s.Id == "own-from")).FromAddress);
+    }
 }

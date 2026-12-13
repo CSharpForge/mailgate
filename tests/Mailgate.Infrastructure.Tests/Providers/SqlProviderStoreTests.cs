@@ -155,6 +155,22 @@ public class SqlProviderStoreTests(SqlServerFixture fixture)
         Assert.Null(smtp.Quota.Limit);
         Assert.Equal(QuotaWindow.Daily, smtp.Quota.Window);
     }
+
+    // PRV-017: sending domains are stored with the provider, in the clear (they are not secret), and replaced on edit.
+    [Fact]
+    public async Task Sending_domains_are_stored_read_back_and_replaced()
+    {
+        var (db, store) = await CreateAsync();
+
+        await store.AddAsync(Settings("mailtrap") with { Domains = ["alpha-site.test"] });
+        await store.AddAsync(Settings("brevo"));
+        var listed = await new SqlProviderStore(db, Box, _time).ListAsync();
+        Assert.Equal(["alpha-site.test"], listed[0].Domains);
+        Assert.Empty(listed[1].Domains ?? []);
+
+        await store.UpdateAsync(Settings("mailtrap") with { Domains = ["beta-site.test", "other.test"] });
+        Assert.Equal(["beta-site.test", "other.test"], (await new SqlProviderStore(db, Box, _time).ListAsync())[0].Domains);
+    }
 }
 
 internal sealed class FixedTime : TimeProvider

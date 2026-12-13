@@ -11,9 +11,9 @@ Running several sites means every site needs email. Wiring each one to a provide
 ## Features
 
 - `POST /v1/emails` with an API key per site
-- Per-site keys, From names, Reply-To addresses and rate limits
+- Per-site keys, From names, From addresses (each site can send from its own domain), Reply-To addresses and rate limits
 - Persisted queue with background sending and retry with backoff
-- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email, MailerSend, or any SMTP server you already have)
+- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Mailtrap, Resend, SMTP2GO, Mailgun, Elastic Email, MailerSend, or any SMTP server you already have); a provider can be limited to the domains verified there
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again

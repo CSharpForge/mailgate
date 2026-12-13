@@ -43,6 +43,11 @@ public sealed partial class ApiKeyAuthenticator
                 throw new ArgumentException($"Site '{site.Id}': the Reply-To must be at most {MaxReplyToLength} characters.", nameof(sites));
             }
 
+            if (site.FromAddress is not null && !Submission.EmailAddressRules.IsPlainAddress(site.FromAddress))
+            {
+                throw new ArgumentException($"Site '{site.Id}': the From address must be one plain email address.", nameof(sites));
+            }
+
             if (!HexHash().IsMatch(site.ApiKeySha256 ?? string.Empty))
             {
                 throw new ArgumentException($"Site '{site.Id}': the key hash must be 64 hex characters.", nameof(sites));

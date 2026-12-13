@@ -22,14 +22,14 @@ no provider at all, and holds that mail in the queue until one is added.
 
 ### The Providers page
 
-- **PRV-004** The Providers page MUST let the owner set the From address: one plain address by the rules API-004 applies to `to`. It applies to every provider from the next send, and the change MUST be recorded in the audit log (`sender.changed`, target the new address). — tests: ProviderAdminTests, AdminProvidersTests
+- **PRV-004** The Providers page MUST let the owner set the From address: one plain address by the rules API-004 applies to `to`. It is used for every site without a From address of its own (sites.md SIT-010) from the next send, and the change MUST be recorded in the audit log (`sender.changed`, target the new address). — tests: ProviderAdminTests, AdminProvidersTests
 - **PRV-005** Adding a provider MUST offer only provider types that have an adapter and are not added yet, and MUST ask for that adapter's credential fields, an optional limit (empty for no limit, ROT-014, or a whole number from 1 to 10,000,000), a window (`Daily` or `Monthly`) and, when the adapter has webhooks, an optional webhook secret. The form MUST be pre-filled with the free quota documented in that adapter's spec, or with no limit when the adapter documents none (the SMTP server). The new provider MUST go last in the order. Adding MUST be refused while no From address is set. — tests: ProviderAdminTests, AdminProvidersTests
 - **PRV-006** Every field MUST be checked on the server: required fields not empty, at most 1000 characters, no control characters, a choice field (Mailgun's region) one of its choices, and the values MUST be accepted by the adapter itself (for example a Resend signing secret must be a `whsec_` key). A refused form MUST change nothing, MUST name the field, MUST keep what was typed except secrets, and MUST make no audit entry. — tests: ProviderAdminTests, ProviderAdaptersTests, AdminProvidersTests
 - **PRV-007** Editing a provider MUST let the owner change its limit, window, non-secret fields, secret fields and webhook secret. A secret field or webhook secret left empty MUST keep the stored value; a ticked "remove the webhook secret" MUST remove it. — tests: ProviderAdminTests, AdminProvidersTests
 - **PRV-008** The owner MUST be able to move a provider up or down; rotation MUST use the new order from the next send. — tests: ProviderAdminTests, AdminProvidersTests
 - **PRV-009** Removing a provider MUST need a ticked confirmation naming it, and MUST delete its credentials and webhook secret. Its usage counts and the messages it sent (which keep its name) MUST be kept, and adding it again later MUST start from those counts. — tests: ProviderAdminTests, SqlProviderStoreTests, AdminProvidersTests
 - **PRV-010** Every change (From address, add, edit, move, remove) MUST take effect for the next send and the next webhook call without a restart, and MUST be recorded in the audit log (`provider.added`, `provider.updated`, `provider.moved`, `provider.removed`) with the provider name as target and the caller's address. — tests: ProviderAdminTests, AdminProvidersTests
-- **PRV-011** The page MUST list the providers in order with their limit (or "No limit"), window, use in the current window, window end, out-of-quota state (as ADM-023), whether a webhook secret is set, and the webhook URL path. The Providers page and the Overview page MUST warn when no From address or no provider is set up. — tests: AdminProvidersTests
+- **PRV-011** The page MUST list the providers in order with their limit (or "No limit"), window, use in the current window, window end, out-of-quota state (as ADM-023), its sending domains (or "Any domain"), whether a webhook secret is set, and the webhook URL path. The Providers page and the Overview page MUST warn when no From address or no provider is set up. — tests: AdminProvidersTests
 
 ### Secrets
 
@@ -37,6 +37,9 @@ no provider at all, and holds that mail in the queue until one is added.
 - **PRV-013** `Mailgate:Secrets:Key` MUST be exactly 64 hexadecimal characters (32 random bytes, for example from `openssl rand -hex 32`); a missing or malformed key MUST stop the start, naming the setting. — tests: SecretBoxTests, ApiStartupTests
 - **PRV-014** A stored provider whose values cannot be decrypted (the key was changed, or the row was altered) MUST NOT stop mailgate. It MUST be left out of rotation and webhooks, an error naming the provider (and no value) MUST be logged, and the Providers page MUST mark it and ask for its credentials again; saving them on its edit page MUST repair it. — tests: ProviderRosterTests, AdminProvidersTests
 - **PRV-015** After a secret field or webhook secret is saved, the admin interface MUST NOT show it again (the field is empty and says whether a value is set), and no secret MUST be written to a log line or an audit entry. — tests: ProviderAdminTests, AdminProvidersTests
+
+- **PRV-017** Adding or editing a provider MUST accept an optional list of sending domains (separated by commas, spaces or line breaks; repeats dropped; at most 50; each a domain name of at least two dot-separated labels made of letters, digits and inner hyphens, each label at most 63 characters, at most 253 characters in all), stored in lower case. Any other entry MUST be refused naming `Domains`, changing nothing. An empty list means the provider may send for any domain (provider-rotation.md ROT-015). — tests: ProviderAdminTests, SqlProviderStoreTests, AdminProvidersTests
+- **PRV-018** Every adapter MUST send from the message's own From address when it has one (API-015), and from the shared From address otherwise. — tests: BrevoProviderTests, MailjetProviderTests, MailtrapProviderTests, ResendProviderTests, Smtp2goProviderTests, MailgunProviderTests, ElasticEmailProviderTests, MailerSendProviderTests, SmtpProviderTests
 
 ### Webhooks
 
@@ -49,6 +52,10 @@ no provider at all, and holds that mail in the queue until one is added.
 - **Fields per type:** Brevo: API key. Mailjet: API key, secret key. Mailtrap: API token. Resend: API key. SMTP2GO: API key. Mailgun: API key, sending domain, region (`US` or `EU`). Elastic Email: API key (SendHttp access; no webhooks on the free plan). MailerSend: API token. SMTP server: host, port, encryption (`SSL/TLS` or `STARTTLS`), user name, password (no webhooks; smtp.md). Secret fields are typed into password inputs.
 - **No provider yet.** Messages are accepted and stay `Queued`. Every minute the worker looks again; nothing is counted against the retry limit, so a message can wait as long as it takes the owner to add a provider.
 - **No From address yet.** Providers cannot be added until there is one, because every adapter needs it. Changing the From address rebuilds every adapter.
+- **One From address per site.** A site with its own From address (SIT-010) sends from it through any provider allowed to send for its domain;
+  the shared From address is the default for every other site. Each domain has to be verified (SPF and DKIM records) at each provider that
+  sends for it, and some free plans allow only one domain (Mailtrap): list a provider's verified domains on it so rotation never hands it
+  mail it would refuse (PRV-017, ROT-015).
 - **Unreadable secrets.** If `Mailgate:Secrets:Key` is lost or changed, stored providers cannot be decrypted. Mailgate keeps running (without them), and the owner re-enters each provider's credentials on its edit page. The webhook secret of such a provider is gone too and must be entered again.
 - **Mail in flight.** Removing or changing a provider never touches messages that were already sent; they keep the provider's name and its webhooks still find them while a receiver exists for that name.
 
@@ -78,6 +85,7 @@ Core rules (`ProviderAdminTests`, `ProviderRosterTests`) use in-memory stores an
 
 ## Change log
 
+- 2026-12-12: Per-site From addresses, at the owner's request: PRV-004 reworded (the shared From address is the default for sites without one), PRV-011 shows sending domains, new PRV-017 (sending domains per provider) and PRV-018 (adapters send from the message's own From address).
 - 2026-12-12: The limit is optional (PRV-005, PRV-011): empty means no limit (provider-rotation.md ROT-014). The SMTP server starts with no limit.
 - 2026-12-12: The SMTP adapter (smtp.md) is a new provider type; nothing here changed.
 - 2026-12-12: New spec, at the owner's request: providers and the From address move from configuration into the database and are set up in the admin interface (PRV-001 to PRV-016). Mailgate now starts without providers and holds mail until one is added.

@@ -23,7 +23,13 @@ public interface ISiteStore
 
     /// <summary>Changes the settings of a site (never its id, key or enabled state). False when there is no such site.</summary>
     Task<bool> UpdateAsync(
-        string id, string displayName, string? replyTo, int ratePerMinute, IReadOnlyList<string> allowedNetworks, CancellationToken ct = default);
+        string id,
+        string displayName,
+        string? replyTo,
+        int ratePerMinute,
+        IReadOnlyList<string> allowedNetworks,
+        string? fromAddress = null,
+        CancellationToken ct = default);
 
     /// <summary>Replaces the key hash of a site and records when. False when there is no such site.</summary>
     Task<bool> SetKeyHashAsync(string id, string apiKeySha256, DateTimeOffset at, CancellationToken ct = default);

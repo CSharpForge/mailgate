@@ -64,11 +64,18 @@ public sealed class SqlSiteStore(IDbContextFactory<MailgateDbContext> factory) :
     }
 
     public Task<bool> UpdateAsync(
-        string id, string displayName, string? replyTo, int ratePerMinute, IReadOnlyList<string> allowedNetworks, CancellationToken ct = default) =>
+        string id,
+        string displayName,
+        string? replyTo,
+        int ratePerMinute,
+        IReadOnlyList<string> allowedNetworks,
+        string? fromAddress = null,
+        CancellationToken ct = default) =>
         ChangeAsync(id, row =>
         {
             row.DisplayName = displayName;
             row.ReplyTo = replyTo;
+            row.FromAddress = fromAddress;
             row.RatePerMinute = ratePerMinute;
             row.AllowedNetworks = string.Join(NetworkSeparator, allowedNetworks);
         }, ct);
@@ -102,6 +109,7 @@ public sealed class SqlSiteStore(IDbContextFactory<MailgateDbContext> factory) :
         Id = site.Id,
         DisplayName = site.DisplayName,
         ReplyTo = site.ReplyTo,
+        FromAddress = site.FromAddress,
         ApiKeySha256 = site.ApiKeySha256.ToLowerInvariant(),
         RatePerMinute = site.RatePerMinute,
         AllowedNetworks = string.Join(NetworkSeparator, site.AllowedNetworks),
@@ -121,5 +129,6 @@ public sealed class SqlSiteStore(IDbContextFactory<MailgateDbContext> factory) :
             : row.AllowedNetworks.Split(NetworkSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         row.Enabled,
         row.CreatedAt,
-        row.KeyCreatedAt);
+        row.KeyCreatedAt,
+        row.FromAddress);
 }

@@ -65,7 +65,7 @@ public sealed class MailjetProvider : IEmailProvider
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
         var message = new MailjetMessage(
-            new MailjetAddress(_options.SenderAddress, email.FromName),
+            new MailjetAddress(email.FromAddress ?? _options.SenderAddress, email.FromName),
             [new MailjetAddress(email.To, null)],
             email.Subject,
             string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,

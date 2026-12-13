@@ -2,7 +2,7 @@
 
 Status: Implemented
 ID prefix: ROT
-Owner area: src/Mailgate.Core/Rotation; src/Mailgate.Infrastructure/Rotation (SQL Server store)
+Owner area: src/Mailgate.Core/Rotation; src/Mailgate.Core/Providers (domain filter); src/Mailgate.Infrastructure/Rotation (SQL Server store)
 
 ## Purpose
 
@@ -24,6 +24,8 @@ first when its quota resets.
 - **ROT-009** Recording a send or a quota error for an unknown provider MUST fail. — tests: ProviderSelectorTests
 - **ROT-010** A quota limit, when set, MUST be at least 1. A provider MAY have no limit. — tests: ProviderSelectorTests
 - **ROT-014** A provider without a limit MUST stay available however many messages it has sent, until it reports a quota or rate-limit error; it MUST then be skipped until its window ends (ROT-005). Its sends MUST still be counted. — tests: ProviderSelectorTests
+- **ROT-015** A provider with sending domains (provider-setup.md PRV-017) MUST be chosen only for a message whose From address (its site's, or else the shared one) is on one of those domains, compared without regard to case; a subdomain is a different domain. A provider without sending domains MAY be chosen for any message. Order and quotas (ROT-001 to ROT-007) apply among the providers that may send. — tests: ProviderRosterTests
+- **ROT-016** When no provider may send for a message's domain, the selector MUST return no provider and no reset time, so the message waits as when no provider is set up (PRV-003). When some may but all are used up, it MUST return the earliest reset among them (ROT-006). — tests: ProviderRosterTests, MessageDispatcherTests
 
 Persistence (SQL Server):
 
@@ -41,10 +43,12 @@ Persistence (SQL Server):
 - A message is not dropped when nothing is available. The caller keeps it queued and retries at the time ROT-006
   returns (see the queue spec, when written).
 - Names are compared case-insensitively.
+- The domain filter narrows the list before the selector runs; the selector itself is unchanged and never sees addresses.
 
 ## Security and privacy notes
 
-The selector handles provider names and counts only. It never sees message content, recipients or API keys.
+The selector handles provider names and counts only. It never sees message content, recipients or API keys. The domain filter sees the
+From address only (the site's or the shared one), never the recipient.
 
 ## Configuration
 
@@ -68,3 +72,4 @@ usage store is verified by integration tests against a real SQL Server container
 - 2026-12-04: Added SQL Server usage store requirements (ROT-011 to ROT-013).
 - 2026-12-12: The limit became optional (ROT-010, new ROT-014), at the owner's request: an SMTP server's own limit is not known in advance, so mailgate relies on its limit reply. The window then only says how long to skip the provider after that reply.
 - 2026-12-12: ROT-008: an empty list is allowed (no provider, no reset time), because providers are now set up after mailgate starts (provider-setup.md).
+- 2026-12-12: ROT-015 and ROT-016 added at the owner's request: sites may send from their own domains, so a provider is only chosen for the domains it has verified.

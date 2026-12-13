@@ -37,7 +37,7 @@ public sealed class SiteAdmin(ISiteStore store, SiteDirectory directory, IAuditL
         var added = await store.AddAsync(
             new SiteRecord(
                 checkedForm.Id, checkedForm.DisplayName, checkedForm.ReplyTo, ApiKeyAuthenticator.Hash(key), checkedForm.RatePerMinute,
-                checkedForm.AllowedNetworks, Enabled: true, now, now),
+                checkedForm.AllowedNetworks, Enabled: true, now, now, checkedForm.FromAddress),
             ct);
         if (added != SiteAddResult.Added)
         {
@@ -68,7 +68,8 @@ public sealed class SiteAdmin(ISiteStore store, SiteDirectory directory, IAuditL
             return SiteChange.Refused(checkedForm.Errors);
         }
 
-        await store.UpdateAsync(site.Id, checkedForm.DisplayName, checkedForm.ReplyTo, checkedForm.RatePerMinute, checkedForm.AllowedNetworks, ct);
+        await store.UpdateAsync(
+            site.Id, checkedForm.DisplayName, checkedForm.ReplyTo, checkedForm.RatePerMinute, checkedForm.AllowedNetworks, checkedForm.FromAddress, ct);
         await directory.RefreshAsync(ct);
         await Record("site.updated", site.Id, address, ct);
         return SiteChange.Ok();

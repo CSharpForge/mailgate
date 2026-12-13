@@ -7,7 +7,8 @@ Owner area: src/Mailgate.Core/Sites; src/Mailgate.Api (configuration binding, ra
 ## Purpose
 
 Each of the owner's websites that sends email is a "site" with its own API key, display name, default Reply-To and
-rate limit. A site is identified by its key. Only a hash of the key is stored in configuration.
+rate limit, and optionally its own From address so that each site sends from its own domain. A site is identified by its key.
+Only a hash of the key is stored.
 
 ## Requirements
 
@@ -19,6 +20,7 @@ rate limit. A site is identified by its key. Only a hash of the key is stored in
 - **SIT-006** API keys MUST NOT be stored or logged in plain text. — tests: manual
 - **SIT-007** A site's id MUST be at most 100 characters, its display name 1 to 200 characters and not blank, and its Reply-To at most 320 characters; otherwise the site MUST be rejected like SIT-004. — tests: ApiKeyAuthenticatorTests
 - **SIT-008** A disabled site MUST NOT match any key (its key behaves like an unknown key), but its id and key hash MUST stay taken for SIT-004. — tests: ApiKeyAuthenticatorTests, SiteDirectoryTests, StoredSitesTests
+- **SIT-010** A site MAY have its own From address. When set it MUST be one plain address by the rules API-004 applies to `to` (at most 320 characters); otherwise the site MUST be rejected like SIT-004, and a form MUST be refused naming `FromAddress`. Empty means the site uses the shared From address (provider-setup.md PRV-004). — tests: SiteFormValidatorTests, ApiKeyAuthenticatorTests, SiteAdminTests, SqlSiteStoreTests
 - **SIT-009** Sites MUST be kept in the database, MUST survive a restart, and MUST be loaded for the key check at start-up. On the first start with an empty database, the sites in `Mailgate:Sites` MUST be stored once with their key hashes; afterwards `Mailgate:Sites` MUST be ignored with a warning. — tests: SqlSiteStoreTests, SiteSeederTests, StoredSitesTests
 
 ## Behaviour and edge cases
@@ -28,7 +30,8 @@ rate limit. A site is identified by its key. Only a hash of the key is stored in
   in configuration.
 - The key is sent in the `X-Api-Key` header.
 - Hash comparison is constant-time.
-- The site's display name is the only From name mailgate will use for that site.
+- The site's display name is the only From name mailgate will use for that site, and its From address (when set) the only From
+  address. The domain of that address must be verified at the providers that send for it (provider-rotation.md ROT-015).
 - Sites live in the `Sites` table. `Mailgate:Sites` (the config file or environment) is only a **one-time seed**: on the first start with an empty table the sites in it are stored, keeping
   their key hashes so no site needs a new key; after that it is ignored, and a warning naming the setting is logged at each start while it is still present.
 - Sites are managed in the admin interface (admin.md, ADM-010 to ADM-019): create, edit, make a new key, disable and enable, each effective for the next request. The key check is loaded at start and after every change made there.
@@ -42,7 +45,7 @@ A leaked configuration file does not reveal usable keys.
 
 ## Configuration
 
-`Mailgate:Sites` is a list of `{ Id, DisplayName, ReplyTo, ApiKeySha256, RatePerMinute, AllowedNetworks }`, used once to seed an empty database (SIT-009).
+`Mailgate:Sites` is a list of `{ Id, DisplayName, ReplyTo, FromAddress, ApiKeySha256, RatePerMinute, AllowedNetworks }`, used once to seed an empty database (SIT-009).
 
 ## Verification
 
@@ -60,3 +63,4 @@ SIT-006 is checked in code review: nothing logs request headers.
 - 2026-12-05: Noted the decided move of sites into the database (admin.md ADM-015 to ADM-018).
 - 2026-12-05: Sites are managed in the admin interface (no requirement changed).
 - 2026-12-05: Sites now live in the database; `Mailgate:Sites` only seeds an empty one. Reworded SIT-001 and SIT-004, added SIT-007 to SIT-009.
+- 2026-12-12: SIT-010 added at the owner's request: a site may send from its own From address (its own domain) instead of the shared one.

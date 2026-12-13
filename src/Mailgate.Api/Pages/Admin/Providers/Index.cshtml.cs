@@ -32,6 +32,9 @@ public class ProvidersModel(ProviderOverview overview, ProviderAdmin admin, Prov
 
     public string? Sender { get; private set; }
 
+    /// <summary>Each stored provider's sending domains (PRV-011, PRV-017); empty for any domain.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Domains { get; private set; } = new Dictionary<string, IReadOnlyList<string>>();
+
     /// <summary>What was typed into a refused From address form, shown again so it can be corrected.</summary>
     public string? TypedSender { get; private set; }
 
@@ -84,6 +87,7 @@ public class ProvidersModel(ProviderOverview overview, ProviderAdmin admin, Prov
         Providers = await overview.GetAsync(ct);
         Problems = snapshot.Problems;
         Sender = await store.GetSenderAddressAsync(ct);
+        Domains = (await store.ListAsync(ct)).ToDictionary(p => p.Name, p => p.Domains ?? [], StringComparer.OrdinalIgnoreCase);
         Available = await admin.AvailableAsync(ct);
         Webhooks = Providers.ToDictionary(
             p => p.Name,

@@ -268,4 +268,20 @@ public class SmtpProviderTests
 
         private Task Maybe(string stage) => Failure is not null && stage == FailingStage ? Task.FromException(Failure) : Task.CompletedTask;
     }
+
+
+    // PRV-018: a message with its own From address (its site's, SIT-010) is sent from it instead of the shared one.
+    private const string Own = "support@own-domain.test";
+
+    [Fact]
+    public async Task Sends_from_the_messages_own_from_address_when_it_has_one()
+    {
+        var (provider, session) = Create();
+
+        await provider.SendAsync(Email() with { FromAddress = Own });
+
+        var from = Assert.IsType<MailboxAddress>(Assert.Single(session.Sent!.From));
+        Assert.Equal(("Site A", Own), (from.Name, from.Address));
+        Assert.EndsWith("@own-domain.test", session.Sent.MessageId);
+    }
 }

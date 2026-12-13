@@ -19,12 +19,13 @@ else
 {
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Site</th><th>Reply-To</th><th class="num">Per minute</th><th>Networks</th><th>State</th><th>Key made (UTC)</th></tr></thead>
+            <thead><tr><th>Site</th><th>From address</th><th>Reply-To</th><th class="num">Per minute</th><th>Networks</th><th>State</th><th>Key made (UTC)</th></tr></thead>
             <tbody>
             @foreach (var site in Model.Sites)
             {
                 <tr>
                     <td><a href="/admin/sites/edit?id=@Uri.EscapeDataString(site.Id)">@site.Id</a><span class="sub">@site.DisplayName</span></td>
+                    <td class="wrap">@(site.FromAddress ?? "Shared")</td>
                     <td class="wrap">@(site.ReplyTo ?? "—")</td>
                     <td class="num">@site.RatePerMinute</td>
                     <td class="wrap">@(site.AllowedNetworks.Count == 0 ? "Any allowed network" : string.Join(", ", site.AllowedNetworks))</td>

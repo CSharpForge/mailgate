@@ -5,7 +5,7 @@ using Mailgate.Core.Submission;
 namespace Mailgate.Core.Sites;
 
 /// <summary>What the owner typed into a site form. Every value is raw text.</summary>
-public sealed record SiteForm(string? Id, string? DisplayName, string? ReplyTo, string? RatePerMinute, string? AllowedNetworks);
+public sealed record SiteForm(string? Id, string? DisplayName, string? ReplyTo, string? RatePerMinute, string? AllowedNetworks, string? FromAddress = null);
 
 /// <summary>The cleaned values (meaningful only when <see cref="Errors"/> is empty) and one message per field that is not acceptable.</summary>
 public sealed record SiteFormResult(
@@ -14,9 +14,10 @@ public sealed record SiteFormResult(
     string DisplayName,
     string? ReplyTo,
     int RatePerMinute,
-    IReadOnlyList<string> AllowedNetworks);
+    IReadOnlyList<string> AllowedNetworks,
+    string? FromAddress = null);
 
-/// <summary>Checks a site form. Field names in the errors: Id, DisplayName, ReplyTo, RatePerMinute, AllowedNetworks.</summary>
+/// <summary>Checks a site form. Field names in the errors: Id, DisplayName, ReplyTo, FromAddress, RatePerMinute, AllowedNetworks.</summary>
 public static class SiteFormValidator
 {
     public const int MaxRatePerMinute = 100_000;
@@ -59,6 +60,21 @@ public static class SiteFormValidator
             }
         }
 
+        // SIT-010: empty means the shared From address.
+        string? fromAddress = null;
+        var fromText = (form.FromAddress ?? string.Empty).Trim();
+        if (fromText.Length > 0)
+        {
+            if (!EmailAddressRules.IsPlainAddress(fromText))
+            {
+                errors["FromAddress"] = "Must be one email address on a domain verified at your providers, with no name, spaces or line breaks (or leave it empty to use the shared From address).";
+            }
+            else
+            {
+                fromAddress = fromText;
+            }
+        }
+
         var rate = 0;
         if (!int.TryParse((form.RatePerMinute ?? string.Empty).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out rate) || rate is < 1 or > MaxRatePerMinute)
         {
@@ -86,7 +102,7 @@ public static class SiteFormValidator
             }
         }
 
-        return new SiteFormResult(errors, id, name, replyTo, rate, networks);
+        return new SiteFormResult(errors, id, name, replyTo, rate, networks, fromAddress);
     }
 
     /// <summary>Entries may be separated by commas, semicolons, spaces or line breaks; repeats are dropped.</summary>

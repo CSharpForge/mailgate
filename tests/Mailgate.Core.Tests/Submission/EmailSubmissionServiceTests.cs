@@ -205,4 +205,18 @@ public class EmailSubmissionServiceTests
             throw new DuplicateIdempotencyKeyException(message.SiteId, message.IdempotencyKey!);
         }
     }
+
+
+    // API-015: the message carries its site's own From address, or none (the shared one is then used).
+    [Fact]
+    public async Task The_message_carries_the_sites_own_from_address_or_none()
+    {
+        var withOwn = SiteA with { FromAddress = "support@alpha-site.test" };
+
+        await _service.SubmitAsync(withOwn, Request());
+        await _service.SubmitAsync(SiteB, Request());
+
+        Assert.Equal("support@alpha-site.test", _queue.Messages[0].Email.FromAddress);
+        Assert.Null(_queue.Messages[1].Email.FromAddress);
+    }
 }

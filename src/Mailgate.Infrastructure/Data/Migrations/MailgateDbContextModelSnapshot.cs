@@ -149,6 +149,9 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("Domains")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int?>("Limit")
                         .HasColumnType("int");
 
@@ -233,6 +236,10 @@ namespace Mailgate.Infrastructure.Data.Migrations
 
                     b.Property<bool>("Enabled")
                         .HasColumnType("bit");
+
+                    b.Property<string>("FromAddress")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
 
                     b.Property<DateTimeOffset>("KeyCreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -412,6 +419,11 @@ namespace Mailgate.Infrastructure.Data.Migrations
                         {
                             b1.Property<Guid>("QueuedMessageId")
                                 .HasColumnType("uniqueidentifier");
+
+                            b1.Property<string>("FromAddress")
+                                .HasMaxLength(320)
+                                .HasColumnType("nvarchar(320)")
+                                .HasColumnName("FromAddress");
 
                             b1.Property<string>("FromName")
                                 .IsRequired()

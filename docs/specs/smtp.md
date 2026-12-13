@@ -66,9 +66,12 @@ against the owner's real server once credentials are entered: send one message f
 - No hourly quota window (see Behaviour).
 - The reply text that means "limit reached" differs between servers; mailgate recognises the words limit, quota, rate and "too many" in a 4xx reply. A server that says it differently gets a temporary failure and a retry instead of rotation.
 - A new connection per message: fine for a few sites, slower than pooling for large volumes.
+- A mailbox server usually lets the account send only as its own address or its aliases. When sites send from their own
+  addresses (sites.md SIT-010), list on the provider only the domains that mailbox may send as (provider-setup.md PRV-017).
 - The library is MailKit 5.1.0 (MIT, .NET Foundation; the replacement Microsoft's documentation names for `System.Net.Mail.SmtpClient`), confirmed by the owner on 2026-12-12. It brings MimeKit.Core 5.1.0 (MIT).
 
 ## Change log
 
+- 2026-12-12: Messages may carry their site's own From address (provider-setup.md PRV-018), also used for the Message-ID domain; noted the mailbox's own sending rules. No SMT requirement changed.
 - 2026-12-12: Made generic at the owner's request: the page's hints and the spec no longer assume IONOS, and the server starts with no limit (provider-rotation.md ROT-014). No requirement changed.
 - 2026-12-12: New spec and adapter (SMT-001 to SMT-012), at the owner's request, so an existing mailbox such as IONOS can send for mailgate.

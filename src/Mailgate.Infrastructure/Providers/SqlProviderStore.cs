@@ -114,6 +114,7 @@ public sealed class SqlProviderStore(IDbContextFactory<MailgateDbContext> factor
         row.Window = provider.Quota.Window.ToString();
         row.Secrets = secrets.Protect(JsonSerializer.Serialize(provider.Values), ValuesContext(row.Name));
         row.WebhookSecret = provider.WebhookSecret is null ? null : secrets.Protect(provider.WebhookSecret, WebhookContext(row.Name));
+        row.Domains = provider.Domains is { Count: > 0 } domains ? string.Join(DomainSeparator, domains) : null;
         row.UpdatedAt = now;
     }
 
@@ -122,7 +123,7 @@ public sealed class SqlProviderStore(IDbContextFactory<MailgateDbContext> factor
         var quota = new QuotaPolicy(row.Limit, Enum.Parse<QuotaWindow>(row.Window));
         if (!secrets.TryUnprotect(row.Secrets, ValuesContext(row.Name), out var json))
         {
-            return new StoredProvider(row.Name, index, quota, null, null, Readable: false);
+            return new StoredProvider(row.Name, index, quota, null, null, Readable: false, DomainsOf(row));
         }
 
         Dictionary<string, string>? values;
@@ -138,13 +139,20 @@ public sealed class SqlProviderStore(IDbContextFactory<MailgateDbContext> factor
         string? webhookSecret = null;
         if (values is null || (row.WebhookSecret is not null && !secrets.TryUnprotect(row.WebhookSecret, WebhookContext(row.Name), out webhookSecret!)))
         {
-            return new StoredProvider(row.Name, index, quota, null, null, Readable: false);
+            return new StoredProvider(row.Name, index, quota, null, null, Readable: false, DomainsOf(row));
         }
 
-        return new StoredProvider(row.Name, index, quota, values, webhookSecret, Readable: true);
+        return new StoredProvider(row.Name, index, quota, values, webhookSecret, Readable: true, DomainsOf(row));
     }
 
     private static string ValuesContext(string name) => "provider:" + name.ToLowerInvariant() + ":values";
 
     private static string WebhookContext(string name) => "provider:" + name.ToLowerInvariant() + ":webhook";
+
+    private const char DomainSeparator = ',';
+
+    private static IReadOnlyList<string> DomainsOf(ProviderRow row) =>
+        string.IsNullOrEmpty(row.Domains)
+            ? []
+            : row.Domains.Split(DomainSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
