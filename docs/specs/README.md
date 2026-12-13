@@ -35,7 +35,7 @@ or the code is out of date.
 | [sites.md](sites.md) | SIT | Sites, API keys, per-site rate limits |
 | [send-api.md](send-api.md) | API | `POST /v1/emails`, `GET /v1/emails/{id}`, validation |
 | [brevo.md](brevo.md) | BRV | Brevo provider adapter and its error mapping |
-| [elasticemail.md](elasticemail.md) | ELE | Elastic Email provider adapter and its error mapping (no webhooks on the free plan) |
+| [elasticemail.md](elasticemail.md) | ELE | Removed 2026-12-13 (owner's choice: the free account needs a card to send; no webhooks); kept for its IDs |
 | [mailgun.md](mailgun.md) | MGN | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [mailersend.md](mailersend.md) | MSD | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [mailjet.md](mailjet.md) | MLJ | Mailjet provider adapter and its error mapping |

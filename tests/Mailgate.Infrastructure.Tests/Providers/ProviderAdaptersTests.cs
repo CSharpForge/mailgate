@@ -34,7 +34,6 @@ public class ProviderAdaptersTests
             ["mailjet"] = (200, "Daily"),
             ["resend"] = (100, "Daily"),
             ["smtp2go"] = (1000, "Monthly"),
-            ["elasticemail"] = (100, "Daily"),
             ["sweego"] = (100, "Daily"),
             ["ahasend"] = (1000, "Monthly"),
             ["maileroo"] = (3000, "Monthly"),
@@ -84,6 +83,10 @@ public class ProviderAdaptersTests
     }
 
     [Fact]
+    public void Elastic_email_is_not_offered() =>
+        Assert.DoesNotContain(All, a => string.Equals(a.Name, "elasticemail", StringComparison.OrdinalIgnoreCase));
+
+    [Fact]
     public void Smtp_refuses_an_encryption_that_is_not_one_of_its_choices()
     {
         var smtp = Adapter("smtp");
@@ -95,12 +98,12 @@ public class ProviderAdaptersTests
 
     [Theory]
     [MemberData(nameof(Names))]
-    public void Each_adapter_with_webhooks_builds_its_receiver_and_elastic_email_has_none(string name)
+    public void Each_adapter_with_webhooks_builds_its_receiver_and_smtp_has_none(string name)
     {
         var adapter = Adapter(name);
         if (!adapter.HasWebhooks)
         {
-            Assert.Contains(name, new[] { "elasticemail", "smtp" });
+            Assert.Equal("smtp", name);
             Assert.Throws<ArgumentException>(() => adapter.CreateReceiver("anything"));
             return;
         }
@@ -197,7 +200,7 @@ public class ProviderAdaptersTests
     [Fact]
     public void Dashboard_only_providers_have_no_domain_setup()
     {
-        foreach (var name in new[] { "elasticemail", "sweego", "smtp" })
+        foreach (var name in new[] { "sweego", "smtp" })
         {
             Assert.False(Adapter(name).CanSetUpDomains);
             Assert.Null(Adapter(name).CreateDomainSetup(Valid(Adapter(name))));

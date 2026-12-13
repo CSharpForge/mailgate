@@ -112,7 +112,6 @@ Startup:
 - Maileroo's and Postmark's calls carry no timestamp, so a recorded call could be replayed; a repeat is harmless (HOK-007). AhaSend retries 6 times over about 16 minutes, Maileroo 8 times over about 14 hours, Postmark on 5xx and timeouts for about an hour.
 - Sweego retries a failed call every 15 minutes for about 5 hours and may deliver an event twice; a repeat is harmless (HOK-007).
   Its webhook window is therefore 6 hours (HOK-091): the documentation does not say whether a retry carries a new timestamp.
-- Elastic Email has no webhook endpoint: webhooks are not included on its free plan (see elasticemail.md).
 
 ## Security and privacy notes
 
@@ -145,6 +144,7 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
 
 ## Change log
 
+- 2026-12-13: Elastic Email removed from mailgate (provider-setup.md PRV-019); no requirement changed.
 - 2026-12-13: Added AhaSend (HOK-100 to HOK-103), Maileroo (HOK-110 to HOK-112) and Postmark (HOK-120 to HOK-123); their receivers are cited by HOK-002 and HOK-003.
 - 2026-12-13: Added Sweego (HOK-090 to HOK-093); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-13: Mailtrap, Mailgun and MailerSend removed at the owner's request (provider-setup.md PRV-019): HOK-030 to HOK-032, HOK-070 to HOK-073 and HOK-080 to HOK-082 struck through; their receivers dropped from HOK-002 and HOK-003.

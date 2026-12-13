@@ -35,8 +35,8 @@ provider as able to send for the domain once it reports the domain verified.
 ## Behaviour and edge cases
 
 - Which adapters can set up domains, and which credential each uses, is in each adapter's spec: Brevo (BRV), Mailjet (MLJ), Resend
-  (RSD), SMTP2GO (SGO), Postmark (PMK), AhaSend (AHS), Maileroo (MLR). Elastic Email and Sweego document no complete domain API
-  (Elastic Email returns only the DKIM record; Sweego's domain endpoint pages are blank), so they are set up in their dashboards; the
+  (RSD), SMTP2GO (SGO), Postmark (PMK), AhaSend (AHS), Maileroo (MLR). Sweego documents no complete domain API (its
+  domain endpoint pages are blank), so it is set up in its dashboard; the
   SMTP server has no API.
 - Providers ask only for the records they require. Optional records (link tracking, a provider's MX at the apex for inbound mail)
   are not asked for, because mailgate does not track opens or clicks and the domains keep their own mail servers.
@@ -74,4 +74,5 @@ each provider moves from Waiting for DNS to Verified and that Cloudflare shows t
 
 ## Change log
 
+- 2026-12-13: Elastic Email removed from mailgate (provider-setup.md PRV-019); no requirement changed.
 - 2026-12-13: New spec, at the owner's request: set up sending domains at the providers and in Cloudflare from the admin interface (DOM-001 to DOM-017).

@@ -5,7 +5,6 @@ using Mailgate.Core.Rotation;
 using Mailgate.Core.Webhooks;
 using Mailgate.Infrastructure.Providers.AhaSend;
 using Mailgate.Infrastructure.Providers.Brevo;
-using Mailgate.Infrastructure.Providers.ElasticEmail;
 using Mailgate.Infrastructure.Providers.Maileroo;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Postmark;
@@ -295,30 +294,6 @@ public sealed class PostmarkAdapter(Func<HttpClient> http) : HttpProviderAdapter
         Stored(values, DomainKeyField) is { } key ? new PostmarkDomainSetup(Client(BaseAddress), key) : null;
 }
 
-/// <summary>No webhooks: Elastic Email's free plan has none (docs/specs/elasticemail.md).</summary>
-public sealed class ElasticEmailAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
-{
-    private static readonly Uri BaseAddress = new("https://api.elasticemail.com/v4/");
-
-    public override string Name => ElasticEmailProvider.ProviderName;
-
-    public override string DisplayName => "Elastic Email";
-
-    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ApiKey", "API key", "With the SendHttp access level.")];
-
-    public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Daily);
-
-    public override bool HasWebhooks => false;
-
-    public override string? WebhookSecretHint => null;
-
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new ElasticEmailProvider(Client(BaseAddress), new ElasticEmailOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
-
-    public override IWebhookReceiver CreateReceiver(string secret) =>
-        throw new ArgumentException("Elastic Email has no webhooks on its free plan.", nameof(secret));
-}
-
 /// <summary>
 /// Any SMTP server with TLS: a mailbox at the domain's mail host, a company server or a relay (docs/specs/smtp.md). It sends over SMTP with MailKit rather than HTTP, so it has no use
 /// for the HttpClient factory, and SMTP gives no delivery reports, so it has no webhooks.
@@ -388,7 +363,6 @@ public static class ProviderAdapters
         new MailjetAdapter(http),
         new ResendAdapter(http),
         new Smtp2goAdapter(http),
-        new ElasticEmailAdapter(http),
         new SweegoAdapter(http),
         new AhaSendAdapter(http),
         new MailerooAdapter(http),

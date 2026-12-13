@@ -71,7 +71,7 @@ anyway and logs that mail waits in the queue until one is added.
    the provider's page (a full-access key, the account API token, a key with the domains scopes, an account API key); Brevo, Mailjet and
    SMTP2GO use their sending key (SMTP2GO's must be allowed the Domains endpoints). Open a domain, press **Add at every provider**, read the DNS
    records it shows, tick the box and apply them (or add them by hand without a token), then **Check verification** until every provider says
-   Verified. Elastic Email and Sweego are set up in their own dashboards.
+   Verified. Sweego is set up in its own dashboard.
 
 ## 4. Optional: put it behind Nginx Proxy Manager
 
