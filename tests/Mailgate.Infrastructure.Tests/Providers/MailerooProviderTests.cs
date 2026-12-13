@@ -14,10 +14,10 @@ public class MailerooProviderTests
     private const string Accepted = """{"success":true,"message":"The email has been scheduled for delivery.","data":{"reference_id":"c843204e3af03193bd14f339"}}""";
 
     private static OutgoingEmail Email(string? html = "<p>Hi</p>", string? text = "Hi", string? replyTo = "reply@example.test", string fromName = "Site A") =>
-        new("user@example.test", fromName, replyTo, "Secret subject", html, text);
+        new("user@example.test", fromName, replyTo, "Secret subject", html, text, Sender);
 
-    private static MailerooProvider Build(FakeHttpHandler handler, string apiKey = ApiKey, string sender = Sender) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("https://smtp.maileroo.com/api/v2/") }, new MailerooOptions { ApiKey = apiKey, SenderAddress = sender });
+    private static MailerooProvider Build(FakeHttpHandler handler, string apiKey = ApiKey) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri("https://smtp.maileroo.com/api/v2/") }, new MailerooOptions { ApiKey = apiKey });
 
     private static (MailerooProvider Provider, FakeHttpHandler Handler) Create(HttpStatusCode status = HttpStatusCode.OK, string body = Accepted)
     {
@@ -181,11 +181,10 @@ public class MailerooProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Maileroo sending key")]
-    [InlineData(ApiKey, "Name <a@example.test>", "From address")]
-    public void Refuses_to_be_built_without_a_key_or_with_a_bad_sender_address(string apiKey, string sender, string setting)
+    [InlineData("", "Maileroo sending key")]
+    public void Refuses_to_be_built_without_a_key(string apiKey, string setting)
     {
-        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, sender));
+        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey));
 
         Assert.Contains(setting, error.Message);
     }
@@ -198,5 +197,17 @@ public class MailerooProviderTests
         await provider.SendAsync(Email() with { FromAddress = "support@own-domain.test" });
 
         Assert.Equal("support@own-domain.test", Body(handler).GetProperty("from").GetProperty("address").GetString());
+    }
+
+    [Fact]
+    public async Task A_message_without_a_from_address_fails_permanently_without_calling_the_provider()
+    {
+        var handler = new FakeHttpHandler((_, _) => throw new InvalidOperationException("The provider must not be called."));
+
+        var result = await Build(handler).SendAsync(Email() with { FromAddress = null });
+
+        Assert.Equal(SendOutcome.PermanentFailure, result.Outcome);
+        Assert.Contains("no From address", result.Detail);
+        Assert.Empty(handler.Requests);
     }
 }

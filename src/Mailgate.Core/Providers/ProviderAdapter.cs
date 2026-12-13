@@ -35,8 +35,11 @@ public interface IProviderAdapter
     /// <summary>What the webhook secret is at this provider, shown next to the field.</summary>
     string? WebhookSecretHint { get; }
 
-    /// <summary>Builds the sender. Throws <see cref="ArgumentException"/>, with a message for the owner, when a value is not acceptable.</summary>
-    IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress);
+    /// <summary>
+    /// Builds the sender. It sends from each message's From address, which is its site's (PRV-018). Throws <see cref="ArgumentException"/>,
+    /// with a message for the owner, when a value is not acceptable.
+    /// </summary>
+    IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values);
 
     /// <summary>Builds the webhook receiver. Throws <see cref="ArgumentException"/> when the secret is not acceptable.</summary>
     IWebhookReceiver CreateReceiver(string secret);
@@ -75,7 +78,7 @@ public sealed record StoredProvider(
     bool Readable,
     IReadOnlyList<string>? Domains = null);
 
-/// <summary>Where the providers and the shared From address live (the database). Lists are in rotation order.</summary>
+/// <summary>Where the providers live (the database). Lists are in rotation order.</summary>
 public interface IProviderStore
 {
     Task<IReadOnlyList<StoredProvider>> ListAsync(CancellationToken ct = default);
@@ -90,7 +93,4 @@ public interface IProviderStore
     /// <summary>Stores the order: every stored name, first to last.</summary>
     Task SetOrderAsync(IReadOnlyList<string> names, CancellationToken ct = default);
 
-    Task<string?> GetSenderAddressAsync(CancellationToken ct = default);
-
-    Task SetSenderAddressAsync(string address, CancellationToken ct = default);
 }

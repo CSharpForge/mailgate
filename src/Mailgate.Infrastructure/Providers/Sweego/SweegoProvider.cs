@@ -2,7 +2,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Mailgate.Core.Queue;
-using Mailgate.Core.Submission;
 
 namespace Mailgate.Infrastructure.Providers.Sweego;
 
@@ -10,8 +9,6 @@ public sealed class SweegoOptions
 {
     public string ApiKey { get; init; } = string.Empty;
 
-    /// <summary>The From address on a domain verified in Sweego.</summary>
-    public string SenderAddress { get; init; } = string.Empty;
 }
 
 /// <summary>Sends through Sweego's email API and maps its answers to dispatcher outcomes. See docs/specs/sweego.md.</summary>
@@ -36,11 +33,6 @@ public sealed class SweegoProvider : IEmailProvider
             throw new ArgumentException("The Sweego API key is missing.", nameof(options));
         }
 
-        if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
-        {
-            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
-        }
-
         _http = http;
         _options = options;
     }
@@ -49,6 +41,12 @@ public sealed class SweegoProvider : IEmailProvider
 
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
+        // PRV-018: a message carries its site's From address; without one nothing is sent.
+        if (string.IsNullOrWhiteSpace(email.FromAddress))
+        {
+            return ProviderSupport.NoFromAddress;
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, "send")
         {
             Content = JsonContent.Create(
@@ -57,7 +55,7 @@ public sealed class SweegoProvider : IEmailProvider
                     "sweego",
                     [new SweegoAddress(email.To)],
                     // PRV-018: the site's own From address when the message has one, else the shared one.
-                    new SweegoAddress(email.FromAddress ?? _options.SenderAddress, ProviderText.SafeName(email.FromName)),
+                    new SweegoAddress(email.FromAddress!, ProviderText.SafeName(email.FromName)),
                     email.Subject,
                     string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,
                     string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,

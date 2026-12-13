@@ -26,12 +26,11 @@ public class SqlProviderStoreTests(SqlServerFixture fixture)
     }
 
     [Fact]
-    public async Task A_new_database_has_no_providers_and_no_from_address()
+    public async Task A_new_database_has_no_providers()
     {
         var (_, store) = await CreateAsync();
 
         Assert.Empty(await store.ListAsync());
-        Assert.Null(await store.GetSenderAddressAsync());
     }
 
     [Fact]
@@ -131,17 +130,6 @@ public class SqlProviderStoreTests(SqlServerFixture fixture)
         Assert.All(withOtherKey, p => Assert.Null(p.Values));
         Assert.True(copied.Single(p => p.Name == "brevo").Readable);
         Assert.False(copied.Single(p => p.Name == "mailjet").Readable);
-    }
-
-    [Fact]
-    public async Task The_from_address_is_stored_and_replaced()
-    {
-        var (db, store) = await CreateAsync();
-
-        await store.SetSenderAddressAsync("a@example.test");
-        await store.SetSenderAddressAsync("b@example.test");
-
-        Assert.Equal("b@example.test", await new SqlProviderStore(db, Box, _time).GetSenderAddressAsync());
     }
 
     [Fact]

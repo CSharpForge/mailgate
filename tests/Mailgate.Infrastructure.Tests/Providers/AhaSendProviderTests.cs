@@ -15,10 +15,10 @@ public class AhaSendProviderTests
     private const string Queued = """{"object":"list","data":[{"object":"message","id":"8a3c1a8e-1111-4222-8333-944455556666","message_id_header":"<x@mail.example.test>","recipient":{"email":"user@example.test"},"status":"queued","error":null}]}""";
 
     private static OutgoingEmail Email(string? html = "<p>Hi</p>", string? text = "Hi", string? replyTo = "reply@example.test", string fromName = "Site A") =>
-        new("user@example.test", fromName, replyTo, "Secret subject", html, text);
+        new("user@example.test", fromName, replyTo, "Secret subject", html, text, Sender);
 
-    private static AhaSendProvider Build(FakeHttpHandler handler, string apiKey = ApiKey, string account = Account, string sender = Sender) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.ahasend.com/") }, new AhaSendOptions { ApiKey = apiKey, AccountId = account, SenderAddress = sender });
+    private static AhaSendProvider Build(FakeHttpHandler handler, string apiKey = ApiKey, string account = Account) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.ahasend.com/") }, new AhaSendOptions { ApiKey = apiKey, AccountId = account });
 
     private static (AhaSendProvider Provider, FakeHttpHandler Handler) Create(HttpStatusCode status = HttpStatusCode.Accepted, string body = Queued)
     {
@@ -201,14 +201,13 @@ public class AhaSendProviderTests
     }
 
     [Theory]
-    [InlineData("", Account, Sender, "AhaSend API key")]
-    [InlineData(ApiKey, "", Sender, "AhaSend account ID")]
-    [InlineData(ApiKey, "../other", Sender, "AhaSend account ID")]
-    [InlineData(ApiKey, "a b", Sender, "AhaSend account ID")]
-    [InlineData(ApiKey, Account, "Name <a@example.test>", "From address")]
-    public void Refuses_to_be_built_without_a_key_a_plain_account_id_or_a_valid_sender(string apiKey, string account, string sender, string setting)
+    [InlineData("", Account, "AhaSend API key")]
+    [InlineData(ApiKey, "", "AhaSend account ID")]
+    [InlineData(ApiKey, "../other", "AhaSend account ID")]
+    [InlineData(ApiKey, "a b", "AhaSend account ID")]
+    public void Refuses_to_be_built_without_a_key_or_a_plain_account_id(string apiKey, string account, string setting)
     {
-        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, account, sender));
+        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, account));
 
         Assert.Contains(setting, error.Message);
     }
@@ -221,5 +220,17 @@ public class AhaSendProviderTests
         await provider.SendAsync(Email() with { FromAddress = "support@own-domain.test" });
 
         Assert.Equal("support@own-domain.test", Body(handler).GetProperty("from").GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public async Task A_message_without_a_from_address_fails_permanently_without_calling_the_provider()
+    {
+        var handler = new FakeHttpHandler((_, _) => throw new InvalidOperationException("The provider must not be called."));
+
+        var result = await Build(handler).SendAsync(Email() with { FromAddress = null });
+
+        Assert.Equal(SendOutcome.PermanentFailure, result.Outcome);
+        Assert.Contains("no From address", result.Detail);
+        Assert.Empty(handler.Requests);
     }
 }

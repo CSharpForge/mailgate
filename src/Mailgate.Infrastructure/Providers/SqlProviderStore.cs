@@ -10,12 +10,10 @@ namespace Mailgate.Infrastructure.Providers;
 /// <summary>
 /// SQL Server provider store (docs/specs/provider-setup.md). A provider's values and its webhook secret are stored only encrypted by
 /// <see cref="SecretBox"/>, with the provider's name bound to them (PRV-012). A row that does not decrypt is returned as unreadable (PRV-014).
-/// The From address is a plain setting (it is not a secret). Usage counts live in their own tables and are never touched here (PRV-009).
+/// Usage counts live in their own tables and are never touched here (PRV-009).
 /// </summary>
 public sealed class SqlProviderStore(IDbContextFactory<MailgateDbContext> factory, SecretBox secrets, TimeProvider time) : IProviderStore
 {
-    public const string SenderSetting = "Sender.Address";
-
     public async Task<IReadOnlyList<StoredProvider>> ListAsync(CancellationToken ct = default)
     {
         await using var ctx = factory.CreateDbContext();
@@ -78,28 +76,6 @@ public sealed class SqlProviderStore(IDbContextFactory<MailgateDbContext> factor
         {
             var index = names.ToList().FindIndex(n => string.Equals(n, row.Name, StringComparison.OrdinalIgnoreCase));
             row.Position = index < 0 ? names.Count + row.Position : index;
-        }
-
-        await ctx.SaveChangesAsync(ct);
-    }
-
-    public async Task<string?> GetSenderAddressAsync(CancellationToken ct = default)
-    {
-        await using var ctx = factory.CreateDbContext();
-        return await ctx.Settings.AsNoTracking().Where(s => s.Name == SenderSetting).Select(s => s.Value).FirstOrDefaultAsync(ct);
-    }
-
-    public async Task SetSenderAddressAsync(string address, CancellationToken ct = default)
-    {
-        await using var ctx = factory.CreateDbContext();
-        var row = await ctx.Settings.FirstOrDefaultAsync(s => s.Name == SenderSetting, ct);
-        if (row is null)
-        {
-            ctx.Settings.Add(new SettingRow { Name = SenderSetting, Value = address });
-        }
-        else
-        {
-            row.Value = address;
         }
 
         await ctx.SaveChangesAsync(ct);

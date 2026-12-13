@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Mailgate.Core.Queue;
-using Mailgate.Core.Submission;
 
 namespace Mailgate.Infrastructure.Providers.Mailjet;
 
@@ -14,8 +13,6 @@ public sealed class MailjetOptions
 
     public string SecretKey { get; init; } = string.Empty;
 
-    /// <summary>The From address; it must be a validated sender in Mailjet.</summary>
-    public string SenderAddress { get; init; } = string.Empty;
 }
 
 /// <summary>Sends through Mailjet's Send API v3.1 and maps its answers to dispatcher outcomes. See docs/specs/mailjet.md.</summary>
@@ -51,11 +48,6 @@ public sealed class MailjetProvider : IEmailProvider
             throw new ArgumentException("The Mailjet secret key is missing.", nameof(options));
         }
 
-        if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
-        {
-            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
-        }
-
         _http = http;
         _options = options;
     }
@@ -64,8 +56,14 @@ public sealed class MailjetProvider : IEmailProvider
 
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
+        // PRV-018: a message carries its site's From address; without one nothing is sent.
+        if (string.IsNullOrWhiteSpace(email.FromAddress))
+        {
+            return ProviderSupport.NoFromAddress;
+        }
+
         var message = new MailjetMessage(
-            new MailjetAddress(email.FromAddress ?? _options.SenderAddress, email.FromName),
+            new MailjetAddress(email.FromAddress!, email.FromName),
             [new MailjetAddress(email.To, null)],
             email.Subject,
             string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,

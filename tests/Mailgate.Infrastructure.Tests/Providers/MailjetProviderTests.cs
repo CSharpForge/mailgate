@@ -13,10 +13,10 @@ public class MailjetProviderTests
     private const string Sender = "no-reply@mail.example.test";
 
     private static OutgoingEmail Email(string? html = "<p>Hi</p>", string? text = "Hi", string? replyTo = "reply@example.test") =>
-        new("user@example.test", "Site A", replyTo, "Secret subject", html, text);
+        new("user@example.test", "Site A", replyTo, "Secret subject", html, text, Sender);
 
-    private static MailjetProvider Build(FakeHttpHandler handler, string key = Key, string secret = Secret, string sender = Sender) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.mailjet.com/v3.1/") }, new MailjetOptions { ApiKey = key, SecretKey = secret, SenderAddress = sender });
+    private static MailjetProvider Build(FakeHttpHandler handler, string key = Key, string secret = Secret) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.mailjet.com/v3.1/") }, new MailjetOptions { ApiKey = key, SecretKey = secret });
 
     private static (MailjetProvider Provider, FakeHttpHandler Handler) Create(HttpStatusCode status, string body)
     {
@@ -186,14 +186,12 @@ public class MailjetProviderTests
     }
 
     [Theory]
-    [InlineData("", Secret, Sender, "Mailjet API key")]
-    [InlineData(Key, "", Sender, "Mailjet secret key")]
-    [InlineData(Key, "  ", Sender, "Mailjet secret key")]
-    [InlineData(Key, Secret, "", "From address")]
-    [InlineData(Key, Secret, "Name <a@example.test>", "From address")]
-    public void Refuses_to_be_built_without_credentials_or_with_a_bad_sender_address(string key, string secret, string sender, string setting)
+    [InlineData("", Secret, "Mailjet API key")]
+    [InlineData(Key, "", "Mailjet secret key")]
+    [InlineData(Key, "  ", "Mailjet secret key")]
+    public void Refuses_to_be_built_without_credentials(string key, string secret, string setting)
     {
-        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), key, secret, sender));
+        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), key, secret));
 
         Assert.Contains(setting, error.Message);
     }
@@ -218,5 +216,17 @@ public class MailjetProviderTests
         await provider.SendAsync(Email() with { FromAddress = Own });
 
         Assert.Equal(Own, Message(handler).GetProperty("From").GetProperty("Email").GetString());
+    }
+
+    [Fact]
+    public async Task A_message_without_a_from_address_fails_permanently_without_calling_the_provider()
+    {
+        var handler = new FakeHttpHandler((_, _) => throw new InvalidOperationException("The provider must not be called."));
+
+        var result = await Build(handler).SendAsync(Email() with { FromAddress = null });
+
+        Assert.Equal(SendOutcome.PermanentFailure, result.Outcome);
+        Assert.Contains("no From address", result.Detail);
+        Assert.Empty(handler.Requests);
     }
 }

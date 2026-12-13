@@ -28,8 +28,8 @@ public class SiteAdminTests
         }
     }
 
-    private static SiteForm Form(string id = "my-site", string name = "My Site", string? replyTo = "owner@example.test", string rate = "60", string networks = "") =>
-        new(id, name, replyTo, rate, networks);
+    private static SiteForm Form(string id = "my-site", string name = "My Site", string? replyTo = "owner@example.test", string rate = "60", string networks = "", string from = "support@my-site.test") =>
+        new(id, name, replyTo, rate, networks, from);
 
     [Fact]
     public async Task Creating_a_site_stores_only_the_hash_and_the_new_key_works_at_once()
@@ -269,7 +269,7 @@ public class SiteAdminTests
     }
 
     [Fact]
-    public async Task Editing_a_site_changes_or_clears_its_from_address_for_the_next_request()
+    public async Task Editing_a_site_changes_its_from_address_for_the_next_request_and_it_cannot_be_cleared()
     {
         var s = new Setup();
         var created = await s.Admin.CreateAsync(Form(), Address);
@@ -278,9 +278,9 @@ public class SiteAdminTests
         Assert.Equal("no-reply@beta-site.test", Assert.Single(await s.Store.ListAsync()).FromAddress);
         Assert.Equal("no-reply@beta-site.test", s.Directory.Authenticate(created.Key)?.FromAddress);
 
-        await s.Admin.UpdateAsync("my-site", new SiteForm(null, "My Site", null, "60", "", " "), Address);
-        Assert.Null(Assert.Single(await s.Store.ListAsync()).FromAddress);
-        Assert.Null(s.Directory.Authenticate(created.Key)?.FromAddress);
+        var cleared = await s.Admin.UpdateAsync("my-site", new SiteForm(null, "My Site", null, "60", "", " "), Address);
+        Assert.Contains("FromAddress", cleared.Errors.Keys);
+        Assert.Equal("no-reply@beta-site.test", Assert.Single(await s.Store.ListAsync()).FromAddress);
     }
 
     [Fact]

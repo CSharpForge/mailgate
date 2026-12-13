@@ -26,7 +26,7 @@ Providers: Brevo, Mailjet, Resend, Sweego, AhaSend, Maileroo, Postmark and any S
 
 ## Sender identity
 
-Each site can send from its own domain (or the shared From address), verified at every provider with DKIM (and SPF where the provider asks for it). DMARC passes through DKIM alignment, and SPF is kept light to stay under the 10-lookup limit. Each site gets its own display name and Reply-To. The admin Domains page adds a domain at every provider whose API allows it, shows the DNS records they need, adds them to the domain's Cloudflare zone after the owner confirms (never deleting or replacing a record other than extending SPF), and lists a provider as able to send for the domain once it reports it verified (docs/specs/domains.md). The domains are data and are never committed.
+Each site sends from its own From address (there is no shared one), on a domain verified at every provider with DKIM (and SPF where the provider asks for it). DMARC passes through DKIM alignment, and SPF is kept light to stay under the 10-lookup limit. Each site gets its own display name and Reply-To. The admin Domains page adds a domain at every provider whose API allows it, shows the DNS records they need, adds them to the domain's Cloudflare zone after the owner confirms (never deleting or replacing a record other than extending SPF), and lists a provider as able to send for the domain once it reports it verified (docs/specs/domains.md). The domains are data and are never committed.
 
 ## Core pieces
 

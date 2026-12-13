@@ -63,7 +63,6 @@ public class AdminProvidersTests(SqlServerFixture sql)
         Assert.Contains("Daily", html);
         Assert.Contains(dayStart.AddDays(1).ToString("yyyy-MM-dd HH:mm"), html);
         Assert.Contains("<code>/webhooks/test</code>", html);
-        Assert.Contains(MailgateFactory.SenderAddress, html);
         Assert.DoesNotContain("data-warning", html);
     }
 
@@ -86,24 +85,17 @@ public class AdminProvidersTests(SqlServerFixture sql)
     }
 
     [Fact]
-    public async Task From_nothing_the_owner_sets_the_from_address_then_adds_a_provider_that_sends_from_the_next_email()
+    public async Task From_nothing_the_owner_adds_a_provider_that_sends_from_the_next_email()
     {
         var (admin, browser) = await StartAsync(seedProviders: false);
         using var _ = admin;
 
         var (_, empty) = await admin.GetAsync(browser, "/admin/providers");
         var (_, home) = await admin.GetAsync(browser, "/admin/home");
-        Assert.Contains("data-warning=\"no-sender\"", empty);
+        Assert.Contains("data-warning=\"no-provider\"", empty);
         Assert.Contains("data-warning=\"setup\"", home);
-        Assert.DoesNotContain("data-add=", empty);
-
-        var refusedAdd = await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers/new?type=test", Fields());
-        Assert.Contains("data-field=\"Address\"", refusedAdd.Html);
-
-        var sender = await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers?handler=Sender", new Dictionary<string, string> { ["Address"] = "hello@example.test" });
-        Assert.Contains("The From address is saved.", sender.Html);
-        Assert.Contains("data-warning=\"no-provider\"", sender.Html);
-        Assert.Contains("data-add=\"test\"", sender.Html);
+        Assert.Contains("data-add=\"test\"", empty);
+        Assert.DoesNotContain("handler=Sender", empty); // there is no shared From address (PRV-004 removed)
 
         var (form, formHtml) = await admin.GetAsync(browser, "/admin/providers/new?type=test");
         Assert.Equal(HttpStatusCode.OK, form.StatusCode);
@@ -122,9 +114,7 @@ public class AdminProvidersTests(SqlServerFixture sql)
         await using var ctx = admin.OpenDatabase();
         var row = await ctx.Providers.SingleAsync();
         Assert.DoesNotContain(SecretMarker, row.Secrets);
-        Assert.Equal("hello@example.test", (await ctx.Settings.SingleAsync()).Value);
         var audit = await ctx.AuditEntries.OrderBy(a => a.Id).Select(a => new { a.Action, a.Target, a.Address }).ToListAsync();
-        Assert.Contains(audit, a => a.Action == "sender.changed" && a.Target == "hello@example.test" && a.Address == Caller);
         Assert.Contains(audit, a => a.Action == "provider.added" && a.Target == "test" && a.Address == Caller);
         Assert.DoesNotContain(audit, a => (a.Target ?? "").Contains("marker"));
     }
@@ -134,7 +124,6 @@ public class AdminProvidersTests(SqlServerFixture sql)
     {
         var (admin, browser) = await StartAsync(seedProviders: false);
         using var _ = admin;
-        await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers?handler=Sender", new Dictionary<string, string> { ["Address"] = "hello@example.test" });
         await admin.SubmitAsync(browser, "/admin/providers/new?type=test", "/admin/providers/new?type=test", Fields(webhook: "hook-secret-marker"));
 
         foreach (var path in new[] { "/admin/providers", "/admin/providers/edit?name=test", "/admin/audit", "/admin/home" })
@@ -253,10 +242,10 @@ public class AdminProvidersTests(SqlServerFixture sql)
         using var _ = admin;
         var (_, html) = await admin.GetAsync(browser, "/admin/providers");
 
-        var response = await admin.PostAsync(browser, "/admin/providers?handler=Sender", new Dictionary<string, string> { ["Address"] = "x@example.test" }, html, withToken: false);
+        var response = await admin.PostAsync(browser, "/admin/providers?handler=Move", new Dictionary<string, string> { ["Name"] = "beta", ["Direction"] = "up" }, html, withToken: false);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.Response.StatusCode);
-        Assert.Equal(MailgateFactory.SenderAddress, await admin.Factory.Services.GetRequiredService<Mailgate.Core.Providers.IProviderStore>().GetSenderAddressAsync());
+        Assert.Equal(["test", "beta"], admin.Factory.Services.GetRequiredService<Mailgate.Core.Providers.ProviderRoster>().Current.Rotation.Select(p => p.Name));
     }
 
     [Fact]
@@ -264,7 +253,6 @@ public class AdminProvidersTests(SqlServerFixture sql)
     {
         var (admin, browser) = await StartAsync(seedProviders: false);
         using var _ = admin;
-        await admin.SubmitAsync(browser, "/admin/providers", "/admin/providers?handler=Sender", new Dictionary<string, string> { ["Address"] = "hello@example.test" });
 
         var added = await admin.SubmitAsync(browser, "/admin/providers/new?type=test", "/admin/providers/new?type=test", Fields(limit: ""));
 

@@ -9,9 +9,9 @@
         <p class="lede">Everything mailgate keeps, one section each.</p>
     </div>
 </header>
-@if (Model.Sender is null || Model.ProviderCount == 0)
+@if (Model.ProviderCount == 0)
 {
-    <p class="alert caution" data-warning="setup"><strong>Nothing is sent yet.</strong> @(Model.Sender is null ? "Set the From address and add a provider" : "Add a provider") on the <a href="/admin/providers">Providers</a> page. Until then mail is accepted and waits in the queue.</p>
+    <p class="alert caution" data-warning="setup"><strong>Nothing is sent yet.</strong> Add a provider on the <a href="/admin/providers">Providers</a> page. Until then mail is accepted and waits in the queue.</p>
 }
 <section class="panel">
     <ul class="sections">

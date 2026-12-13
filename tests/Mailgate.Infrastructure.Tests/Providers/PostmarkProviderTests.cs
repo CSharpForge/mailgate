@@ -14,10 +14,10 @@ public class PostmarkProviderTests
     private const string Accepted = """{"To":"user@example.test","SubmittedAt":"2026-12-13T10:00:00Z","MessageID":"b7bc2f4a-e38e-4336-af7d-e6c392c2f817","ErrorCode":0,"Message":"OK"}""";
 
     private static OutgoingEmail Email(string? html = "<p>Hi</p>", string? text = "Hi", string? replyTo = "reply@example.test", string fromName = "Site A") =>
-        new("user@example.test", fromName, replyTo, "Secret subject", html, text);
+        new("user@example.test", fromName, replyTo, "Secret subject", html, text, Sender);
 
-    private static PostmarkProvider Build(FakeHttpHandler handler, string token = Token, string sender = Sender) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.postmarkapp.com/") }, new PostmarkOptions { ServerToken = token, SenderAddress = sender });
+    private static PostmarkProvider Build(FakeHttpHandler handler, string token = Token) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.postmarkapp.com/") }, new PostmarkOptions { ServerToken = token });
 
     private static (PostmarkProvider Provider, FakeHttpHandler Handler) Create(HttpStatusCode status = HttpStatusCode.OK, string body = Accepted)
     {
@@ -185,11 +185,10 @@ public class PostmarkProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Postmark server token")]
-    [InlineData(Token, "Name <a@example.test>", "From address")]
-    public void Refuses_to_be_built_without_a_token_or_with_a_bad_sender_address(string token, string sender, string setting)
+    [InlineData("", "Postmark server token")]
+    public void Refuses_to_be_built_without_a_token(string token, string setting)
     {
-        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), token, sender));
+        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), token));
 
         Assert.Contains(setting, error.Message);
     }
@@ -202,5 +201,17 @@ public class PostmarkProviderTests
         await provider.SendAsync(Email() with { FromAddress = "support@own-domain.test" });
 
         Assert.Equal("Site A <support@own-domain.test>", Body(handler).GetProperty("From").GetString());
+    }
+
+    [Fact]
+    public async Task A_message_without_a_from_address_fails_permanently_without_calling_the_provider()
+    {
+        var handler = new FakeHttpHandler((_, _) => throw new InvalidOperationException("The provider must not be called."));
+
+        var result = await Build(handler).SendAsync(Email() with { FromAddress = null });
+
+        Assert.Equal(SendOutcome.PermanentFailure, result.Outcome);
+        Assert.Contains("no From address", result.Detail);
+        Assert.Empty(handler.Requests);
     }
 }

@@ -86,7 +86,7 @@ public sealed class FakeDomainAdapter(string name, FakeDomainSetup? setup = null
 
     public bool CanSetUpDomains { get; } = canSetUp;
 
-    public IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) => new ScriptedProvider(Name);
+    public IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) => new ScriptedProvider(Name);
 
     public IWebhookReceiver CreateReceiver(string secret) => new StubWebhookReceiver(Name, secret);
 

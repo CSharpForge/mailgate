@@ -19,12 +19,11 @@ public sealed class FixedEmailProviderSource(IEnumerable<IEmailProvider> provide
 }
 
 /// <summary>
-/// What the providers are right now: the From address, the rotation in order, a sender and (when it has a secret) a webhook receiver per
+/// What the providers are right now: the rotation in order, a sender and (when it has a secret) a webhook receiver per
 /// usable provider, the sending domains of each usable provider (empty for any domain), and the names of stored providers that could not
 /// be used.
 /// </summary>
 public sealed record ProviderSnapshot(
-    string? SenderAddress,
     IReadOnlyList<ProviderDefinition> Rotation,
     IReadOnlyDictionary<string, IEmailProvider> Senders,
     IReadOnlyDictionary<string, IWebhookReceiver> Receivers,
@@ -32,7 +31,6 @@ public sealed record ProviderSnapshot(
     IReadOnlyDictionary<string, IReadOnlyList<string>> Domains)
 {
     public static ProviderSnapshot Empty { get; } = new(
-        null,
         [],
         new Dictionary<string, IEmailProvider>(),
         new Dictionary<string, IWebhookReceiver>(),
@@ -61,7 +59,6 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
 
     public async Task<ProviderSnapshot> RefreshAsync(CancellationToken ct = default)
     {
-        var sender = await store.GetSenderAddressAsync(ct);
         var stored = await store.ListAsync(ct);
 
         var rotation = new List<ProviderDefinition>();
@@ -84,15 +81,9 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(sender))
-            {
-                problems[provider.Name] = "No From address is set.";
-                continue;
-            }
-
             try
             {
-                senders[provider.Name] = adapter.CreateSender(provider.Values, sender);
+                senders[provider.Name] = adapter.CreateSender(provider.Values);
                 if (adapter.HasWebhooks && !string.IsNullOrEmpty(provider.WebhookSecret))
                 {
                     receivers[provider.Name] = adapter.CreateReceiver(provider.WebhookSecret);
@@ -109,7 +100,7 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
             }
         }
 
-        var snapshot = new ProviderSnapshot(string.IsNullOrWhiteSpace(sender) ? null : sender, rotation, senders, receivers, problems, domains);
+        var snapshot = new ProviderSnapshot(rotation, senders, receivers, problems, domains);
         _current = snapshot;
         return snapshot;
     }
@@ -128,9 +119,8 @@ public sealed class RosterProviderSelector(ProviderRoster roster, IUsageStore us
     public Task<ProviderChoice> SelectForAsync(string? fromAddress, CancellationToken ct = default)
     {
         var snapshot = roster.Current;
-        var from = fromAddress ?? snapshot.SenderAddress;
         var allowed = snapshot.Rotation
-            .Where(p => SendingDomains.Allows(snapshot.Domains.GetValueOrDefault(p.Name), from))
+            .Where(p => SendingDomains.Allows(snapshot.Domains.GetValueOrDefault(p.Name), fromAddress))
             .ToList();
         return new ProviderSelector(allowed, usage, time).SelectAsync(ct);
     }

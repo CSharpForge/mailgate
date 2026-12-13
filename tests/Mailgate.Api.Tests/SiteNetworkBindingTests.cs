@@ -17,6 +17,7 @@ public class SiteNetworkBindingTests
         factory.ExtraSettings["Mailgate:Sites:3:DisplayName"] = "Bound";
         factory.ExtraSettings["Mailgate:Sites:3:ApiKeySha256"] = ApiKeyAuthenticator.Hash(BoundKey);
         factory.ExtraSettings["Mailgate:Sites:3:RatePerMinute"] = "100";
+        factory.ExtraSettings["Mailgate:Sites:3:FromAddress"] = "no-reply@bound.test";
         for (var i = 0; i < networks.Length; i++)
         {
             factory.ExtraSettings[$"Mailgate:Sites:3:AllowedNetworks:{i}"] = networks[i];

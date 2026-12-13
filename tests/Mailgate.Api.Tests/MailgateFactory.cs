@@ -30,6 +30,9 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>When false, no Mailgate:Sites settings are given, so only the store holds sites.</summary>
     public bool ConfigureSites { get; init; } = true;
 
+    /// <summary>When true, the configured site-b has no From address (a site seeded before every site needed one, SIT-010).</summary>
+    public bool SiteBWithoutFromAddress { get; init; }
+
     /// <summary>Turns the admin interface on (tests switch it off unless they need it; the application's default is on). Needs a real database: use UseInMemoryStores = false.</summary>
     public bool AdminEnabled { get; init; }
 
@@ -44,7 +47,7 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>Where the providers live (the in-memory stand-in for the Providers table, used with UseInMemoryStores).</summary>
     public InMemoryProviderStore ProviderStore { get; } = new();
 
-    /// <summary>The From address the seeded providers send from.</summary>
+    /// <summary>The From address of the configured sites (each site has its own; there is no shared one, SIT-010).</summary>
     public const string SenderAddress = "no-reply@mail.example.test";
 
     /// <summary>A valid secrets key for tests (Mailgate:Secrets:Key).</summary>
@@ -112,14 +115,21 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             settings["Mailgate:Sites:0:DisplayName"] = "Site A";
             settings["Mailgate:Sites:0:ReplyTo"] = "reply-a@example.test";
             settings["Mailgate:Sites:0:ApiKeySha256"] = SiteAHash ?? ApiKeyAuthenticator.Hash(KeyA);
+            settings["Mailgate:Sites:0:FromAddress"] = SenderAddress;
             settings["Mailgate:Sites:0:RatePerMinute"] = "100";
             settings["Mailgate:Sites:1:Id"] = "site-b";
             settings["Mailgate:Sites:1:DisplayName"] = "Site B";
             settings["Mailgate:Sites:1:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyB);
+            if (!SiteBWithoutFromAddress)
+            {
+                settings["Mailgate:Sites:1:FromAddress"] = SenderAddress;
+            }
+
             settings["Mailgate:Sites:1:RatePerMinute"] = "100";
             settings["Mailgate:Sites:2:Id"] = "site-limited";
             settings["Mailgate:Sites:2:DisplayName"] = "Limited";
             settings["Mailgate:Sites:2:ApiKeySha256"] = ApiKeyAuthenticator.Hash(KeyLimited);
+            settings["Mailgate:Sites:2:FromAddress"] = SenderAddress;
             settings["Mailgate:Sites:2:RatePerMinute"] = "2";
         }
 
@@ -188,12 +198,11 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     }
 }
 
-/// <summary>Sets up the From address and the named fake providers (limit 1000 a day, webhook secret "ok"), unless they exist already.</summary>
+/// <summary>Sets up the named fake providers (limit 1000 a day, webhook secret "ok"), unless they exist already.</summary>
 internal sealed class ProviderSeeder(IProviderStore store, string[] names) : Microsoft.Extensions.Hosting.IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await store.SetSenderAddressAsync(MailgateFactory.SenderAddress, cancellationToken);
         foreach (var name in names)
         {
             await store.AddAsync(

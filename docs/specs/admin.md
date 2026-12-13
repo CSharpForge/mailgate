@@ -46,8 +46,8 @@ written and the line is changed to name that test class (the spec consistency te
 
 ### Sites and keys
 
-- **ADM-010** The sites page MUST list each site's id, name, From address (or "Shared"), default Reply-To, rate limit, bound networks, enabled state and when its key was last made. It MUST NOT show a key or a key hash. — tests: AdminSitesTests
-- **ADM-011** Creating a site MUST validate its fields (id: 1 to 100 letters, digits, dots, dashes or underscores and not already used in any letter case, also not by a disabled site; name 1 to 200 characters without control characters; Reply-To and From address each empty or one plain address; rate a whole number from 1 to 100000; at most 50 valid networks) by the rules of SIT-004, SIT-007, SIT-010 and ACS-013, generate a random 256-bit key, show that key exactly once, and store only its SHA-256 hash. The new key MUST work for the next request. — tests: SiteKeysTests, SiteFormValidatorTests, SiteAdminTests, SqlSiteStoreTests, AdminSitesTests
+- **ADM-010** The sites page MUST list each site's id, name, From address (or "None" for a site seeded without one), default Reply-To, rate limit, bound networks, enabled state and when its key was last made. It MUST NOT show a key or a key hash. — tests: AdminSitesTests
+- **ADM-011** Creating a site MUST validate its fields (id: 1 to 100 letters, digits, dots, dashes or underscores and not already used in any letter case, also not by a disabled site; name 1 to 200 characters without control characters; Reply-To empty or one plain address; From address required, one plain address; rate a whole number from 1 to 100000; at most 50 valid networks) by the rules of SIT-004, SIT-007, SIT-010 and ACS-013, generate a random 256-bit key, show that key exactly once, and store only its SHA-256 hash. The new key MUST work for the next request. — tests: SiteKeysTests, SiteFormValidatorTests, SiteAdminTests, SqlSiteStoreTests, AdminSitesTests
 - **ADM-012** Editing a site's name, From address, Reply-To, rate limit or networks MUST take effect for the next request, without restarting mailgate (including a new rate limit for a site that was already sending). — tests: SiteAdminTests, AdminSitesTests
 - **ADM-013** Rotating a site's key MUST need the owner to tick a confirmation, then show the new key exactly once and stop the old key from working at once. — tests: SiteAdminTests, AdminSitesTests
 - **ADM-014** The site page MUST let the owner disable a site and enable it again, and disabling MUST keep the site's message history. — tests: SiteAdminTests, AdminSitesTests
@@ -133,7 +133,7 @@ What it deliberately never stores, logs or shows: plain keys after creation, pas
 - `Mailgate:Admin:MaxFailuresPerAddress` (default 10) and `Mailgate:Admin:FailureWindowMinutes` (default 15): a caller address with this many failures (sign-in or setup) inside the window is refused until the window passes (ADM-006, ADM-057).
 - A number below 1 in any of these stops the start, naming the setting. The admin pages also have their own allowance of 120 requests per minute per address.
 - `Mailgate:Retention:ContentDays` (default 7) and `Mailgate:Retention:RowDays` (default 90): see ADM-061, ADM-062, ADM-064.
-- `Mailgate:Sites` (config file or environment): becomes a one-time seed for an empty database (ADM-016) and is ignored afterwards. Providers and the From address are set up on the Providers page (provider-setup.md).
+- `Mailgate:Sites` (config file or environment): becomes a one-time seed for an empty database (ADM-016) and is ignored afterwards. Providers are set up on the Providers page (provider-setup.md).
 
 ## Verification
 
@@ -215,6 +215,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Change log
 
+- 2026-12-13: ADM-010 shows "None" for a site without a From address and ADM-011 requires it, at the owner's request (sites.md SIT-010; no shared From address).
 - 2026-12-12: Sites have an optional From address (sites.md SIT-010): ADM-010 lists it, ADM-011 validates it, ADM-012 lets the owner edit it.
 - 2026-12-12: Added ADM-073: the bare address (`/`) redirects to `/admin`. The owner opened `http://<host>:8090` and saw an empty 404.
 - 2026-12-12: At the owner's request the admin interface is on by default (ADM-001) and serves plain HTTP to private networks (ADM-072, ADM-007 reworded, new setting `Mailgate:Admin:AllowPlainHttpOnPrivateNetworks`), because mailgate is deployed without a TLS proxy and is reached at the Docker host's LAN address. The Providers page now also sets providers up (ADM-023 reworded; the new requirements are in provider-setup.md).

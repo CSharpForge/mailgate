@@ -2,7 +2,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Mailgate.Core.Queue;
-using Mailgate.Core.Submission;
 
 namespace Mailgate.Infrastructure.Providers.Maileroo;
 
@@ -10,7 +9,6 @@ public sealed class MailerooOptions
 {
     public string ApiKey { get; init; } = string.Empty;
 
-    public string SenderAddress { get; init; } = string.Empty;
 }
 
 /// <summary>Sends through Maileroo's Email API v2 and maps its answers to dispatcher outcomes. See docs/specs/maileroo.md.</summary>
@@ -35,11 +33,6 @@ public sealed class MailerooProvider : IEmailProvider
             throw new ArgumentException("The Maileroo sending key is missing.", nameof(options));
         }
 
-        if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
-        {
-            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
-        }
-
         _http = http;
         _options = options;
     }
@@ -48,12 +41,18 @@ public sealed class MailerooProvider : IEmailProvider
 
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
+        // PRV-018: a message carries its site's From address; without one nothing is sent.
+        if (string.IsNullOrWhiteSpace(email.FromAddress))
+        {
+            return ProviderSupport.NoFromAddress;
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, "emails")
         {
             Content = JsonContent.Create(
                 new MailerooRequest(
                     // PRV-018: the site's own From address when the message has one, else the shared one.
-                    new MailerooAddress(email.FromAddress ?? _options.SenderAddress, ProviderText.SafeName(email.FromName)),
+                    new MailerooAddress(email.FromAddress!, ProviderText.SafeName(email.FromName)),
                     [new MailerooAddress(email.To)],
                     email.Subject,
                     string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,

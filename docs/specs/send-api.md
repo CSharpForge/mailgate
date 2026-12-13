@@ -23,7 +23,8 @@ The HTTP interface that sites use to hand mailgate a message and to check what h
 - **API-013** An invalid `Idempotency-Key` MUST get 400 naming `idempotencyKey`. — tests: SendApiTests, IdempotencyKeysTests
 - **API-014** Two requests with the same new key at the same moment MUST end with one queued message, both answers carrying its id. — tests: SqlMessageStoreTests, EmailSubmissionServiceTests
 - **API-011** A request to a suppressed recipient MUST get 422 with the reason (see suppression.md SUP-007). — tests: SendApiTests
-- **API-015** A queued message MUST carry its site's From address when the site has one, and none otherwise (the shared From address is then used, PRV-004). A request MUST NOT be able to set it. — tests: EmailSubmissionServiceTests, SqlMessageStoreTests
+- **API-015** A queued message MUST carry its site's From address. A request MUST NOT be able to set it. — tests: EmailSubmissionServiceTests, SqlMessageStoreTests
+- **API-016** A request from a site without a From address MUST get 400 with an error naming `from` that says the site needs a From address on the admin Sites page, and nothing MUST be queued (sites.md SIT-010). — tests: EmailSubmissionServiceTests, SendApiTests
 - **API-010** The status response MUST include `delivery` and `deliveryDetail` (null until a provider reports something). — tests: SendApiTests
 
 ## Behaviour and edge cases
@@ -53,6 +54,7 @@ Unit tests for validation and submission. `SendApiTests` run the real pipeline t
 
 ## Change log
 
+- 2026-12-13: API-015 reworded and API-016 added at the owner's request: there is no shared From address, so a site without its own cannot send.
 - 2026-12-04: Initial draft (API-001 to API-009).
 - 2026-12-04: Added API-012 to API-014 (idempotency key, so clients can retry safely).
 - 2026-12-04: Added API-011 (suppressed recipients).

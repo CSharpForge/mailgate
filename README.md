@@ -17,7 +17,7 @@ Running several sites means every site needs email. Wiring each one to a provide
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
-- A private admin interface (on by default): the From address and providers (keys stored encrypted), sites and keys, message log, provider usage, suppression list
+- A private admin interface (on by default): providers (keys stored encrypted), sites and keys, message log, provider usage, suppression list
 - Sending domains set up from the admin interface: a domain is added at every provider whose API allows it (Brevo, Mailjet, Resend, Postmark, AhaSend, Maileroo), their DNS records are added to Cloudflare after you confirm, and verification is checked ([docs/specs/domains.md](docs/specs/domains.md))
 
 ## Planned stack
@@ -32,8 +32,8 @@ Only a few settings are configuration (under `Mailgate` in `appsettings.json`, o
 - `ConnectionStrings:Default`: SQL Server. The schema is created at startup.
 - `Mailgate:Secrets:Key` (required): 64 hex characters (`openssl rand -hex 32`). It encrypts the provider keys stored in the database; keep a copy.
 
-**Providers are not configuration.** After the first start, open the admin interface's **Providers** page, set the From address (an address
-on a domain, or a single mailbox, that you verify at each provider) and add providers in the order to use them. Each needs its API key; the free quota is pre-filled and can be left empty for no limit; a webhook
+**Providers are not configuration.** After the first start, open the admin interface's **Providers** page and add providers in the order to use them
+(each site sends from its own From address, set on the **Sites** page; there is no shared one). Each needs its API key; the free quota is pre-filled and can be left empty for no limit; a webhook
 secret is optional. Keys are stored encrypted (AES-256-GCM) and never shown again. Changes apply to the next email, with no restart. Until a
 provider exists, mailgate accepts mail and keeps it queued. Spec: [docs/specs/provider-setup.md](docs/specs/provider-setup.md).
 

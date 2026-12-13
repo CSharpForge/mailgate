@@ -32,7 +32,7 @@ public sealed class StartupChecks(IConfiguration configuration, IOptions<Mailgat
         foreach (var section in RetiredSections.Where(s => configuration.GetSection(s).GetChildren().Any(c => !string.IsNullOrEmpty(c.Value) || c.GetChildren().Any())))
         {
             logger.LogWarning(
-                "The setting {Section} is ignored: providers, their keys and the From address are set up on the admin interface's Providers page. Remove it from the configuration.",
+                "The setting {Section} is ignored: providers and their keys are set up on the admin interface's Providers page, and each site's From address on its Sites page. Remove it from the configuration.",
                 section);
         }
 

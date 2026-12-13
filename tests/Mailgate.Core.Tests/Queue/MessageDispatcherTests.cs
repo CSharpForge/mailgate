@@ -304,7 +304,6 @@ public class MessageDispatcherTests
     public async Task A_message_goes_only_to_a_provider_that_may_send_for_its_domain_and_otherwise_waits_without_an_attempt()
     {
         var store = new Mailgate.TestSupport.InMemoryProviderStore();
-        await store.SetSenderAddressAsync("no-reply@shared.test");
         var limit = new QuotaPolicy(100, QuotaWindow.Daily);
         var values = new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" };
         await store.AddAsync(new Mailgate.Core.Providers.ProviderSettings("alpha", limit, values, null, ["alpha-site.test"]));

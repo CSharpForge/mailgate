@@ -60,19 +60,20 @@ public static class SiteFormValidator
             }
         }
 
-        // SIT-010: empty means the shared From address.
+        // SIT-010: every site sends from its own From address; there is no shared one.
         string? fromAddress = null;
         var fromText = (form.FromAddress ?? string.Empty).Trim();
-        if (fromText.Length > 0)
+        if (fromText.Length == 0)
         {
-            if (!EmailAddressRules.IsPlainAddress(fromText))
-            {
-                errors["FromAddress"] = "Must be one email address on a domain verified at your providers, with no name, spaces or line breaks (or leave it empty to use the shared From address).";
-            }
-            else
-            {
-                fromAddress = fromText;
-            }
+            errors["FromAddress"] = "Required: the email address this site sends from, on a domain verified at your providers.";
+        }
+        else if (!EmailAddressRules.IsPlainAddress(fromText))
+        {
+            errors["FromAddress"] = "Must be one email address on a domain verified at your providers, with no name, spaces or line breaks.";
+        }
+        else
+        {
+            fromAddress = fromText;
         }
 
         var rate = 0;

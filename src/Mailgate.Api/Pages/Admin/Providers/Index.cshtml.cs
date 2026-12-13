@@ -17,8 +17,8 @@ public enum WebhookState
 }
 
 /// <summary>
-/// The Providers page (PRV-004, PRV-008, PRV-011; ADM-023): the From address, the rotation with each provider's use of its quota, and the
-/// provider types that can still be added. Moving a provider and saving the From address are posted here.
+/// The Providers page (PRV-008, PRV-011; ADM-023): the rotation with each provider's use of its quota, and the
+/// provider types that can still be added. Moving a provider is posted here.
 /// </summary>
 public class ProvidersModel(ProviderOverview overview, ProviderAdmin admin, ProviderRoster roster, IProviderStore store) : PageModel
 {
@@ -30,13 +30,10 @@ public class ProvidersModel(ProviderOverview overview, ProviderAdmin admin, Prov
 
     public IReadOnlyList<IProviderAdapter> Available { get; private set; } = [];
 
-    public string? Sender { get; private set; }
 
     /// <summary>Each stored provider's sending domains (PRV-011, PRV-017); empty for any domain.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Domains { get; private set; } = new Dictionary<string, IReadOnlyList<string>>();
 
-    /// <summary>What was typed into a refused From address form, shown again so it can be corrected.</summary>
-    public string? TypedSender { get; private set; }
 
     public IReadOnlyDictionary<string, string> Errors { get; private set; } = new Dictionary<string, string>();
 
@@ -52,16 +49,6 @@ public class ProvidersModel(ProviderOverview overview, ProviderAdmin admin, Prov
             _ => null,
         };
         await LoadAsync(ct);
-    }
-
-    public async Task<IActionResult> OnPostSenderAsync(string? address, CancellationToken ct)
-    {
-        var result = await admin.SetSenderAsync(address, Caller.Address(HttpContext), ct);
-        Errors = result.Errors;
-        Message = result.Succeeded ? "The From address is saved." : null;
-        TypedSender = result.Succeeded ? null : address;
-        await LoadAsync(ct);
-        return Page();
     }
 
     public async Task<IActionResult> OnPostMoveAsync(string? name, string? direction, CancellationToken ct)
@@ -86,7 +73,6 @@ public class ProvidersModel(ProviderOverview overview, ProviderAdmin admin, Prov
         var snapshot = roster.Current;
         Providers = await overview.GetAsync(ct);
         Problems = snapshot.Problems;
-        Sender = await store.GetSenderAddressAsync(ct);
         Domains = (await store.ListAsync(ct)).ToDictionary(p => p.Name, p => p.Domains ?? [], StringComparer.OrdinalIgnoreCase);
         Available = await admin.AvailableAsync(ct);
         Webhooks = Providers.ToDictionary(

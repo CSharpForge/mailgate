@@ -35,7 +35,7 @@ public abstract class HttpProviderAdapter(Func<HttpClient> http) : IProviderAdap
 
     public abstract string? WebhookSecretHint { get; }
 
-    public abstract IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress);
+    public abstract IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values);
 
     public abstract IWebhookReceiver CreateReceiver(string secret);
 
@@ -81,8 +81,8 @@ public sealed class BrevoAdapter(Func<HttpClient> http) : HttpProviderAdapter(ht
 
     public override string? WebhookSecretHint => "Make one up (openssl rand -hex 32) and send it as the header X-Webhook-Token on the Brevo webhook.";
 
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new BrevoProvider(Client(BaseAddress), new BrevoOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new BrevoProvider(Client(BaseAddress), new BrevoOptions { ApiKey = Value(values, "ApiKey") });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new BrevoWebhookReceiver(secret);
 
@@ -107,10 +107,10 @@ public sealed class MailjetAdapter(Func<HttpClient> http) : HttpProviderAdapter(
 
     public override string? WebhookSecretHint => "Make one up and put it in the callback URL as the Basic password: https://mailgate:<secret>@<host>/webhooks/mailjet.";
 
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
         new MailjetProvider(Client(BaseAddress), new MailjetOptions
         {
-            ApiKey = Value(values, "ApiKey"), SecretKey = Value(values, "SecretKey"), SenderAddress = senderAddress,
+            ApiKey = Value(values, "ApiKey"), SecretKey = Value(values, "SecretKey"),
         });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new MailjetWebhookReceiver(secret);
@@ -141,8 +141,8 @@ public sealed class ResendAdapter(Func<HttpClient> http) : HttpProviderAdapter(h
 
     public override string? WebhookSecretHint => "The webhook's signing secret from Resend (starts with whsec_).";
 
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new ResendProvider(Client(BaseAddress), new ResendOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new ResendProvider(Client(BaseAddress), new ResendOptions { ApiKey = Value(values, "ApiKey") });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new ResendWebhookReceiver(secret);
 
@@ -168,8 +168,8 @@ public sealed class SweegoAdapter(Func<HttpClient> http) : HttpProviderAdapter(h
 
     public override string? WebhookSecretHint => "The webhook's secret shown in Sweego (64 characters).";
 
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new SweegoProvider(Client(BaseAddress), new SweegoOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new SweegoProvider(Client(BaseAddress), new SweegoOptions { ApiKey = Value(values, "ApiKey") });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new SweegoWebhookReceiver(secret);
 }
@@ -194,8 +194,8 @@ public sealed class AhaSendAdapter(Func<HttpClient> http) : HttpProviderAdapter(
 
     public override string? WebhookSecretHint => "The webhook's secret shown in AhaSend (starts with aha-whsec-).";
 
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new AhaSendProvider(Client(BaseAddress), new AhaSendOptions { AccountId = Value(values, "AccountId"), ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new AhaSendProvider(Client(BaseAddress), new AhaSendOptions { AccountId = Value(values, "AccountId"), ApiKey = Value(values, "ApiKey") });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new AhaSendWebhookReceiver(secret);
 
@@ -226,8 +226,8 @@ public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter
 
     public override string? WebhookSecretHint => "The webhook's shared secret shown in Maileroo.";
 
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new MailerooProvider(Client(BaseAddress), new MailerooOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new MailerooProvider(Client(BaseAddress), new MailerooOptions { ApiKey = Value(values, "ApiKey") });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new MailerooWebhookReceiver(secret);
 
@@ -256,8 +256,8 @@ public sealed class PostmarkAdapter(Func<HttpClient> http) : HttpProviderAdapter
 
     public override string? WebhookSecretHint => "Make one up and put it in the webhook URL as the Basic password: https://mailgate:<secret>@<host>/webhooks/postmark.";
 
-    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
-        new PostmarkProvider(Client(BaseAddress), new PostmarkOptions { ServerToken = Value(values, "ServerToken"), SenderAddress = senderAddress });
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new PostmarkProvider(Client(BaseAddress), new PostmarkOptions { ServerToken = Value(values, "ServerToken") });
 
     public override IWebhookReceiver CreateReceiver(string secret) => new PostmarkWebhookReceiver(secret);
 
@@ -298,7 +298,7 @@ public sealed class SmtpAdapter(Func<ISmtpSession>? sessions = null) : IProvider
 
     public string? WebhookSecretHint => null;
 
-    public IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress)
+    public IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values)
     {
         if (!int.TryParse(values.GetValueOrDefault("Port"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port))
         {
@@ -319,7 +319,6 @@ public sealed class SmtpAdapter(Func<ISmtpSession>? sessions = null) : IProvider
             Security = security,
             UserName = values.GetValueOrDefault("UserName") ?? string.Empty,
             Password = values.GetValueOrDefault("Password") ?? string.Empty,
-            SenderAddress = senderAddress,
         });
     }
 

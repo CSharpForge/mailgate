@@ -19,8 +19,8 @@ Sends one queued message through Maileroo's Email API v2 and translates its answ
 - **MLR-007** Other 4xx answers (413 included) MUST be reported as a permanent failure naming the status and Maileroo's `message`. — tests: MailerooProviderTests
 - **MLR-008** HTTP 408, 409, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: MailerooProviderTests
 - **MLR-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the sending key. — tests: MailerooProviderTests
-- **MLR-010** The adapter MUST refuse to be built without a sending key or with an invalid sender address, naming the setting. — tests: MailerooProviderTests
-- **MLR-011** Adding `maileroo` on the Providers page MUST be refused while its sending key or the From address is missing, and its suggested limit MUST be 3,000 a month. — tests: ProviderAdaptersTests, ProviderAdminTests
+- **MLR-010** The adapter MUST refuse to be built without a sending key, naming the setting. — tests: MailerooProviderTests
+- **MLR-011** Adding `maileroo` on the Providers page MUST be refused while its sending key is missing, and its suggested limit MUST be 3,000 a month. — tests: ProviderAdaptersTests, ProviderAdminTests
 - **MLR-012** Domain setup (domains.md) MUST use the optional account API key (`roo_…` with the `domains.read`, `domains.write` and `domains.dns_records.write` scopes, provider-setup.md PRV-020) against `https://api.maileroo.com/v1/`; without it the provider shows "No domain setup key". A domain MUST be found in `GET domains?page=N` by `domain_name` (at most 10 pages), read with `GET domains/{id}`, added with `POST domains` `{"type":"custom","domain_name"}` and checked with `POST domains/{id}/scan-dns` followed by a read. The records MUST be the TXT records `dkim_record`, `spf_record` and `dmarc_record` (`host`, `record`); `mx_record` and `tracking_record` MUST NOT be asked for. The domain is verified when `status` is true. — tests: MailerooDomainSetupTests, ProviderAdaptersTests
 - **MLR-013** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Maileroo's `error.message`, never containing a key; cancellation by the caller MUST propagate. — tests: MailerooDomainSetupTests
 
@@ -54,5 +54,6 @@ account, verified domains and a key.
 
 ## Change log
 
+- 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): MLR-010, MLR-011 no longer mention it; the adapter sends from the message's From address (PRV-018).
 - 2026-12-13: Domain setup from the Domains page (domains.md): MLR-012, MLR-013.
 - 2026-12-13: Initial spec and implementation (MLR-001 to MLR-011), at the owner's request (free plan with more than one sending domain, provider-setup.md PRV-019).

@@ -228,7 +228,7 @@ public sealed class ProviderRow
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-/// <summary>One named setting kept in the database: the From address, and the DNS host token, which is stored only encrypted (DOM-013).</summary>
+/// <summary>One named setting kept in the database, such as the DNS host token, which is stored only encrypted (DOM-013).</summary>
 public sealed class SettingRow
 {
     public string Name { get; set; } = string.Empty;

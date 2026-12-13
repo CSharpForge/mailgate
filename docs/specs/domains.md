@@ -14,7 +14,7 @@ provider as able to send for the domain once it reports the domain verified.
 
 ## Requirements
 
-- **DOM-001** The admin interface MUST have a Domains page listing, as links, the domains of the shared From address, of every site's own From address and of every provider's sending domains, and a form to open any other domain, accepted by the rules of PRV-017. — tests: DomainAdminTests, AdminDomainsTests
+- **DOM-001** The admin interface MUST have a Domains page listing, as links, the domains of every site's From address and of every provider's sending domains, and a form to open any other domain, accepted by the rules of PRV-017. — tests: DomainAdminTests, AdminDomainsTests
 - **DOM-002** The page for one domain MUST list every stored provider with its state for that domain: Verified, Waiting for DNS, Not added, Failed (with the provider's reason), "No domain setup key" when its adapter can set up domains but a credential it needs is missing, and "Set up in the provider's dashboard" when its adapter cannot set up domains. — tests: DomainAdminTests, AdminDomainsTests
 - **DOM-003** "Add at every provider" MUST add the domain at every provider that can set up domains and has not added it yet, and MUST leave providers that have it as they are. Each addition MUST be recorded in the audit log as `domain.added` with the provider and the domain. — tests: DomainAdminTests, AdminDomainsTests
 - **DOM-004** The page MUST show the DNS plan: every record the providers ask for (type, full name, value, purpose, which providers) and what mailgate would do with it: Present (already in the zone), Add, Update (the SPF record), Kept (an existing DMARC record), or Conflict (with the reason, never changed). — tests: DnsPlannerTests, DomainAdminTests, AdminDomainsTests
@@ -74,6 +74,7 @@ each provider moves from Waiting for DNS to Verified and that Cloudflare shows t
 
 ## Change log
 
+- 2026-12-13: DOM-001 no longer lists a shared From address (there is none, provider-setup.md PRV-004 removed).
 - 2026-12-13: SMTP2GO removed from mailgate (provider-setup.md PRV-019); no requirement changed.
 - 2026-12-13: Elastic Email removed from mailgate (provider-setup.md PRV-019); no requirement changed.
 - 2026-12-13: New spec, at the owner's request: set up sending domains at the providers and in Cloudflare from the admin interface (DOM-001 to DOM-017).

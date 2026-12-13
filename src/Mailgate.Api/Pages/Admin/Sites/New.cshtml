@@ -45,9 +45,9 @@ else
                 <span class="hint" id="name-hint">The From name on this site’s emails.</span>
             </div>
             <div class="field">
-                <label for="FromAddress">From address <span class="muted">(optional)</span></label>
-                <input id="FromAddress" name="FromAddress" type="text" inputmode="email" value="@Model.Form.FromAddress" spellcheck="false" aria-describedby="from-hint" />
-                <span class="hint" id="from-hint">This site’s emails come from this address, such as support@your-site.com. Its domain must be verified at the providers that send for it. Empty uses the shared From address from the Providers page.</span>
+                <label for="FromAddress">From address</label>
+                <input id="FromAddress" name="FromAddress" type="text" inputmode="email" value="@Model.Form.FromAddress" required spellcheck="false" aria-describedby="from-hint" />
+                <span class="hint" id="from-hint">This site’s emails come from this address, such as support@your-site.com. Its domain must be verified at the providers that send for it.</span>
             </div>
             <div class="field">
                 <label for="ReplyTo">Reply-To address <span class="muted">(optional)</span></label>

@@ -46,7 +46,7 @@ Two places, by what they hold:
    ```
    Add `"AllowedNetworks": ["<the site's server address>"]` to the site, so the key is useless from anywhere else.
 
-Providers and the From address are **not** in either file: you add them in the admin interface after the first start (step 3).
+Providers are **not** in either file: you add them in the admin interface after the first start (step 3). Each site needs its own From address.
 
 ## 3. Start it, then set up providers
 
@@ -60,8 +60,8 @@ It refuses to start, naming the setting, if something required is missing or inv
 anyway and logs that mail waits in the queue until one is added.
 
 1. Open `http://<docker host LAN address>:8090/admin/setup`, enter the setup code from the log, and choose a name and a password of at least 14 characters.
-2. Sign in and open **Providers**. Set the shared **From address** (verify it, or its domain, at each provider you use). A site can have its own From
-   address instead (Sites page), so each site sends from its own domain.
+2. Sign in. Each site sends from its own **From address**, set on the **Sites** page (there is no shared one); its domain is verified at
+   the providers on the **Domains** page (step 4).
 3. **Add a provider**: pick one, paste its API key, check the free quota (pre-filled from its pricing page) and, if you will receive its webhooks, its webhook secret.
    Add more in the order you want them used; Up and Down change the order. Mail that was waiting is sent within a minute.
    If a provider has verified only some of your domains, list them under **Sending domains**: only sites whose From address is on one of them

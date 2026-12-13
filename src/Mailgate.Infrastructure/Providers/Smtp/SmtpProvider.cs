@@ -4,7 +4,6 @@ using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Mailgate.Core.Queue;
-using Mailgate.Core.Submission;
 using MimeKit;
 using MimeKit.Utils;
 using SendResult = Mailgate.Core.Queue.SendResult;
@@ -33,8 +32,6 @@ public sealed class SmtpOptions
 
     public string Password { get; init; } = string.Empty;
 
-    /// <summary>The From address; the mailbox must be allowed to send as it.</summary>
-    public string SenderAddress { get; init; } = string.Empty;
 }
 
 /// <summary>One SMTP conversation. The real one is <see cref="MailKitSmtpSession"/>; tests use a fake.</summary>
@@ -118,11 +115,6 @@ public sealed partial class SmtpProvider : IEmailProvider
             throw new ArgumentException("The SMTP password is missing.", nameof(options));
         }
 
-        if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
-        {
-            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
-        }
-
         _sessions = sessions;
         _options = options;
     }
@@ -131,6 +123,12 @@ public sealed partial class SmtpProvider : IEmailProvider
 
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
+        // PRV-018: a message carries its site's From address; without one nothing is sent.
+        if (string.IsNullOrWhiteSpace(email.FromAddress))
+        {
+            return ProviderSupport.NoFromAddress;
+        }
+
         var message = Build(email);
         var session = _sessions();
         var connected = false;
@@ -220,7 +218,7 @@ public sealed partial class SmtpProvider : IEmailProvider
     {
         var message = new MimeMessage();
         // PRV-018: the site's own From address when the message has one, else the shared one.
-        var from = email.FromAddress ?? _options.SenderAddress;
+        var from = email.FromAddress!;
         message.From.Add(new MailboxAddress(email.FromName, from));
         message.To.Add(MailboxAddress.Parse(email.To));
         if (email.ReplyTo is not null)

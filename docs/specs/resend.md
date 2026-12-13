@@ -19,8 +19,8 @@ Sends one queued message through Resend's email API (`POST https://api.resend.co
 - **RSD-007** Other 4xx answers (except 408, 409 and 429) MUST be reported as a permanent failure naming Resend's error name. — tests: ResendProviderTests
 - **RSD-008** HTTP 408, 409, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: ResendProviderTests
 - **RSD-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key. — tests: ResendProviderTests
-- **RSD-010** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: ResendProviderTests
-- **RSD-011** Adding `resend` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
+- **RSD-010** The adapter MUST refuse to be built without an API key, naming the missing setting. — tests: ResendProviderTests
+- **RSD-011** Adding `resend` on the Providers page MUST be refused while its API key is missing, naming the field, and MUST succeed when all are present (provider-setup.md). — tests: ProviderAdaptersTests, ProviderAdminTests
 - **RSD-012** On success the adapter MUST return the response `id` as the provider message id. — tests: ResendProviderTests
 - **RSD-013** Domain setup (domains.md) MUST use the optional full-access key (provider-setup.md PRV-020); without it the provider shows "No domain setup key". A domain MUST be found in `GET /domains?limit=100` by `name`, read with `GET /domains/{id}`, added with `POST /domains` `{"name"}` and checked with `POST /domains/{id}/verify` followed by a read. The records MUST be the `records` entries (type, `name` relative to the domain or full, value, priority) except link tracking; the domain is verified when `status` is `verified`. — tests: ResendDomainSetupTests, ProviderAdaptersTests
 - **RSD-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Resend's `message`, never containing a key; cancellation by the caller MUST propagate. — tests: ResendDomainSetupTests
@@ -57,6 +57,7 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 
 ## Change log
 
+- 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): RSD-010, RSD-011 no longer mention it; the adapter sends from the message's From address (PRV-018).
 - 2026-12-13: Domain setup from the Domains page (domains.md): RSD-013, RSD-014.
 - 2026-12-12: Credentials, From address and quota are set up on the Providers page instead of configuration (provider-setup.md); the start-up requirement became a Providers-page requirement.
 - 2026-12-04: Added RSD-012 (provider message id).

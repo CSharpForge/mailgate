@@ -12,8 +12,8 @@ namespace Mailgate.Api.Tests.Admin;
 [Collection(SqlServerCollection.Name)]
 public partial class AdminSitesTests(SqlServerFixture sql)
 {
-    private static Dictionary<string, string> Fields(string id = "new-site", string name = "New Site", string replyTo = "owner@example.test", string rate = "60", string networks = "") =>
-        new() { ["Id"] = id, ["DisplayName"] = name, ["ReplyTo"] = replyTo, ["RatePerMinute"] = rate, ["AllowedNetworks"] = networks };
+    private static Dictionary<string, string> Fields(string id = "new-site", string name = "New Site", string replyTo = "owner@example.test", string rate = "60", string networks = "", string from = "support@new-site.test") =>
+        new() { ["Id"] = id, ["DisplayName"] = name, ["ReplyTo"] = replyTo, ["RatePerMinute"] = rate, ["AllowedNetworks"] = networks, ["FromAddress"] = from };
 
     private static string KeyIn(string html) =>
         SiteKeyRegex().Match(html) is { Success: true } m ? m.Groups[1].Value : throw new InvalidOperationException("No site key in the page.");
@@ -176,7 +176,7 @@ public partial class AdminSitesTests(SqlServerFixture sql)
         Assert.Equal(HttpStatusCode.Accepted, await SendAsync(api, MailgateFactory.KeyA)); // the old limit (100) is now in use
 
         var (response, html) = await PostToEditAsync(admin, browser, "site-a", null,
-            new() { ["DisplayName"] = "Renamed A", ["ReplyTo"] = "", ["RatePerMinute"] = "1", ["AllowedNetworks"] = "10.0.0.0/8\n192.168.0.5" });
+            new() { ["DisplayName"] = "Renamed A", ["ReplyTo"] = "", ["FromAddress"] = MailgateFactory.SenderAddress, ["RatePerMinute"] = "1", ["AllowedNetworks"] = "10.0.0.0/8\n192.168.0.5" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Saved", html);
@@ -201,7 +201,7 @@ public partial class AdminSitesTests(SqlServerFixture sql)
         var before = await admin.OpenDatabase().Sites.AsNoTracking().SingleAsync(s => s.Id == "site-a");
 
         var (response, html) = await PostToEditAsync(admin, browser, "site-a", null,
-            new() { ["DisplayName"] = "Changed", ["ReplyTo"] = "not an address", ["RatePerMinute"] = "5", ["AllowedNetworks"] = "" });
+            new() { ["DisplayName"] = "Changed", ["ReplyTo"] = "not an address", ["FromAddress"] = MailgateFactory.SenderAddress, ["RatePerMinute"] = "5", ["AllowedNetworks"] = "" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["ReplyTo"], ErrorFields(html));
@@ -342,7 +342,12 @@ public partial class AdminSitesTests(SqlServerFixture sql)
 
         var (_, list) = await admin.GetAsync(browser, "/admin/sites");
         Assert.Contains("support@alpha-site.test", list);
-        Assert.Contains("Shared", list); // the seeded sites have none of their own
+        Assert.Contains(MailgateFactory.SenderAddress, list); // the configured sites' own address
+        Assert.DoesNotContain("Shared", list);
+
+        var withoutFrom = Fields(id: "no-from", from: "");
+        var (refusedNew, refusedNewHtml) = await CreateAsync(admin, browser, withoutFrom);
+        Assert.Equal(["FromAddress"], ErrorFields(refusedNewHtml)); // SIT-010: required, there is no shared From address
 
         var (_, refused) = await PostToEditAsync(admin, browser, "own-from", null,
             new() { ["DisplayName"] = "New Site", ["ReplyTo"] = "", ["FromAddress"] = "not an address", ["RatePerMinute"] = "60", ["AllowedNetworks"] = "" });

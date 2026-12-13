@@ -3,11 +3,10 @@ using Mailgate.Core.Rotation;
 
 namespace Mailgate.Core.Tests.Providers;
 
-/// <summary>PRV-004 to PRV-010 and PRV-015: the rules behind the Providers page.</summary>
+/// <summary>PRV-005 to PRV-010, PRV-015 and PRV-020: the rules behind the Providers page.</summary>
 public class ProviderAdminTests
 {
     private const string Caller = "10.0.0.5";
-    private const string Sender = "no-reply@example.test";
 
     private readonly InMemoryProviderStore _store = new();
     private readonly InMemoryAuditLog _audit = new();
@@ -25,49 +24,18 @@ public class ProviderAdminTests
     private static ProviderForm Form(string? apiKey = "key-1", string? region = "us", string? limit = "300", string? window = "Daily", string? webhookSecret = null, bool removeSecret = false) =>
         new(new Dictionary<string, string?> { ["ApiKey"] = apiKey, ["Region"] = region }, limit, window, webhookSecret, removeSecret);
 
-    private async Task WithSenderAsync() => await _admin.SetSenderAsync(Sender, Caller);
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("not an address")]
-    [InlineData("Name <a@example.test>")]
-    public async Task A_from_address_must_be_one_plain_address(string address)
-    {
-        var result = await _admin.SetSenderAsync(address, Caller);
-
-        Assert.True(result.Errors.ContainsKey("Address"));
-        Assert.Null(_store.SenderAddress);
-        Assert.Empty(_audit.Entries);
-    }
-
     [Fact]
-    public async Task Setting_the_from_address_is_stored_audited_and_applies_at_once()
-    {
-        await _store.AddAsync(new ProviderSettings("alpha", new QuotaPolicy(5, QuotaWindow.Daily), new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" }, null));
-
-        var result = await _admin.SetSenderAsync("  hello@example.test ", Caller);
-
-        Assert.True(result.Succeeded);
-        Assert.Equal("hello@example.test", _store.SenderAddress);
-        Assert.Equal("hello@example.test", _roster.Current.SenderAddress);
-        Assert.Equal("hello@example.test", _alpha.Built.Last().SenderAddress);
-        var entry = Assert.Single(_audit.Entries);
-        Assert.Equal(("sender.changed", "hello@example.test", Caller), (entry.Action, entry.Target, entry.Address));
-    }
-
-    [Fact]
-    public async Task Adding_a_provider_needs_a_from_address_first()
+    public async Task Adding_a_provider_needs_no_shared_from_address()
     {
         var result = await _admin.AddAsync("alpha", Form(), Caller);
 
-        Assert.True(result.Errors.ContainsKey("Address"));
-        Assert.Empty(_store.Providers);
+        Assert.True(result.Succeeded);
+        Assert.Equal(["alpha"], _roster.Current.Rotation.Select(p => p.Name));
     }
 
     [Fact]
     public async Task Adding_a_provider_stores_it_last_rebuilds_rotation_and_audits_without_secrets()
     {
-        await WithSenderAsync();
         await _admin.AddAsync("beta", Form(limit: "10"), Caller);
 
         var result = await _admin.AddAsync("ALPHA", Form(apiKey: " key-1 ", webhookSecret: "hook-secret"), Caller);
@@ -89,7 +57,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Only_types_with_an_adapter_that_are_not_added_yet_can_be_added()
     {
-        await WithSenderAsync();
         await _admin.AddAsync("alpha", Form(), Caller);
 
         Assert.Equal(["beta"], (await _admin.AvailableAsync()).Select(a => a.Name));
@@ -122,7 +89,6 @@ public class ProviderAdminTests
     [MemberData(nameof(BadForms))]
     public async Task A_bad_field_is_refused_by_name_and_changes_nothing(ProviderForm form, string field)
     {
-        await WithSenderAsync();
         var audited = _audit.Entries.Count;
 
         var result = await _admin.AddAsync("alpha", form, Caller);
@@ -136,7 +102,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task A_provider_without_webhooks_never_stores_a_webhook_secret()
     {
-        await WithSenderAsync();
 
         await _admin.AddAsync("beta", Form(webhookSecret: "whatever"), Caller);
 
@@ -146,7 +111,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Editing_with_empty_secrets_keeps_them_and_changes_the_rest()
     {
-        await WithSenderAsync();
         await _admin.AddAsync("alpha", Form(webhookSecret: "hook-secret"), Caller);
 
         var result = await _admin.UpdateAsync("alpha", Form(apiKey: "", region: "EU", limit: "50", window: "Monthly", webhookSecret: ""), Caller);
@@ -164,7 +128,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Editing_can_replace_or_remove_the_secrets()
     {
-        await WithSenderAsync();
         await _admin.AddAsync("alpha", Form(webhookSecret: "hook-secret"), Caller);
 
         await _admin.UpdateAsync("alpha", Form(apiKey: "key-2", webhookSecret: "hook-2"), Caller);
@@ -178,7 +141,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task A_provider_whose_secrets_cannot_be_read_needs_them_typed_again_and_is_repaired_by_that()
     {
-        await WithSenderAsync();
         await _admin.AddAsync("alpha", Form(), Caller);
         _store.Unreadable.Add("alpha");
         await _roster.RefreshAsync();
@@ -194,7 +156,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Editing_or_removing_an_unknown_provider_is_not_found()
     {
-        await WithSenderAsync();
 
         Assert.True((await _admin.UpdateAsync("nope", Form(), Caller)).NotFound);
         Assert.True((await _admin.RemoveAsync("nope", confirmed: true, Caller)).NotFound);
@@ -204,7 +165,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Moving_changes_the_rotation_order_and_does_nothing_at_either_end()
     {
-        await WithSenderAsync();
         await _admin.AddAsync("alpha", Form(), Caller);
         await _admin.AddAsync("beta", Form(), Caller);
 
@@ -222,7 +182,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Removing_needs_a_confirmation_then_takes_the_provider_out_of_rotation()
     {
-        await WithSenderAsync();
         await _admin.AddAsync("alpha", Form(webhookSecret: "hook"), Caller);
 
         Assert.True((await _admin.RemoveAsync("alpha", confirmed: false, Caller)).Errors.ContainsKey("Confirm"));
@@ -240,7 +199,6 @@ public class ProviderAdminTests
     [InlineData("   ")]
     public async Task An_empty_limit_means_no_limit(string limit)
     {
-        await WithSenderAsync();
 
         var result = await _admin.AddAsync("alpha", Form(limit: limit), Caller);
 
@@ -256,7 +214,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Sending_domains_are_split_lower_cased_deduplicated_and_stored()
     {
-        await WithSenderAsync();
 
         var result = await _admin.AddAsync("alpha", WithDomains(" Alpha-Site.test, beta-site.test\n alpha-site.TEST ;mail.example-1.test "), Caller);
 
@@ -270,7 +227,6 @@ public class ProviderAdminTests
     [InlineData("  \n ")]
     public async Task No_sending_domains_means_any_domain(string? domains)
     {
-        await WithSenderAsync();
 
         var result = await _admin.AddAsync("alpha", WithDomains(domains), Caller);
 
@@ -289,7 +245,6 @@ public class ProviderAdminTests
     [InlineData("émile.test")]
     public async Task A_sending_domain_that_is_not_a_domain_name_is_refused_naming_domains(string domain)
     {
-        await WithSenderAsync();
 
         var result = await _admin.AddAsync("alpha", WithDomains("alpha-site.test " + domain), Caller);
 
@@ -301,7 +256,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Too_long_a_label_or_name_or_too_many_domains_is_refused()
     {
-        await WithSenderAsync();
 
         Assert.Contains("Domains", (await _admin.AddAsync("alpha", WithDomains(new string('a', 64) + ".test"), Caller)).Errors.Keys);
         Assert.Contains("Domains", (await _admin.AddAsync("alpha", WithDomains(string.Join('.', Enumerable.Repeat(new string('a', 60), 5))), Caller)).Errors.Keys);
@@ -312,7 +266,6 @@ public class ProviderAdminTests
     [Fact]
     public async Task Editing_a_provider_replaces_its_sending_domains_and_rotation_uses_them_at_once()
     {
-        await WithSenderAsync();
         await _admin.AddAsync("alpha", WithDomains("alpha-site.test"), Caller);
 
         var result = await _admin.UpdateAsync("alpha", WithDomains("beta-site.test"), Caller);
@@ -327,7 +280,6 @@ public class ProviderAdminTests
     {
         var domainType = new FakeDomainAdapter("gamma");
         var admin = new ProviderAdmin(_store, new ProviderRoster(_store, [domainType]), [domainType], _audit, TimeProvider.System);
-        await admin.SetSenderAsync(Sender, Caller);
         static ProviderForm Typed(string? apiKey, string? domainKey) =>
             new(new Dictionary<string, string?> { ["ApiKey"] = apiKey, ["DomainKey"] = domainKey }, "100", "Monthly", null);
 

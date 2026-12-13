@@ -14,8 +14,8 @@ public class EmailSubmissionServiceTests
     private readonly InMemorySuppressionList _suppressed = new();
     private readonly EmailSubmissionService _service;
 
-    private static readonly Site SiteA = new("site-a", "Site A", "default-reply@example.test", ApiKeyAuthenticator.Hash("a"), 60);
-    private static readonly Site SiteB = new("site-b", "Site B", null, ApiKeyAuthenticator.Hash("b"), 60);
+    private static readonly Site SiteA = new("site-a", "Site A", "default-reply@example.test", ApiKeyAuthenticator.Hash("a"), 60, FromAddress: "support@site-a.test");
+    private static readonly Site SiteB = new("site-b", "Site B", null, ApiKeyAuthenticator.Hash("b"), 60, FromAddress: "support@site-b.test");
 
     public EmailSubmissionServiceTests() => _service = new EmailSubmissionService(_queue, _queue, new FakeTime(Now), _suppressed);
 
@@ -45,6 +45,17 @@ public class EmailSubmissionServiceTests
 
         var rejected = Assert.IsType<SubmissionResult.Rejected>(result);
         Assert.Contains("to", rejected.Errors.Keys);
+        Assert.Empty(_queue.Messages);
+    }
+
+    // API-016: there is no shared From address, so a site without its own cannot send (SIT-010).
+    [Fact]
+    public async Task A_site_without_a_from_address_is_refused_naming_from_and_nothing_is_queued()
+    {
+        var result = await _service.SubmitAsync(SiteA with { FromAddress = null }, Request());
+
+        var rejected = Assert.IsType<SubmissionResult.Rejected>(result);
+        Assert.Contains("Sites page", rejected.Errors["from"]);
         Assert.Empty(_queue.Messages);
     }
 
@@ -207,16 +218,14 @@ public class EmailSubmissionServiceTests
     }
 
 
-    // API-015: the message carries its site's own From address, or none (the shared one is then used).
+    // API-015: the message carries its site's own From address.
     [Fact]
-    public async Task The_message_carries_the_sites_own_from_address_or_none()
+    public async Task The_message_carries_the_sites_own_from_address()
     {
-        var withOwn = SiteA with { FromAddress = "support@alpha-site.test" };
-
-        await _service.SubmitAsync(withOwn, Request());
+        await _service.SubmitAsync(SiteA, Request());
         await _service.SubmitAsync(SiteB, Request());
 
-        Assert.Equal("support@alpha-site.test", _queue.Messages[0].Email.FromAddress);
-        Assert.Null(_queue.Messages[1].Email.FromAddress);
+        Assert.Equal("support@site-a.test", _queue.Messages[0].Email.FromAddress);
+        Assert.Equal("support@site-b.test", _queue.Messages[1].Email.FromAddress);
     }
 }

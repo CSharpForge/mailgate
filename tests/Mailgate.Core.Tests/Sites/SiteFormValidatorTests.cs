@@ -5,8 +5,8 @@ namespace Mailgate.Core.Tests.Sites;
 public class SiteFormValidatorTests
 {
     private static SiteForm Form(
-        string? id = "my-site", string? name = "My Site", string? replyTo = "owner@example.test", string? rate = "60", string? networks = "") =>
-        new(id, name, replyTo, rate, networks);
+        string? id = "my-site", string? name = "My Site", string? replyTo = "owner@example.test", string? rate = "60", string? networks = "", string? from = "support@my-site.test") =>
+        new(id, name, replyTo, rate, networks, from);
 
     private static SiteFormResult Validate(SiteForm form, bool creating = true, params string[] existing) =>
         SiteFormValidator.Validate(form, creating, existing);
@@ -167,11 +167,11 @@ public class SiteFormValidatorTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void A_missing_or_blank_from_address_means_the_shared_one(string? from)
+    public void A_missing_or_blank_from_address_is_refused_because_there_is_no_shared_one(string? from)
     {
         var result = Validate(new SiteForm("my-site", "My Site", null, "60", "", from));
 
-        Assert.Empty(result.Errors);
+        Assert.Contains("Required", result.Errors["FromAddress"]);
         Assert.Null(result.FromAddress);
     }
 

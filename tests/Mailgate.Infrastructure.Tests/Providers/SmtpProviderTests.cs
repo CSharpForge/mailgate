@@ -16,11 +16,11 @@ public class SmtpProviderTests
     private const string Password = "not-a-real-smtp-password";
 
     private static OutgoingEmail Email(string? html = "<p>Hi</p>", string? text = "Hi", string? replyTo = "reply@example.test") =>
-        new("user@example.test", "Site A", replyTo, "Secret subject", html, text);
+        new("user@example.test", "Site A", replyTo, "Secret subject", html, text, Sender);
 
     private static SmtpOptions Options(SmtpSecurity security = SmtpSecurity.StartTls) => new()
     {
-        Host = "smtp.example.test", Port = 587, Security = security, UserName = UserName, Password = Password, SenderAddress = Sender,
+        Host = "smtp.example.test", Port = 587, Security = security, UserName = UserName, Password = Password,
     };
 
     private static (SmtpProvider Provider, FakeSmtpSession Session) Create(Exception? failAt = null, string stage = "send", SmtpSecurity security = SmtpSecurity.StartTls)
@@ -202,16 +202,15 @@ public class SmtpProviderTests
     }
 
     [Theory]
-    [InlineData("", 587, UserName, Password, Sender, "host")]
-    [InlineData("smtp example", 587, UserName, Password, Sender, "host")]
-    [InlineData("smtp.example.test", 0, UserName, Password, Sender, "port")]
-    [InlineData("smtp.example.test", 65536, UserName, Password, Sender, "port")]
-    [InlineData("smtp.example.test", 587, "", Password, Sender, "user name")]
-    [InlineData("smtp.example.test", 587, UserName, "", Sender, "password")]
-    [InlineData("smtp.example.test", 587, UserName, Password, "not an address", "From address")]
-    public void Refuses_to_be_built_with_a_missing_or_invalid_value(string host, int port, string user, string password, string sender, string named)
+    [InlineData("", 587, UserName, Password, "host")]
+    [InlineData("smtp example", 587, UserName, Password, "host")]
+    [InlineData("smtp.example.test", 0, UserName, Password, "port")]
+    [InlineData("smtp.example.test", 65536, UserName, Password, "port")]
+    [InlineData("smtp.example.test", 587, "", Password, "user name")]
+    [InlineData("smtp.example.test", 587, UserName, "", "password")]
+    public void Refuses_to_be_built_with_a_missing_or_invalid_value(string host, int port, string user, string password, string named)
     {
-        var options = new SmtpOptions { Host = host, Port = port, Security = SmtpSecurity.SslOnConnect, UserName = user, Password = password, SenderAddress = sender };
+        var options = new SmtpOptions { Host = host, Port = port, Security = SmtpSecurity.SslOnConnect, UserName = user, Password = password };
 
         var error = Assert.Throws<ArgumentException>(() => new SmtpProvider(() => new FakeSmtpSession(), options));
 
@@ -283,5 +282,17 @@ public class SmtpProviderTests
         var from = Assert.IsType<MailboxAddress>(Assert.Single(session.Sent!.From));
         Assert.Equal(("Site A", Own), (from.Name, from.Address));
         Assert.EndsWith("@own-domain.test", session.Sent.MessageId);
+    }
+
+    [Fact]
+    public async Task A_message_without_a_from_address_fails_permanently_without_connecting()
+    {
+        var (provider, session) = Create();
+
+        var result = await provider.SendAsync(Email() with { FromAddress = null });
+
+        Assert.Equal(SendOutcome.PermanentFailure, result.Outcome);
+        Assert.Contains("no From address", result.Detail);
+        Assert.Null(session.Sent);
     }
 }

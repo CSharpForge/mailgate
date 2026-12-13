@@ -20,15 +20,13 @@ public class ProviderRosterTests
     {
         var snapshot = await Roster().RefreshAsync();
 
-        Assert.Null(snapshot.SenderAddress);
         Assert.Empty(snapshot.Rotation);
         Assert.Empty(snapshot.Senders);
     }
 
     [Fact]
-    public async Task Builds_each_stored_provider_in_order_with_the_from_address()
+    public async Task Builds_each_stored_provider_in_order()
     {
-        await _store.SetSenderAddressAsync("no-reply@example.test");
         await _store.AddAsync(Settings("beta", limit: 7));
         await _store.AddAsync(Settings("alpha"));
 
@@ -37,14 +35,12 @@ public class ProviderRosterTests
         Assert.Equal(["beta", "alpha"], snapshot.Rotation.Select(p => p.Name));
         Assert.Equal(7, snapshot.Rotation[0].Quota.Limit);
         Assert.Same(_alpha.Sender, snapshot.Senders["alpha"]);
-        Assert.Equal("no-reply@example.test", _alpha.Built.Single().SenderAddress);
-        Assert.Equal("k-alpha", _alpha.Built.Single().Values["ApiKey"]);
+        Assert.Equal("k-alpha", _alpha.Built.Single()["ApiKey"]);
     }
 
     [Fact]
     public async Task A_webhook_receiver_exists_only_for_a_provider_with_webhooks_and_a_secret()
     {
-        await _store.SetSenderAddressAsync("no-reply@example.test");
         await _store.AddAsync(Settings("alpha", webhookSecret: "s3cret"));
         await _store.AddAsync(Settings("beta", webhookSecret: "ignored"));
         var roster = Roster();
@@ -59,7 +55,6 @@ public class ProviderRosterTests
     [Fact]
     public async Task A_provider_whose_secrets_cannot_be_read_is_left_out_and_named_without_any_value()
     {
-        await _store.SetSenderAddressAsync("no-reply@example.test");
         await _store.AddAsync(Settings("alpha", webhookSecret: "s3cret"));
         await _store.AddAsync(Settings("beta"));
         _store.Unreadable.Add("alpha");
@@ -76,7 +71,6 @@ public class ProviderRosterTests
     [Fact]
     public async Task A_provider_without_an_adapter_or_whose_values_the_adapter_refuses_is_left_out()
     {
-        await _store.SetSenderAddressAsync("no-reply@example.test");
         await _store.AddAsync(Settings("gone"));
         await _store.AddAsync(new ProviderSettings("alpha", new QuotaPolicy(1, QuotaWindow.Daily),
             new Dictionary<string, string> { ["ApiKey"] = FakeProviderAdapter.Refused, ["Region"] = "US" }, null));
@@ -89,14 +83,14 @@ public class ProviderRosterTests
     }
 
     [Fact]
-    public async Task Without_a_from_address_no_provider_is_used()
+    public async Task Providers_are_used_without_any_shared_from_address()
     {
         await _store.AddAsync(Settings("alpha"));
 
         var snapshot = await Roster().RefreshAsync();
 
-        Assert.Empty(snapshot.Rotation);
-        Assert.True(snapshot.Problems.ContainsKey("alpha"));
+        Assert.Equal(["alpha"], snapshot.Rotation.Select(p => p.Name));
+        Assert.Empty(snapshot.Problems);
     }
 
     [Fact]
@@ -109,7 +103,6 @@ public class ProviderRosterTests
 
         Assert.Null((await selector.SelectAsync()).Provider);
 
-        await _store.SetSenderAddressAsync("no-reply@example.test");
         await _store.AddAsync(Settings("alpha"));
         await roster.RefreshAsync();
         Assert.Equal("alpha", (await selector.SelectAsync()).Provider?.Name);
@@ -136,7 +129,6 @@ public class ProviderRosterTests
     [Fact]
     public async Task A_provider_with_sending_domains_is_chosen_only_for_a_from_address_on_one_of_them()
     {
-        await _store.SetSenderAddressAsync("no-reply@shared.test");
         await _store.AddAsync(ForDomains("alpha", 100, "alpha-site.test"));
         await _store.AddAsync(ForDomains("beta", 100, "beta-site.test", "other.test"));
         var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
@@ -147,20 +139,17 @@ public class ProviderRosterTests
     }
 
     [Fact]
-    public async Task A_message_without_its_own_from_address_is_matched_on_the_shared_one()
+    public async Task A_message_without_a_from_address_goes_only_to_a_provider_without_sending_domains()
     {
-        await _store.SetSenderAddressAsync("no-reply@beta-site.test");
         await _store.AddAsync(ForDomains("alpha", 100, "alpha-site.test"));
-        await _store.AddAsync(ForDomains("beta", 100, "beta-site.test"));
         var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
 
-        Assert.Equal("beta", (await selector.SelectForAsync(null)).Provider?.Name);
+        Assert.Null((await selector.SelectForAsync(null)).Provider);
     }
 
     [Fact]
     public async Task A_provider_without_sending_domains_may_send_for_any_domain_in_rotation_order()
     {
-        await _store.SetSenderAddressAsync("no-reply@shared.test");
         await _store.AddAsync(Settings("alpha"));
         await _store.AddAsync(ForDomains("beta", 100, "beta-site.test"));
         var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
@@ -172,7 +161,6 @@ public class ProviderRosterTests
     [Fact]
     public async Task With_no_provider_for_the_domain_there_is_no_provider_and_no_reset_time()
     {
-        await _store.SetSenderAddressAsync("no-reply@shared.test");
         await _store.AddAsync(ForDomains("alpha", 1, "alpha-site.test"));
         var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
 
@@ -186,7 +174,6 @@ public class ProviderRosterTests
     public async Task When_every_provider_for_the_domain_is_used_up_the_earliest_reset_among_them_is_returned()
     {
         var now = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
-        await _store.SetSenderAddressAsync("no-reply@shared.test");
         await _store.AddAsync(ForDomains("alpha", 1, "alpha-site.test"));
         await _store.AddAsync(ForDomains("beta", 100, "beta-site.test"));
         var usage = new InMemoryUsageStore();

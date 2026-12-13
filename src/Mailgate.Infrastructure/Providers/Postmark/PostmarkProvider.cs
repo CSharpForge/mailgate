@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Mailgate.Core.Queue;
-using Mailgate.Core.Submission;
 
 namespace Mailgate.Infrastructure.Providers.Postmark;
 
@@ -11,7 +10,6 @@ public sealed class PostmarkOptions
 {
     public string ServerToken { get; init; } = string.Empty;
 
-    public string SenderAddress { get; init; } = string.Empty;
 }
 
 /// <summary>Sends through Postmark's email API and maps its answers to dispatcher outcomes. See docs/specs/postmark.md.</summary>
@@ -39,11 +37,6 @@ public sealed class PostmarkProvider : IEmailProvider
             throw new ArgumentException("The Postmark server token is missing.", nameof(options));
         }
 
-        if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
-        {
-            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
-        }
-
         _http = http;
         _options = options;
     }
@@ -52,8 +45,14 @@ public sealed class PostmarkProvider : IEmailProvider
 
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
+        // PRV-018: a message carries its site's From address; without one nothing is sent.
+        if (string.IsNullOrWhiteSpace(email.FromAddress))
+        {
+            return ProviderSupport.NoFromAddress;
+        }
+
         // PRV-018: the site's own From address when the message has one, else the shared one.
-        var address = email.FromAddress ?? _options.SenderAddress;
+        var address = email.FromAddress!;
         var name = ProviderText.SafeName(email.FromName);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "email")

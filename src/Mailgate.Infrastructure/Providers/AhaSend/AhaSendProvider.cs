@@ -2,7 +2,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Mailgate.Core.Queue;
-using Mailgate.Core.Submission;
 
 namespace Mailgate.Infrastructure.Providers.AhaSend;
 
@@ -13,7 +12,6 @@ public sealed class AhaSendOptions
     /// <summary>The account id from AhaSend's account settings; it is part of the request path.</summary>
     public string AccountId { get; init; } = string.Empty;
 
-    public string SenderAddress { get; init; } = string.Empty;
 }
 
 /// <summary>Sends through AhaSend's API v2 and maps its answers to dispatcher outcomes. See docs/specs/ahasend.md.</summary>
@@ -43,11 +41,6 @@ public sealed class AhaSendProvider : IEmailProvider
             throw new ArgumentException("The AhaSend account ID is missing or not valid (letters, digits and hyphens only).", nameof(options));
         }
 
-        if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
-        {
-            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
-        }
-
         _http = http;
         _options = options;
     }
@@ -60,12 +53,18 @@ public sealed class AhaSendProvider : IEmailProvider
 
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
+        // PRV-018: a message carries its site's From address; without one nothing is sent.
+        if (string.IsNullOrWhiteSpace(email.FromAddress))
+        {
+            return ProviderSupport.NoFromAddress;
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, $"v2/accounts/{_options.AccountId}/messages")
         {
             Content = JsonContent.Create(
                 new AhaSendRequest(
                     // PRV-018: the site's own From address when the message has one, else the shared one.
-                    new AhaSendAddress(email.FromAddress ?? _options.SenderAddress, ProviderText.SafeName(email.FromName)),
+                    new AhaSendAddress(email.FromAddress!, ProviderText.SafeName(email.FromName)),
                     [new AhaSendAddress(email.To)],
                     email.Subject,
                     string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,

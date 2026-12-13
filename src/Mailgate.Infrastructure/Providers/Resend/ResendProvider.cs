@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Mailgate.Core.Queue;
-using Mailgate.Core.Submission;
 
 namespace Mailgate.Infrastructure.Providers.Resend;
 
@@ -11,8 +10,6 @@ public sealed class ResendOptions
 {
     public string ApiKey { get; init; } = string.Empty;
 
-    /// <summary>The From address on a domain verified in Resend.</summary>
-    public string SenderAddress { get; init; } = string.Empty;
 }
 
 /// <summary>Sends through Resend's email API and maps its answers to dispatcher outcomes. See docs/specs/resend.md.</summary>
@@ -42,11 +39,6 @@ public sealed class ResendProvider : IEmailProvider
             throw new ArgumentException("The Resend API key is missing.", nameof(options));
         }
 
-        if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
-        {
-            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
-        }
-
         _http = http;
         _options = options;
     }
@@ -55,6 +47,12 @@ public sealed class ResendProvider : IEmailProvider
 
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
+        // PRV-018: a message carries its site's From address; without one nothing is sent.
+        if (string.IsNullOrWhiteSpace(email.FromAddress))
+        {
+            return ProviderSupport.NoFromAddress;
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, "emails")
         {
             Content = JsonContent.Create(
@@ -80,7 +78,7 @@ public sealed class ResendProvider : IEmailProvider
     private string From(OutgoingEmail email)
     {
         // PRV-018: the site's own From address when the message has one, else the shared one.
-        var address = email.FromAddress ?? _options.SenderAddress;
+        var address = email.FromAddress!;
         var safe = new StringBuilder();
         foreach (var c in email.FromName)
         {

@@ -14,10 +14,10 @@ public class SweegoProviderTests
     private const string Accepted = """{"channel":"email","provider":"sweego","swg_uids":{"user@example.test":"02-f55c5646-6e83-4393-a77d-511ef4c98585"},"transaction_id":"3fa85f64-5717-4562-b3fc-2c963f66afa6"}""";
 
     private static OutgoingEmail Email(string? html = "<p>Hi</p>", string? text = "Hi", string? replyTo = "reply@example.test", string fromName = "Site A") =>
-        new("user@example.test", fromName, replyTo, "Secret subject", html, text);
+        new("user@example.test", fromName, replyTo, "Secret subject", html, text, Sender);
 
-    private static SweegoProvider Build(FakeHttpHandler handler, string apiKey = ApiKey, string sender = Sender) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.sweego.io/") }, new SweegoOptions { ApiKey = apiKey, SenderAddress = sender });
+    private static SweegoProvider Build(FakeHttpHandler handler, string apiKey = ApiKey) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.sweego.io/") }, new SweegoOptions { ApiKey = apiKey });
 
     private static (SweegoProvider Provider, FakeHttpHandler Handler) Create(HttpStatusCode status = HttpStatusCode.OK, string body = Accepted)
     {
@@ -246,13 +246,11 @@ public class SweegoProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Sweego API key")]
-    [InlineData("  ", Sender, "Sweego API key")]
-    [InlineData(ApiKey, "", "From address")]
-    [InlineData(ApiKey, "Name <a@example.test>", "From address")]
-    public void Refuses_to_be_built_without_an_api_key_or_with_a_bad_sender_address(string apiKey, string sender, string setting)
+    [InlineData("", "Sweego API key")]
+    [InlineData("  ", "Sweego API key")]
+    public void Refuses_to_be_built_without_an_api_key(string apiKey, string setting)
     {
-        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, sender));
+        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey));
 
         Assert.Contains(setting, error.Message);
     }
@@ -268,5 +266,17 @@ public class SweegoProviderTests
         await provider.SendAsync(Email() with { FromAddress = Own });
 
         Assert.Equal(Own, Body(handler).GetProperty("from").GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public async Task A_message_without_a_from_address_fails_permanently_without_calling_the_provider()
+    {
+        var handler = new FakeHttpHandler((_, _) => throw new InvalidOperationException("The provider must not be called."));
+
+        var result = await Build(handler).SendAsync(Email() with { FromAddress = null });
+
+        Assert.Equal(SendOutcome.PermanentFailure, result.Outcome);
+        Assert.Contains("no From address", result.Detail);
+        Assert.Empty(handler.Requests);
     }
 }

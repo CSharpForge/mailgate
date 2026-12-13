@@ -69,11 +69,10 @@ public sealed class DomainAdmin(
         return parsed.Error is null && parsed.Domains.Count == 1 ? parsed.Domains[0] : null;
     }
 
-    /// <summary>The domains of the shared From address, of every site's own From address and of every provider's sending domains (DOM-001).</summary>
+    /// <summary>The domains of every site's From address and of every provider's sending domains (DOM-001).</summary>
     public async Task<IReadOnlyList<string>> KnownDomainsAsync(CancellationToken ct = default)
     {
-        var domains = new List<string?> { SendingDomains.DomainOf(await store.GetSenderAddressAsync(ct)) };
-        domains.AddRange((await sites.ListAsync(ct)).Select(s => SendingDomains.DomainOf(s.FromAddress)));
+        var domains = (await sites.ListAsync(ct)).Select(s => SendingDomains.DomainOf(s.FromAddress)).ToList();
         domains.AddRange((await store.ListAsync(ct)).SelectMany(p => p.Domains ?? []));
         return domains
             .Where(d => d is not null && ParseDomain(d) is not null)

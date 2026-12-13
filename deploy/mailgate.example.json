@@ -5,6 +5,7 @@
         "Id": "my-site",
         "DisplayName": "My Site",
         "ReplyTo": "owner@example.com",
+        "FromAddress": "support@example.com",
         "ApiKeySha256": "PUT-THE-SHA256-OF-THIS-SITES-KEY-HERE",
         "RatePerMinute": 60,
         "AllowedNetworks": [ "192.168.0.50" ]

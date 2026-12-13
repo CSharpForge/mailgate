@@ -10,7 +10,6 @@ public sealed class InMemoryProviderStore : IProviderStore
 {
     private readonly object _gate = new();
     private readonly List<ProviderSettings> _providers = [];
-    private string? _sender;
 
     public HashSet<string> Unreadable { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -25,16 +24,6 @@ public sealed class InMemoryProviderStore : IProviderStore
         }
     }
 
-    public string? SenderAddress
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _sender;
-            }
-        }
-    }
 
     public Task<IReadOnlyList<StoredProvider>> ListAsync(CancellationToken ct = default)
     {
@@ -96,17 +85,6 @@ public sealed class InMemoryProviderStore : IProviderStore
         return Task.CompletedTask;
     }
 
-    public Task<string?> GetSenderAddressAsync(CancellationToken ct = default) => Task.FromResult(SenderAddress);
-
-    public Task SetSenderAddressAsync(string address, CancellationToken ct = default)
-    {
-        lock (_gate)
-        {
-            _sender = address;
-        }
-
-        return Task.CompletedTask;
-    }
 }
 
 /// <summary>
@@ -136,17 +114,17 @@ public sealed class FakeProviderAdapter(
 
     public ScriptedProvider Sender { get; } = sender ?? new ScriptedProvider(name);
 
-    /// <summary>The values and From address of every sender built, newest last.</summary>
-    public List<(IReadOnlyDictionary<string, string> Values, string SenderAddress)> Built { get; } = [];
+    /// <summary>The values of every sender built, newest last.</summary>
+    public List<IReadOnlyDictionary<string, string>> Built { get; } = [];
 
-    public IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress)
+    public IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values)
     {
         if (values.GetValueOrDefault("ApiKey") == Refused)
         {
             throw new ArgumentException("The fake provider refuses this API key.", nameof(values));
         }
 
-        Built.Add((values, senderAddress));
+        Built.Add(values);
         return Sender;
     }
 

@@ -12,7 +12,7 @@ public class StoredSitesTests
     private const string KeyNew = "test-key-for-a-new-site-0123456789abcdef";
 
     private static SiteRecord Record(string id, string key, bool enabled = true, IReadOnlyList<string>? networks = null) =>
-        new(id, "Name of " + id, null, ApiKeyAuthenticator.Hash(key), 100, networks ?? [], enabled, Now, Now);
+        new(id, "Name of " + id, null, ApiKeyAuthenticator.Hash(key), 100, networks ?? [], enabled, Now, Now, "no-reply@" + id + ".test");
 
     private static async Task<HttpStatusCode> PostAsync(HttpClient client, string key)
     {

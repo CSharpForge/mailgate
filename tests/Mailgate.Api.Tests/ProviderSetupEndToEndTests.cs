@@ -35,15 +35,13 @@ public class ProviderSetupEndToEndTests(SqlServerFixture sql)
 
         // The owner adds a provider (as the Providers page does: store, then reload the roster).
         var store = factory.Services.GetRequiredService<IProviderStore>();
-        await store.SetSenderAddressAsync(MailgateFactory.SenderAddress);
         await store.AddAsync(new ProviderSettings("test", new QuotaPolicy(10, QuotaWindow.Daily), new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" }, null));
         await factory.Services.GetRequiredService<ProviderRoster>().RefreshAsync();
         clock.Set(clock.GetUtcNow().AddMinutes(1).AddSeconds(1));
 
         var sent = await WaitForAsync(factory, m => m.Status == MessageStatus.Sent);
         Assert.Equal("test", sent.Provider);
-        Assert.Equal(MailgateFactory.SenderAddress, Assert.IsType<FakeProviderAdapter>(
-            factory.Services.GetServices<IProviderAdapter>().Single(a => a.Name == "test")).Built.Last().SenderAddress);
+        Assert.Equal(MailgateFactory.SenderAddress, factory.Provider.Received.Single().FromAddress); // the site's own From address
         Assert.Single(factory.Provider.Received);
     }
 

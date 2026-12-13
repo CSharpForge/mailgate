@@ -48,16 +48,15 @@ public class DomainAdminTests
     }
 
     [Fact]
-    public async Task Known_domains_come_from_the_shared_and_site_from_addresses_and_provider_domains()
+    public async Task Known_domains_come_from_the_site_from_addresses_and_provider_domains()
     {
-        await _store.SetSenderAddressAsync("no-reply@shared.test");
         _sites.Put(new SiteRecord("a", "A", null, "hash-a", 60, [], true, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "support@Site-A.test"));
         _sites.Put(new SiteRecord("b", "B", null, "hash-b", 60, [], true, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch));
         await StoreAsync("alpha", domains: ["listed.test", "shared.test"]);
 
         var domains = await _admin.KnownDomainsAsync();
 
-        Assert.Equal(["listed.test", "shared.test", "site-a.test"], domains);
+        Assert.Equal(["listed.test", "shared.test", "site-a.test"], domains); // "shared.test" only as a provider's listed domain
     }
 
     [Theory]
@@ -246,7 +245,6 @@ public class DomainAdminTests
     [Fact]
     public async Task Checking_lists_a_verified_domain_on_the_provider_and_refreshes_rotation()
     {
-        await _store.SetSenderAddressAsync("no-reply@" + Domain);
         await StoreAsync("alpha", domains: ["other.test"]);
         await StoreAsync("beta");
         _alpha.Setup.Have(Domain, DomainState.Pending);

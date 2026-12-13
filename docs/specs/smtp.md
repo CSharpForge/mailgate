@@ -21,7 +21,7 @@ failure, permanent failure. When the server is the domain's own mail host, its e
 - **SMT-007** A permanent (5xx) reply to the sender, the recipient or the message MUST be reported as a permanent failure naming the reply code. — tests: SmtpProviderTests
 - **SMT-008** A connection error, a TLS failure, a protocol error and a timeout (30 seconds) MUST be reported as temporary failures. A cancellation the caller asked for MUST propagate. — tests: SmtpProviderTests
 - **SMT-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body, the user name or the password. — tests: SmtpProviderTests
-- **SMT-010** The adapter MUST refuse to be built without a plain host name, a port from 1 to 65535, a security choice of `SSL/TLS` or `STARTTLS`, a user name, a password and a valid From address; the Providers page MUST name the field (provider-setup.md). — tests: SmtpProviderTests, ProviderAdaptersTests
+- **SMT-010** The adapter MUST refuse to be built without a plain host name, a port from 1 to 65535, a security choice of `SSL/TLS` or `STARTTLS`, a user name and a password; the Providers page MUST name the field (provider-setup.md). — tests: SmtpProviderTests, ProviderAdaptersTests
 - **SMT-011** Each send MUST use its own connection, closed afterwards (with QUIT) whatever the outcome. — tests: SmtpProviderTests
 - **SMT-012** SMTP has no webhooks: the provider MUST have no webhook endpoint and the page MUST NOT ask for a webhook secret. — tests: ProviderAdaptersTests
 
@@ -38,7 +38,7 @@ failure, permanent failure. When the server is the domain's own mail host, its e
   (https://www.ionos.com/help/email/general-topics/ionos-mail-server-details-for-imap-pop3-and-smtp/,
   https://www.ionos.com/help/email/general-topics/what-restrictions-apply-to-sending-bulk-emails/). With a Daily window such a reply skips
   the server until 00:00 UTC (the owner chose not to add an hourly window, 2026-12-12).
-- The From address on the Providers page must be one the account may send as, usually the mailbox's own address or one of its aliases.
+- Each site's From address must be one the account may send as, usually the mailbox's own address or one of its aliases.
 - A recipient refused at `RCPT TO` with 5xx fails the message (SMT-007). An address that bounces later is reported by a bounce email to the
   mailbox, which mailgate does not read, so SMTP bounces do not reach the suppression list.
 - Messages are built by MimeKit, which encodes non-ASCII headers and bodies and folds long lines; header values cannot carry line breaks.
@@ -72,6 +72,7 @@ against the owner's real server once credentials are entered: send one message f
 
 ## Change log
 
+- 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): SMT-010 no longer asks for one; the From address is the message's (PRV-018).
 - 2026-12-12: Messages may carry their site's own From address (provider-setup.md PRV-018), also used for the Message-ID domain; noted the mailbox's own sending rules. No SMT requirement changed.
 - 2026-12-12: Made generic at the owner's request: the page's hints and the spec no longer assume IONOS, and the server starts with no limit (provider-rotation.md ROT-014). No requirement changed.
 - 2026-12-12: New spec and adapter (SMT-001 to SMT-012), at the owner's request, so an existing mailbox such as IONOS can send for mailgate.

@@ -21,7 +21,7 @@ public class ConfigurationFileTests : IDisposable
         {
           "Mailgate": {
             "Sites": [
-              { "Id": "{{id}}", "DisplayName": "{{displayName ?? id}}", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash(key)}}", "RatePerMinute": 50 }
+              { "Id": "{{id}}", "DisplayName": "{{displayName ?? id}}", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash(key)}}", "RatePerMinute": 50, "FromAddress": "no-reply@{{id}}.test" }
             ]
           }
         }
@@ -45,10 +45,10 @@ public class ConfigurationFileTests : IDisposable
             {
               "Mailgate": {
                 "Sites": [
-                  { "Id": "site-a", "DisplayName": "Site A", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash(MailgateFactory.KeyA)}}", "RatePerMinute": 100, "ReplyTo": "reply-a@example.test" },
-                  { "Id": "site-b", "DisplayName": "Site B", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash(MailgateFactory.KeyB)}}", "RatePerMinute": 100 },
-                  { "Id": "site-limited", "DisplayName": "Limited", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash(MailgateFactory.KeyLimited)}}", "RatePerMinute": 2 },
-                  { "Id": "from-file", "DisplayName": "From File", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash("a-key-that-only-the-file-knows")}}", "RatePerMinute": 50 }
+                  { "Id": "site-a", "DisplayName": "Site A", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash(MailgateFactory.KeyA)}}", "RatePerMinute": 100, "ReplyTo": "reply-a@example.test", "FromAddress": "no-reply@mail.example.test" },
+                  { "Id": "site-b", "DisplayName": "Site B", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash(MailgateFactory.KeyB)}}", "RatePerMinute": 100, "FromAddress": "no-reply@mail.example.test" },
+                  { "Id": "site-limited", "DisplayName": "Limited", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash(MailgateFactory.KeyLimited)}}", "RatePerMinute": 2, "FromAddress": "no-reply@mail.example.test" },
+                  { "Id": "from-file", "DisplayName": "From File", "ApiKeySha256": "{{ApiKeyAuthenticator.Hash("a-key-that-only-the-file-knows")}}", "RatePerMinute": 50, "FromAddress": "no-reply@from-file.test" }
                 ]
               }
             }
@@ -69,6 +69,7 @@ public class ConfigurationFileTests : IDisposable
         factory.ExtraSettings["Mailgate:ConfigFile"] = WriteConfig(SiteJson("site-a", "the-key-from-the-file", "From File"));
         factory.LateSettings["Mailgate:Sites:0:ApiKeySha256"] = ApiKeyAuthenticator.Hash(MailgateFactory.KeyA);
         factory.LateSettings["Mailgate:Sites:0:DisplayName"] = "Site A";
+        factory.LateSettings["Mailgate:Sites:0:FromAddress"] = MailgateFactory.SenderAddress;
         using var client = factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.Accepted, await PostAsync(client, MailgateFactory.KeyA));

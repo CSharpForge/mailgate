@@ -12,7 +12,7 @@ public class BrevoProviderTests
     private const string Sender = "no-reply@mail.example.test";
 
     private static OutgoingEmail Email(string? html = "<p>Hi</p>", string? text = "Hi", string? replyTo = "reply@example.test", string fromName = "Site A") =>
-        new("user@example.test", fromName, replyTo, "Secret subject", html, text);
+        new("user@example.test", fromName, replyTo, "Secret subject", html, text, Sender);
 
     private static (BrevoProvider Provider, FakeHttpHandler Handler) Create(HttpStatusCode status = HttpStatusCode.Created, string body = """{"messageId":"<1@relay>"}""")
     {
@@ -20,8 +20,8 @@ public class BrevoProviderTests
         return (Build(handler), handler);
     }
 
-    private static BrevoProvider Build(FakeHttpHandler handler, string apiKey = ApiKey, string sender = Sender) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.brevo.com/v3/") }, new BrevoOptions { ApiKey = apiKey, SenderAddress = sender });
+    private static BrevoProvider Build(FakeHttpHandler handler, string apiKey = ApiKey) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.brevo.com/v3/") }, new BrevoOptions { ApiKey = apiKey });
 
     private static JsonElement Body(FakeHttpHandler handler) => JsonDocument.Parse(handler.Bodies.Single()).RootElement;
 
@@ -202,14 +202,11 @@ public class BrevoProviderTests
     }
 
     [Theory]
-    [InlineData("", Sender, "Brevo API key")]
-    [InlineData("  ", Sender, "Brevo API key")]
-    [InlineData(ApiKey, "", "From address")]
-    [InlineData(ApiKey, "not-an-address", "From address")]
-    [InlineData(ApiKey, "Name <a@example.test>", "From address")]
-    public void Refuses_to_be_built_without_an_api_key_or_with_a_bad_sender_address(string apiKey, string sender, string setting)
+    [InlineData("", "Brevo API key")]
+    [InlineData("  ", "Brevo API key")]
+    public void Refuses_to_be_built_without_an_api_key(string apiKey, string setting)
     {
-        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey, sender));
+        var error = Assert.Throws<ArgumentException>(() => Build(new FakeHttpHandler((_, _) => new HttpResponseMessage()), apiKey));
 
         Assert.Contains(setting, error.Message);
     }
@@ -248,5 +245,17 @@ public class BrevoProviderTests
         await provider.SendAsync(Email() with { FromAddress = Own });
 
         Assert.Equal(Own, Body(handler).GetProperty("sender").GetProperty("email").GetString());
+    }
+
+    [Fact]
+    public async Task A_message_without_a_from_address_fails_permanently_without_calling_the_provider()
+    {
+        var handler = new FakeHttpHandler((_, _) => throw new InvalidOperationException("The provider must not be called."));
+
+        var result = await Build(handler).SendAsync(Email() with { FromAddress = null });
+
+        Assert.Equal(SendOutcome.PermanentFailure, result.Outcome);
+        Assert.Contains("no From address", result.Detail);
+        Assert.Empty(handler.Requests);
     }
 }

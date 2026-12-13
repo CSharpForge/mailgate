@@ -22,8 +22,8 @@ includes a signed webhook, so bounces and complaints are tracked (webhooks.md HO
 - **SWG-008** Other 4xx answers (except 408, 409 and 429) MUST be reported as a permanent failure naming the HTTP status and Sweego's error text (`detail` as text, or the `msg` of each entry of a `detail` list, else `message`). — tests: SweegoProviderTests
 - **SWG-009** HTTP 408, 409, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: SweegoProviderTests
 - **SWG-010** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the API key, and MUST be shortened. — tests: SweegoProviderTests
-- **SWG-011** The adapter MUST refuse to be built without an API key or with an invalid sender address, naming the missing setting. — tests: SweegoProviderTests
-- **SWG-012** Adding `sweego` on the Providers page MUST be refused while its API key or the From address is missing, naming the field, and MUST succeed when all are present (provider-setup.md); its suggested free limit MUST be 100 a day. — tests: ProviderAdaptersTests, ProviderAdminTests
+- **SWG-011** The adapter MUST refuse to be built without an API key, naming the missing setting. — tests: SweegoProviderTests
+- **SWG-012** Adding `sweego` on the Providers page MUST be refused while its API key is missing, naming the field, and MUST succeed when all are present (provider-setup.md); its suggested free limit MUST be 100 a day. — tests: ProviderAdaptersTests, ProviderAdminTests
 
 ## Behaviour and edge cases
 
@@ -61,5 +61,6 @@ account, verified domains and a key.
 
 ## Change log
 
+- 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): SWG-011, SWG-012 no longer mention it; the adapter sends from the message's From address (PRV-018).
 - 2026-12-13: Noted that domains are set up in the dashboard (domains.md); no requirement changed.
 - 2026-12-13: Initial spec and implementation (SWG-001 to SWG-012), at the owner's request (free plan with unlimited domains and webhooks).

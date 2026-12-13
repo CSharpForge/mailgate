@@ -42,6 +42,9 @@ internal static class ProviderSupport
 
     public static bool IsServerSide(int status) => status == 408 || status >= 500;
 
+    /// <summary>PRV-018: there is no shared From address, so a message without its site's From address cannot be sent anywhere.</summary>
+    public static SendResult NoFromAddress => SendResult.PermanentFailure("The message has no From address: its site needs one (admin Sites page).");
+
     /// <summary>Removes anything that could identify the message or the account, then shortens. Providers may echo addresses back.</summary>
     public static string Sanitise(string? message, OutgoingEmail email, params string?[] credentials)
     {

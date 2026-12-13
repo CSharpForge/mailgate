@@ -3,11 +3,9 @@ using Mailgate.Infrastructure.Providers;
 
 namespace Mailgate.Infrastructure.Tests.Providers;
 
-/// <summary>PRV-005, PRV-006, PRV-019: every real adapter describes itself and is built from the values the Providers page stores.</summary>
+/// <summary>PRV-005, PRV-006, PRV-019, PRV-020: every real adapter describes itself and is built from the values the Providers page stores.</summary>
 public class ProviderAdaptersTests
 {
-    private const string Sender = "no-reply@mail.example.test";
-
     private static readonly IReadOnlyList<IProviderAdapter> All = ProviderAdapters.All(() => new HttpClient());
 
     private static IProviderAdapter Adapter(string name) => All.Single(a => a.Name == name);
@@ -47,7 +45,7 @@ public class ProviderAdaptersTests
     {
         var adapter = Adapter(name);
 
-        var sender = adapter.CreateSender(Valid(adapter), Sender);
+        var sender = adapter.CreateSender(Valid(adapter));
 
         Assert.Equal(name, sender.Name);
         Assert.Contains(adapter.Fields, f => f.Secret);
@@ -55,7 +53,7 @@ public class ProviderAdaptersTests
 
     [Theory]
     [MemberData(nameof(Names))]
-    public void A_missing_field_or_from_address_is_refused_without_quoting_any_value(string name)
+    public void A_missing_field_is_refused_without_quoting_any_value(string name)
     {
         var adapter = Adapter(name);
         foreach (var field in adapter.Fields.Where(f => f.Choices is null && !f.Optional)) // an optional field may be empty (PRV-020)
@@ -63,13 +61,11 @@ public class ProviderAdaptersTests
             var values = Valid(adapter);
             values[field.Key] = "";
 
-            var error = Assert.Throws<ArgumentException>(() => adapter.CreateSender(values, Sender));
+            var error = Assert.Throws<ArgumentException>(() => adapter.CreateSender(values));
 
             Assert.DoesNotContain("not-a-real-value", error.Message);
             Assert.DoesNotContain("Mailgate:", error.Message);
         }
-
-        Assert.Throws<ArgumentException>(() => adapter.CreateSender(Valid(adapter), "not an address"));
     }
 
     [Theory]
@@ -94,7 +90,7 @@ public class ProviderAdaptersTests
         var values = Valid(smtp);
         values["Security"] = "None";
 
-        Assert.Contains("security", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values, Sender)).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("security", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values)).Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -139,7 +135,7 @@ public class ProviderAdaptersTests
         Assert.Equal(["Password"], smtp.Fields.Where(f => f.Secret).Select(f => f.Key));
         Assert.Equal(["SSL/TLS", "STARTTLS"], smtp.Fields.Single(f => f.Key == "Security").Choices);
         Assert.False(smtp.HasWebhooks);
-        Assert.Equal("smtp", smtp.CreateSender(Valid(smtp), Sender).Name);
+        Assert.Equal("smtp", smtp.CreateSender(Valid(smtp)).Name);
     }
 
     [Theory]
@@ -152,7 +148,7 @@ public class ProviderAdaptersTests
         var values = Valid(smtp);
         values["Port"] = port;
 
-        Assert.Contains("port", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values, Sender)).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("port", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values)).Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -193,7 +189,7 @@ public class ProviderAdaptersTests
         values.Remove(HttpProviderAdapter.DomainKeyField);
 
         Assert.Null(adapter.CreateDomainSetup(values));
-        Assert.NotNull(adapter.CreateSender(values, Sender));
+        Assert.NotNull(adapter.CreateSender(values));
         values[HttpProviderAdapter.DomainKeyField] = "not-a-real-domain-key";
         Assert.NotNull(adapter.CreateDomainSetup(values));
     }

@@ -25,7 +25,7 @@ else
             {
                 <tr>
                     <td><a href="/admin/sites/edit?id=@Uri.EscapeDataString(site.Id)">@site.Id</a><span class="sub">@site.DisplayName</span></td>
-                    <td class="wrap">@(site.FromAddress ?? "Shared")</td>
+                    <td class="wrap">@(site.FromAddress ?? "None: it cannot send")</td>
                     <td class="wrap">@(site.ReplyTo ?? "—")</td>
                     <td class="num">@site.RatePerMinute</td>
                     <td class="wrap">@(site.AllowedNetworks.Count == 0 ? "Any allowed network" : string.Join(", ", site.AllowedNetworks))</td>

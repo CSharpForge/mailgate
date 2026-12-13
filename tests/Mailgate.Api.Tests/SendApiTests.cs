@@ -93,6 +93,22 @@ public class SendApiTests : IDisposable
         Assert.Empty(_factory.Queue.Messages);
     }
 
+    // API-016: a site without a From address cannot send.
+    [Fact]
+    public async Task A_site_without_a_from_address_gets_400_naming_from_and_queues_nothing()
+    {
+        using var factory = new MailgateFactory { SiteBWithoutFromAddress = true };
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/emails") { Content = JsonContent.Create(ValidBody()) };
+        request.Headers.Add("X-Api-Key", MailgateFactory.KeyB);
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await JsonAsync(response)).GetProperty("errors").TryGetProperty("from", out _));
+        Assert.Empty(factory.Queue.Messages);
+    }
+
     [Fact]
     public async Task Malformed_json_gets_400()
     {

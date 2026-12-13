@@ -44,6 +44,12 @@ public sealed class EmailSubmissionService(
     {
         var errors = new Dictionary<string, string>(EmailRequestValidator.Validate(request));
 
+        // API-016: there is no shared From address, so a site without its own cannot send (SIT-010).
+        if (string.IsNullOrWhiteSpace(site.FromAddress))
+        {
+            errors["from"] = "This site has no From address. Set one on the admin interface's Sites page.";
+        }
+
         if (idempotencyKey is not null)
         {
             if (!IdempotencyKeys.IsValid(idempotencyKey))

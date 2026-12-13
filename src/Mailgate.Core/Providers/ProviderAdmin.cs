@@ -31,9 +31,9 @@ public sealed record ProviderChange(bool Succeeded, IReadOnlyDictionary<string, 
 }
 
 /// <summary>
-/// The From address and the providers, as the admin interface changes them (docs/specs/provider-setup.md). Every change is checked first,
+/// The providers, as the admin interface changes them (docs/specs/provider-setup.md). Every change is checked first,
 /// then stored, then the roster is rebuilt so it applies to the next send (PRV-010), then recorded in the audit log with the provider name
-/// or the new From address as target and never a secret (PRV-015).
+/// as target and never a secret (PRV-015).
 /// </summary>
 public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, IEnumerable<IProviderAdapter> adapters, IAuditLog audit, TimeProvider time)
 {
@@ -57,20 +57,6 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
     public async Task<StoredProvider?> FindAsync(string? name, CancellationToken ct = default) =>
         (await store.ListAsync(ct)).FirstOrDefault(p => string.Equals(p.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    public async Task<ProviderChange> SetSenderAsync(string? address, string caller, CancellationToken ct = default)
-    {
-        var trimmed = (address ?? string.Empty).Trim();
-        if (!EmailAddressRules.IsPlainAddress(trimmed))
-        {
-            return ProviderChange.Refused("Address", "Required: one plain email address, such as no-reply@example.com.");
-        }
-
-        await store.SetSenderAddressAsync(trimmed, ct);
-        await roster.RefreshAsync(ct);
-        await Record("sender.changed", trimmed, caller, ct);
-        return ProviderChange.Ok();
-    }
-
     public async Task<ProviderChange> AddAsync(string? type, ProviderForm form, string caller, CancellationToken ct = default)
     {
         var adapter = FindAdapter(type);
@@ -79,18 +65,12 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             return ProviderChange.Refused("Type", "Choose a provider type from the list.");
         }
 
-        var sender = await store.GetSenderAddressAsync(ct);
-        if (string.IsNullOrWhiteSpace(sender))
-        {
-            return ProviderChange.Refused("Address", "Set the From address first: every provider sends from it.");
-        }
-
         if (await FindAsync(adapter.Name, ct) is not null)
         {
             return ProviderChange.Refused("Type", $"{adapter.DisplayName} is already set up. Edit it instead.");
         }
 
-        var checkedForm = Check(adapter, form, stored: null, sender);
+        var checkedForm = Check(adapter, form, stored: null);
         if (checkedForm.Errors.Count > 0)
         {
             return ProviderChange.Refused(checkedForm.Errors);
@@ -116,13 +96,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             return ProviderChange.Missing();
         }
 
-        var sender = await store.GetSenderAddressAsync(ct);
-        if (string.IsNullOrWhiteSpace(sender))
-        {
-            return ProviderChange.Refused("Address", "Set the From address first: every provider sends from it.");
-        }
-
-        var checkedForm = Check(adapter, form, stored, sender);
+        var checkedForm = Check(adapter, form, stored);
         if (checkedForm.Errors.Count > 0)
         {
             return ProviderChange.Refused(checkedForm.Errors);
@@ -188,7 +162,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
     /// Checks every field (PRV-006). On an edit (<paramref name="stored"/> given) an empty secret keeps the stored value (PRV-007), unless the
     /// stored values cannot be read, in which case every required value must be typed again (PRV-014).
     /// </summary>
-    private static CheckedForm Check(IProviderAdapter adapter, ProviderForm form, StoredProvider? stored, string sender)
+    private static CheckedForm Check(IProviderAdapter adapter, ProviderForm form, StoredProvider? stored)
     {
         var errors = new Dictionary<string, string>();
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -300,7 +274,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
         {
             try
             {
-                adapter.CreateSender(values, sender);
+                adapter.CreateSender(values);
             }
             catch (ArgumentException ex)
             {

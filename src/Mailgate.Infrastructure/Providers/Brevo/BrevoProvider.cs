@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Mailgate.Core.Queue;
-using Mailgate.Core.Submission;
 
 namespace Mailgate.Infrastructure.Providers.Brevo;
 
@@ -11,8 +10,6 @@ public sealed class BrevoOptions
 {
     public string ApiKey { get; init; } = string.Empty;
 
-    /// <summary>The From address on the shared sending domain, authenticated in Brevo.</summary>
-    public string SenderAddress { get; init; } = string.Empty;
 }
 
 /// <summary>Sends through Brevo's transactional email API and maps its answers to dispatcher outcomes. See docs/specs/brevo.md.</summary>
@@ -48,11 +45,6 @@ public sealed class BrevoProvider : IEmailProvider
             throw new ArgumentException("The Brevo API key is missing.", nameof(options));
         }
 
-        if (!EmailAddressRules.IsPlainAddress(options.SenderAddress))
-        {
-            throw new ArgumentException("The From address is missing or invalid.", nameof(options));
-        }
-
         _http = http;
         _options = options;
     }
@@ -61,6 +53,12 @@ public sealed class BrevoProvider : IEmailProvider
 
     public async Task<SendResult> SendAsync(OutgoingEmail email, CancellationToken ct = default)
     {
+        // PRV-018: a message carries its site's From address; without one nothing is sent.
+        if (string.IsNullOrWhiteSpace(email.FromAddress))
+        {
+            return ProviderSupport.NoFromAddress;
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, "smtp/email")
         {
             Content = JsonContent.Create(ToRequest(email), options: Json),
@@ -82,7 +80,7 @@ public sealed class BrevoProvider : IEmailProvider
         var html = email.HtmlBody ?? (email.TextBody is null ? null : TextToHtml(email.TextBody));
 
         return new BrevoRequest(
-            new BrevoAddress(email.FromAddress ?? _options.SenderAddress, name),
+            new BrevoAddress(email.FromAddress!, name),
             [new BrevoAddress(email.To, null)],
             email.Subject,
             html,
