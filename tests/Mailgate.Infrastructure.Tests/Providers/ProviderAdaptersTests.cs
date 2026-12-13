@@ -36,6 +36,9 @@ public class ProviderAdaptersTests
             ["smtp2go"] = (1000, "Monthly"),
             ["elasticemail"] = (100, "Daily"),
             ["sweego"] = (100, "Daily"),
+            ["ahasend"] = (1000, "Monthly"),
+            ["maileroo"] = (3000, "Monthly"),
+            ["postmark"] = (100, "Monthly"),
             ["smtp"] = (null, "Daily"),
         }, quotas);
     }
@@ -106,6 +109,7 @@ public class ProviderAdaptersTests
         {
             "resend" => "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
             "sweego" => "c2VjcmV0LWZvci10ZXN0cy1vbmx5LW5vdC1yZWFsLXNlY3JldC1mb3ItdGVzdHM=",
+            "ahasend" => "aha-whsec-not-a-real-secret",
             _ => "not-a-real-secret",
         };
         Assert.Equal(name, adapter.CreateReceiver(secret).Provider);

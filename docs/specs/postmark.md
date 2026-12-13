@@ -1,0 +1,54 @@
+# Spec: Postmark provider adapter
+
+Status: Implemented
+ID prefix: PMK
+Owner area: src/Mailgate.Infrastructure/Providers/Postmark; src/Mailgate.Infrastructure/Providers/ProviderAdapters.cs (registration)
+
+## Purpose
+
+Sends one queued message through Postmark's email API and translates its answer into the outcomes the dispatcher understands (see queue.md). Postmark's free Developer plan sends 100 emails a month for up to 10 domains and includes event webhooks (webhooks.md HOK-120 to HOK-123).
+
+## Requirements
+
+- **PMK-001** The adapter MUST POST to `https://api.postmarkapp.com/email` with the header `X-Postmark-Server-Token: <token>`, `Accept: application/json` and a JSON body with `From` (the site's display name and the sender address), `To`, `Subject`, `HtmlBody` and `TextBody` (each only when not empty), `ReplyTo` only when set, `MessageStream` `outbound`, `TrackOpens` false and `TrackLinks` `None`. — tests: PostmarkProviderTests
+- **PMK-002** A display name MUST be reduced to letters, digits, spaces and `. - _ ' &`; when nothing is left the bare address MUST be used. — tests: PostmarkProviderTests
+- **PMK-003** A 2xx answer with `ErrorCode` 0 MUST be reported as sent with `MessageID` as the provider message id. — tests: PostmarkProviderTests
+- **PMK-004** HTTP 402, `ErrorCode` 405 (not allowed to send, out of credits), and an error `Message` that names a quota, a credit, or a sending limit that is reached or exceeded, MUST be reported as quota exhausted. — tests: PostmarkProviderTests
+- **PMK-005** `ErrorCode` 406 (inactive recipient) MUST be reported as a permanent failure. — tests: PostmarkProviderTests
+- **PMK-006** HTTP 401 and `ErrorCode` 10 (token), 400 and 401 (sender signature), 412 and 413 (account approval), 1235, 1236 and 1454 (message stream) and 1480 (IP allow list) MUST be reported as a temporary failure saying the key or account needs attention. — tests: PostmarkProviderTests
+- **PMK-007** Other errors MUST be reported as a permanent failure naming the `ErrorCode` and Postmark's `Message`. — tests: PostmarkProviderTests
+- **PMK-008** HTTP 429, 408, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: PostmarkProviderTests
+- **PMK-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body or the server token. — tests: PostmarkProviderTests
+- **PMK-010** The adapter MUST refuse to be built without a server token or with an invalid sender address, naming the setting. — tests: PostmarkProviderTests
+- **PMK-011** Adding `postmark` on the Providers page MUST be refused while its server token or the From address is missing, and its suggested limit MUST be 100 a month. — tests: ProviderAdaptersTests, ProviderAdminTests
+
+## Behaviour and edge cases
+
+- The adapter name is `postmark`. It is added on the admin interface's Providers page.
+- Free plan: 100 emails a month, no overages, up to 10 custom sending domains, event webhooks (https://postmarkapp.com/pricing, checked in the rendered table on 2026-12-13).
+- New Postmark accounts are pending approval at first; until approved, recipients must share the From domain (`ErrorCode` 412), which PMK-006 treats as the owner's to fix.
+- Tracking is switched off per message (`TrackOpens` false, `TrackLinks` `None`).
+
+## Security and privacy notes
+
+The credential is sent only in a request header to Postmark's HTTPS endpoint. It is stored encrypted (provider-setup.md) and is never
+logged or stored in a message error. Error texts are cleaned of the recipient, Reply-To, subject, bodies and credential, and shortened.
+
+## Configuration
+
+Nothing in configuration. On the admin interface's Providers page the owner enters the server API token, the limit and window (suggested: 100 a month),
+the sending domains if wanted (PRV-017), and the webhook secret (webhooks.md).
+
+## Verification
+
+Unit tests drive the adapter through a fake HTTP handler; no test calls Postmark. A real send is a manual check once the owner has an
+account, verified domains and a key.
+
+## Known limitations
+
+- Postmark documents no error code for a used-up free allowance other than 405 (not allowed to send); PMK-004 also matches the wording.
+- The free allowance is small (100 a month), so Postmark is mainly a spare.
+
+## Change log
+
+- 2026-12-13: Initial spec and implementation (PMK-001 to PMK-011), at the owner's request (free plan with more than one sending domain, provider-setup.md PRV-019).

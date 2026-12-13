@@ -1,8 +1,6 @@
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Submission;
 
@@ -27,12 +25,6 @@ public sealed class SweegoProvider : IEmailProvider
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
-
-    /// <summary>SWG-005: a quota, a credit, or a sending limit that is reached or exceeded (not "limited to 5 headers").</summary>
-    private static readonly Regex AboutQuota = new(
-        @"quota|credit|limit\s+(?:is\s+|has\s+been\s+)?(?:reached|exceeded)|(?:daily|monthly|sending)\s+limit",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-        TimeSpan.FromMilliseconds(100));
 
     private readonly HttpClient _http;
     private readonly SweegoOptions _options;
@@ -65,7 +57,7 @@ public sealed class SweegoProvider : IEmailProvider
                     "sweego",
                     [new SweegoAddress(email.To)],
                     // PRV-018: the site's own From address when the message has one, else the shared one.
-                    new SweegoAddress(email.FromAddress ?? _options.SenderAddress, SafeName(email.FromName)),
+                    new SweegoAddress(email.FromAddress ?? _options.SenderAddress, ProviderText.SafeName(email.FromName)),
                     email.Subject,
                     string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,
                     string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,
@@ -82,22 +74,6 @@ public sealed class SweegoProvider : IEmailProvider
         });
     }
 
-    /// <summary>The display name reduced to safe characters (SWG-002); null when nothing is left.</summary>
-    private static string? SafeName(string name)
-    {
-        var safe = new StringBuilder();
-        foreach (var c in name)
-        {
-            if (char.IsLetterOrDigit(c) || c is ' ' or '.' or '-' or '_' or '\'' or '&')
-            {
-                safe.Append(c);
-            }
-        }
-
-        var text = safe.ToString().Trim();
-        return text.Length == 0 ? null : text;
-    }
-
     private async Task<SendResult> ClassifyAsync(HttpResponseMessage response, OutgoingEmail email, CancellationToken ct)
     {
         var status = (int)response.StatusCode;
@@ -109,7 +85,7 @@ public sealed class SweegoProvider : IEmailProvider
         }
 
         var detail = ErrorText(text);
-        var aboutQuota = detail is not null && AboutQuota.IsMatch(detail);
+        var aboutQuota = ProviderText.SpeaksOfQuota(detail);
 
         if (status == 402 || (status is >= 400 and < 500 && aboutQuota))
         {

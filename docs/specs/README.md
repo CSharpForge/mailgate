@@ -39,6 +39,9 @@ or the code is out of date.
 | [mailgun.md](mailgun.md) | MGN | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [mailersend.md](mailersend.md) | MSD | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [mailjet.md](mailjet.md) | MLJ | Mailjet provider adapter and its error mapping |
+| [ahasend.md](ahasend.md) | AHS | AhaSend provider adapter and its error mapping |
+| [maileroo.md](maileroo.md) | MLR | Maileroo provider adapter and its error mapping |
+| [postmark.md](postmark.md) | PMK | Postmark provider adapter and its error mapping |
 | [sweego.md](sweego.md) | SWG | Sweego provider adapter and its error mapping |
 | [mailtrap.md](mailtrap.md) | MTR | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
 | [resend.md](resend.md) | RSD | Resend provider adapter and its error mapping |

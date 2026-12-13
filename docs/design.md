@@ -14,7 +14,7 @@ One service that all of a person's sites call to send email, so providers, templ
 
 ## Provider rotation
 
-Providers: Brevo, Mailjet, Resend, SMTP2GO, Elastic Email, Sweego and any SMTP server; only providers whose free plan can send for more than one domain (Mailtrap, Mailgun and MailerSend were removed for allowing one). One account per provider; no extra accounts to multiply a quota.
+Providers: Brevo, Mailjet, Resend, SMTP2GO, Elastic Email, Sweego, AhaSend, Maileroo, Postmark and any SMTP server; only providers whose free plan can send for more than one domain (Mailtrap, Mailgun and MailerSend were removed for allowing one). One account per provider; no extra accounts to multiply a quota.
 
 - Ordered priority list. Each provider has a quota policy: limit, window (daily or monthly) and reset time and time zone.
 - The gateway counts sends per provider per window. It uses the first provider in priority order that still has budget.

@@ -2,9 +2,12 @@ using Mailgate.Core.Providers;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Rotation;
 using Mailgate.Core.Webhooks;
+using Mailgate.Infrastructure.Providers.AhaSend;
 using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Providers.ElasticEmail;
+using Mailgate.Infrastructure.Providers.Maileroo;
 using Mailgate.Infrastructure.Providers.Mailjet;
+using Mailgate.Infrastructure.Providers.Postmark;
 using Mailgate.Infrastructure.Providers.Resend;
 using Mailgate.Infrastructure.Providers.Smtp;
 using Mailgate.Infrastructure.Providers.Smtp2go;
@@ -156,6 +159,73 @@ public sealed class SweegoAdapter(Func<HttpClient> http) : HttpProviderAdapter(h
     public override IWebhookReceiver CreateReceiver(string secret) => new SweegoWebhookReceiver(secret);
 }
 
+/// <summary>Free plan: 1,000 a month, 3 domains, signed webhooks (docs/specs/ahasend.md).</summary>
+public sealed class AhaSendAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
+{
+    private static readonly Uri BaseAddress = new("https://api.ahasend.com/");
+
+    public override string Name => AhaSendProvider.ProviderName;
+
+    public override string DisplayName => "AhaSend";
+
+    public override IReadOnlyList<ProviderField> Fields { get; } =
+    [
+        new("AccountId", "Account ID", Secret: false, "AhaSend: Account settings."),
+        Secret("ApiKey", "API key", "AhaSend: Credentials, API Key v2, allowed to send for your domains."),
+    ];
+
+    public override QuotaPolicy SuggestedQuota { get; } = new(1000, QuotaWindow.Monthly);
+
+    public override string? WebhookSecretHint => "The webhook's secret shown in AhaSend (starts with aha-whsec-).";
+
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
+        new AhaSendProvider(Client(BaseAddress), new AhaSendOptions { AccountId = Value(values, "AccountId"), ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
+
+    public override IWebhookReceiver CreateReceiver(string secret) => new AhaSendWebhookReceiver(secret);
+}
+
+/// <summary>Free plan: 3,000 a month, 2 domains, signed webhooks (docs/specs/maileroo.md).</summary>
+public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
+{
+    private static readonly Uri BaseAddress = new("https://smtp.maileroo.com/api/v2/");
+
+    public override string Name => MailerooProvider.ProviderName;
+
+    public override string DisplayName => "Maileroo";
+
+    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ApiKey", "Sending key", "Maileroo: Domains, Sending Keys.")];
+
+    public override QuotaPolicy SuggestedQuota { get; } = new(3000, QuotaWindow.Monthly);
+
+    public override string? WebhookSecretHint => "The webhook's shared secret shown in Maileroo.";
+
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
+        new MailerooProvider(Client(BaseAddress), new MailerooOptions { ApiKey = Value(values, "ApiKey"), SenderAddress = senderAddress });
+
+    public override IWebhookReceiver CreateReceiver(string secret) => new MailerooWebhookReceiver(secret);
+}
+
+/// <summary>Free plan: 100 a month, up to 10 domains, webhooks with Basic authentication (docs/specs/postmark.md).</summary>
+public sealed class PostmarkAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
+{
+    private static readonly Uri BaseAddress = new("https://api.postmarkapp.com/");
+
+    public override string Name => PostmarkProvider.ProviderName;
+
+    public override string DisplayName => "Postmark";
+
+    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ServerToken", "Server API token", "Postmark: your server, API Tokens.")];
+
+    public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Monthly);
+
+    public override string? WebhookSecretHint => "Make one up and put it in the webhook URL as the Basic password: https://mailgate:<secret>@<host>/webhooks/postmark.";
+
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values, string senderAddress) =>
+        new PostmarkProvider(Client(BaseAddress), new PostmarkOptions { ServerToken = Value(values, "ServerToken"), SenderAddress = senderAddress });
+
+    public override IWebhookReceiver CreateReceiver(string secret) => new PostmarkWebhookReceiver(secret);
+}
+
 /// <summary>No webhooks: Elastic Email's free plan has none (docs/specs/elasticemail.md).</summary>
 public sealed class ElasticEmailAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
 {
@@ -251,6 +321,9 @@ public static class ProviderAdapters
         new Smtp2goAdapter(http),
         new ElasticEmailAdapter(http),
         new SweegoAdapter(http),
+        new AhaSendAdapter(http),
+        new MailerooAdapter(http),
+        new PostmarkAdapter(http),
         new SmtpAdapter(),
     ];
 }
