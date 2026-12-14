@@ -6,8 +6,6 @@ namespace Mailgate.Infrastructure.Providers.Brevo;
 /// <summary>Brevo's sender domains API with the account's API key (brevo.md BRV-013, BRV-014).</summary>
 internal sealed class BrevoDomainSetup(HttpClient http, string apiKey) : HttpDomainSetup(http, "Brevo", apiKey)
 {
-    private static readonly (string Key, string Purpose)[] RecordKeys = [("brevo_code", "Ownership"), ("dkim_record", "DKIM"), ("dmarc_record", "DMARC")];
-
     public override Task<DomainStatus> GetAsync(string domain, CancellationToken ct = default) => Run(ct, () => ReadAsync(domain, ct));
 
     public override Task<DomainStatus> AddAsync(string domain, CancellationToken ct = default) => Run(ct, async () =>
@@ -52,17 +50,29 @@ internal sealed class BrevoDomainSetup(HttpClient http, string apiKey) : HttpDom
         }
 
         var dns = JsonRead.Get(answer.Body, "dns_records") ?? throw new JsonException("No dns_records.");
+        // Every entry is read, not a fixed list: the live API asks for DKIM as two CNAMEs under keys
+        // (dkim1Record, dkim2Record) that Brevo's reference does not document (BRV-013).
         var records = new List<RequiredRecord>();
-        foreach (var (key, purpose) in RecordKeys)
+        if (dns.ValueKind == JsonValueKind.Object)
         {
-            if (JsonRead.Get(dns, key) is { } entry
-                && JsonRead.Text(entry, "type") is { Length: > 0 } type
-                && JsonRead.Text(entry, "value") is { Length: > 0 } value)
+            foreach (var property in dns.EnumerateObject())
             {
-                records.Add(Record(type, JsonRead.Text(entry, "host_name") ?? "@", value, purpose));
+                if (property.Value.ValueKind == JsonValueKind.Object
+                    && JsonRead.Text(property.Value, "type") is { Length: > 0 } type
+                    && JsonRead.Text(property.Value, "value") is { Length: > 0 } value)
+                {
+                    var host = JsonRead.Text(property.Value, "host_name");
+                    records.Add(Record(type, string.IsNullOrWhiteSpace(host) ? "@" : host, value, Purpose(property.Name)));
+                }
             }
         }
 
         return new DomainStatus(JsonRead.Flag(answer.Body, "authenticated") ? DomainState.Verified : DomainState.Pending, records);
     }
+
+    private static string Purpose(string key) =>
+        key.Contains("dkim", StringComparison.OrdinalIgnoreCase) ? "DKIM"
+        : key.Contains("dmarc", StringComparison.OrdinalIgnoreCase) ? "DMARC"
+        : key.Contains("code", StringComparison.OrdinalIgnoreCase) ? "Ownership"
+        : "DNS";
 }

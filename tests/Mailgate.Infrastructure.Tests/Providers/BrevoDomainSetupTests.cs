@@ -49,6 +49,32 @@ public class BrevoDomainSetupTests
     }
 
     [Fact]
+    public async Task Every_record_in_dns_records_is_read_including_dkim_cnames_the_docs_do_not_list()
+    {
+        // Brevo's live API (2026-12-13) asks for two DKIM CNAMEs under keys its reference does not document.
+        var api = new DomainApi().On("GET", Path, """
+            {"domain":"example.test","verified":false,"authenticated":false,"dns_records":{
+              "brevo_code":{"host_name":"@","type":"TXT","value":"brevo-code:abc123","status":false},
+              "dkim1Record":{"host_name":"brevo1._domainkey","type":"CNAME","value":"b1.example-test.dkim.brevo.com","status":false},
+              "dkim2Record":{"host_name":"brevo2._domainkey","type":"CNAME","value":"b2.example-test.dkim.brevo.com","status":false},
+              "dkim_record":{"host_name":"","type":"","value":"","status":false},
+              "dmarc_record":{"host_name":"_dmarc","type":"TXT","value":"v=DMARC1; p=none","status":true},
+              "note":"not a record"}}
+            """);
+
+        var status = await Setup(api).GetAsync("example.test");
+
+        Assert.Equal(
+            [
+                ("TXT", "@", "brevo-code:abc123", "Ownership"),
+                ("CNAME", "brevo1._domainkey", "b1.example-test.dkim.brevo.com", "DKIM"),
+                ("CNAME", "brevo2._domainkey", "b2.example-test.dkim.brevo.com", "DKIM"),
+                ("TXT", "_dmarc", "v=DMARC1; p=none", "DMARC"),
+            ],
+            DomainApi.Records(status));
+    }
+
+    [Fact]
     public async Task Adding_a_domain_brevo_has_already_reads_it()
     {
         var api = new DomainApi()

@@ -15,10 +15,10 @@
 }
 <partial name="_Errors" model="Model.Errors" />
 <section class="panel">
-    <header class="panel-head"><h2>Your sending domains</h2><p>The domains of the shared From address, the sites' own From addresses and the providers' sending domains.</p></header>
+    <header class="panel-head"><h2>Your sending domains</h2><p>The domains of your sites' From addresses and the providers' sending domains.</p></header>
 @if (Model.Domains.Count == 0)
 {
-    <div class="empty"><strong>No domains yet</strong>Set a From address on the Providers or Sites page, or open a domain below.</div>
+    <div class="empty"><strong>No domains yet</strong>Set a site's From address on the Sites page, or open a domain below.</div>
 }
 else
 {
