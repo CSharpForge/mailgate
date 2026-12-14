@@ -26,6 +26,8 @@ happened.
 - **CLN-012** The address MUST be absolute and https (http is allowed only for localhost); the API key MUST be set; retries MUST be 0 to 10; the timeout MUST be positive. Anything else MUST fail with a message naming the setting. — tests: MailgateClientOptionsTests
 - **CLN-013** `AddMailgateClient` MUST register `IMailgateClient`, bind the `Mailgate` configuration section (or a given one), validate the settings when the application starts, and keep a path in the address (for example `https://host/mail/`). — tests: ClientRegistrationTests, MailgateClientTests
 - **CLN-014** Against a real mailgate API the client MUST send, report status, and surface invalid, suppressed and wrongly keyed requests as specified above. — tests: ClientEndToEndTests
+- **CLN-015** Pushing a tag `client-v<major>.<minor>.<patch>` MUST run the client tests, then pack `Mailgate.Client` and `Mailgate.Client.Identity` at that version and publish both to the repository owner's GitHub Packages NuGet feed (`.github/workflows/publish-client.yml`). No other push or event MUST publish, and a tag that is not a version MUST fail without publishing. — tests: PackagePublishingTests
+- **CLN-016** The publishing workflow MUST use only the workflow's own `GITHUB_TOKEN`, with read access to the code and write access to packages; no stored token publishes. — tests: PackagePublishingTests
 
 ## Behaviour and edge cases
 
@@ -46,16 +48,24 @@ localhost so keys are not sent in clear text.
 
 See above. The package targets .NET 10 and uses the ASP.NET Core shared framework.
 
+## Installing the packages
+
+Sites restore the packages from `https://nuget.pkg.github.com/CSharpForge/index.json`. GitHub Packages accepts only a personal access
+token (classic) for NuGet installs, so each site needs one with the `read:packages` scope only. It is a secret: it goes in an environment
+variable read by the site's `nuget.config` (`%VAR%` syntax, also on Linux) or, in Docker builds, a build secret, never in a repository
+or an image layer. Use package source mapping so only `Mailgate.*` is looked up on that feed.
+
 ## Verification
 
-Unit tests use a scripted HTTP handler. `ClientEndToEndTests` run the client against the real mailgate API in memory, including a
+Unit tests use a scripted HTTP handler. `PackagePublishingTests` read the publishing workflow. `ClientEndToEndTests` run the client against the real mailgate API in memory, including a
 lost answer that forces a retry.
 
 ## Known limitations
 
-- Distribution is by project reference or a package built with `dotnet pack`; nothing is published to a public package feed.
+- Packages are published only to GitHub Packages (CLN-015), not to nuget.org; installing needs a classic token with `read:packages`.
 - No local queue: if mailgate is down for longer than the retries, the call throws and the site decides what to do.
 
 ## Change log
 
 - 2026-12-04: Initial spec and implementation (CLN-001 to CLN-014).
+- 2026-12-13: CLN-015 and CLN-016 added at the owner's request: the packages are published to GitHub Packages by a GitHub Actions workflow, so sites built in Docker on other machines can restore them.

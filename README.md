@@ -97,14 +97,34 @@ Mailgate is built for one owner and their own sites, so it is closed by default.
 Two small libraries live in this repository: `Mailgate.Client` (a typed client with safe retries) and `Mailgate.Client.Identity`
 (makes ASP.NET Core Identity send its emails through mailgate). Both target .NET 10.
 
-1. Give your site the library. Build the packages once and add the folder as a package source (nothing is published publicly):
+1. Give your site the library. The packages are published to GitHub Packages by pushing a tag `client-v<version>` (workflow
+   `.github/workflows/publish-client.yml`, spec [docs/specs/client.md](docs/specs/client.md)). GitHub asks for a personal access token
+   (classic) with only the `read:packages` scope to install them. Add a `nuget.config` next to the site's solution that reads the token
+   from an environment variable and maps only `Mailgate.*` to that feed:
 
-   ```bash
-   dotnet pack src/Mailgate.Client -c Release -o ~/mailgate-packages -p:Version=0.1.0
-   dotnet pack src/Mailgate.Client.Identity -c Release -o ~/mailgate-packages -p:Version=0.1.0
-   dotnet nuget add source ~/mailgate-packages --name mailgate
-   dotnet add package Mailgate.Client.Identity   # also brings Mailgate.Client; use Mailgate.Client alone if the site has no Identity
+   ```xml
+   <configuration>
+     <packageSources>
+       <clear />
+       <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+       <add key="mailgate" value="https://nuget.pkg.github.com/CSharpForge/index.json" />
+     </packageSources>
+     <packageSourceCredentials>
+       <mailgate>
+         <add key="Username" value="YOUR_GITHUB_USER_NAME" />
+         <add key="ClearTextPassword" value="%MAILGATE_PACKAGES_TOKEN%" />
+       </mailgate>
+     </packageSourceCredentials>
+     <packageSourceMapping>
+       <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+       <packageSource key="mailgate"><package pattern="Mailgate.*" /></packageSource>
+     </packageSourceMapping>
+   </configuration>
    ```
+
+   Then `dotnet add package Mailgate.Client.Identity` (it also brings `Mailgate.Client`; use `Mailgate.Client` alone if the site has
+   no Identity). In a Dockerfile, pass the token as a build secret
+   (`RUN --mount=type=secret,id=mailgate_packages_token,env=MAILGATE_PACKAGES_TOKEN dotnet restore ...`), never as a build argument.
 
 2. In `Program.cs`:
 

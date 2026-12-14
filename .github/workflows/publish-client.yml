@@ -1,0 +1,45 @@
+# Publishes Mailgate.Client and Mailgate.Client.Identity to this repository owner's GitHub Packages NuGet feed
+# (spec: docs/specs/client.md, CLN-015 and CLN-016). Start it by pushing a tag such as client-v0.1.0.
+name: Publish client packages
+
+on:
+  push:
+    tags:
+      - 'client-v*'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read the version from the tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#client-v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "The tag must be client-v<major>.<minor>.<patch>, for example client-v0.1.0."
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Test the clients
+        run: dotnet test tests/Mailgate.Client.Tests -c Release
+
+      - name: Pack
+        run: |
+          dotnet pack src/Mailgate.Client -c Release -o out -p:Version="$VERSION"
+          dotnet pack src/Mailgate.Client.Identity -c Release -o out -p:Version="$VERSION"
+
+      - name: Publish
+        run: >-
+          dotnet nuget push "out/*.nupkg"
+          --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
+          --api-key "${{ secrets.GITHUB_TOKEN }}"
