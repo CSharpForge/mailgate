@@ -10,7 +10,6 @@ using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Providers.Maileroo;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Resend;
-using Mailgate.Infrastructure.Providers.Smtp;
 
 namespace Mailgate.Infrastructure.Providers;
 
@@ -289,78 +288,6 @@ public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter
     }
 }
 
-/// <summary>
-/// Any SMTP server with TLS: a mailbox at the domain's mail host, a company server or a relay (docs/specs/smtp.md). It sends over SMTP with MailKit rather than HTTP, so it has no use
-/// for the HttpClient factory, and SMTP gives no delivery reports, so it has no webhooks.
-/// </summary>
-public sealed class SmtpAdapter(Func<ISmtpSession>? sessions = null) : IProviderAdapter
-{
-    public const string SslOnConnect = "SSL/TLS";
-    public const string StartTls = "STARTTLS";
-
-    private readonly Func<ISmtpSession> _sessions = sessions ?? (() => new MailKitSmtpSession());
-
-    public string Name => SmtpProvider.ProviderName;
-
-    public string DisplayName => "SMTP server";
-
-    public IReadOnlyList<ProviderField> Fields { get; } =
-    [
-        new("Host", "Server", Secret: false, "The SMTP server's host name, as your mail host documents it, for example smtp.example.com."),
-        new("Port", "Port", Secret: false, "Usually 465 with SSL/TLS, or 587 with STARTTLS."),
-        new("Security", "Encryption", Secret: false, "Plain, unencrypted SMTP is not offered.", [SslOnConnect, StartTls]),
-        new("UserName", "User name", Secret: false, "Usually the full mailbox address."),
-        new("Password", "Password", Secret: true, "The password for that user name."),
-    ];
-
-    /// <summary>No limit: servers allow very different amounts, so mailgate sends until the server answers that its limit is reached (ROT-014).</summary>
-    public QuotaPolicy SuggestedQuota { get; } = new(null, QuotaWindow.Daily);
-
-    public bool HasWebhooks => false;
-
-    public string? WebhookSecretHint => null;
-
-    public IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values)
-    {
-        if (!int.TryParse(values.GetValueOrDefault("Port"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port))
-        {
-            throw new ArgumentException("The SMTP port must be a number from 1 to 65535 (usually 465 or 587).", nameof(values));
-        }
-
-        var security = values.GetValueOrDefault("Security") switch
-        {
-            SslOnConnect => SmtpSecurity.SslOnConnect,
-            StartTls => SmtpSecurity.StartTls,
-            _ => throw new ArgumentException("The SMTP security must be SSL/TLS or STARTTLS.", nameof(values)),
-        };
-
-        return new SmtpProvider(_sessions, new SmtpOptions
-        {
-            Host = values.GetValueOrDefault("Host") ?? string.Empty,
-            Port = port,
-            Security = security,
-            UserName = values.GetValueOrDefault("UserName") ?? string.Empty,
-            Password = values.GetValueOrDefault("Password") ?? string.Empty,
-        });
-    }
-
-    public IWebhookReceiver CreateReceiver(string secret) =>
-        throw new ArgumentException("SMTP gives no delivery reports, so it has no webhooks.", nameof(secret));
-
-    /// <summary>SMT-013: sign in and disconnect, sending nothing.</summary>
-    public async Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
-    {
-        try
-        {
-            return await ((SmtpProvider)CreateSender(values)).CheckSignInAsync(ct);
-        }
-        catch (ArgumentException)
-        {
-            return KeyCheck.Unreachable("The SMTP settings could not be read for a check.");
-        }
-    }
-}
-
 /// <summary>Every real adapter, for registration.</summary>
 public static class ProviderAdapters
 {
@@ -371,6 +298,5 @@ public static class ProviderAdapters
         new ResendAdapter(http),
         new AhaSendAdapter(http),
         new MailerooAdapter(http),
-        new SmtpAdapter(),
     ];
 }

@@ -1,10 +1,12 @@
 # Spec: SMTP provider adapter
 
-Status: Implemented
+Status: Deprecated
 ID prefix: SMT
-Owner area: src/Mailgate.Infrastructure/Providers/Smtp; src/Mailgate.Infrastructure/Providers/ProviderAdapters.cs (registration)
+Owner area: none (removed 2026-12-13)
 
 ## Purpose
+
+**Removed on 2026-12-13, at the owner's request** (one SMTP server per mailgate could not serve several domains, it gives no delivery reports, and the API providers cover both sites). The adapter, its MailKit session and their tests were deleted; this spec is kept so its requirement IDs are not reused.
 
 Sends one queued message through any SMTP server the owner already has (a mailbox at the domain's mail host, a company mail server, or an
 SMTP relay service), and translates the server's answer into the outcomes the dispatcher understands (see queue.md): sent, quota exhausted, temporary
@@ -12,19 +14,19 @@ failure, permanent failure. When the server is the domain's own mail host, its e
 
 ## Requirements
 
-- **SMT-001** The adapter MUST connect to the configured host and port with TLS, either from the start (`SSL/TLS`, usually port 465) or by STARTTLS (`STARTTLS`, usually port 587). It MUST NOT send over an unencrypted connection, and the server's certificate MUST be validated. — tests: SmtpProviderTests
-- **SMT-002** It MUST authenticate with the configured user name and password before sending. — tests: SmtpProviderTests
-- **SMT-003** The message MUST have the From address with the site's display name, the single recipient, a Reply-To only when one is set, the subject, and the bodies: text only, HTML only, or both as `multipart/alternative`. — tests: SmtpProviderTests
-- **SMT-004** A message the server accepts MUST be reported as sent, with the message's `Message-Id` as the provider message id. — tests: SmtpProviderTests
-- **SMT-005** A temporary (4xx) reply whose text speaks of a limit, quota, rate or too many messages MUST be reported as quota exhausted, so rotation moves on. Any other 4xx reply MUST be reported as a temporary failure. — tests: SmtpProviderTests
-- **SMT-006** A failed authentication MUST be reported as a temporary failure saying the account needs attention, so messages wait instead of being lost. — tests: SmtpProviderTests
-- **SMT-007** A permanent (5xx) reply to the sender, the recipient or the message MUST be reported as a permanent failure naming the reply code. — tests: SmtpProviderTests
-- **SMT-008** A connection error, a TLS failure, a protocol error and a timeout (30 seconds) MUST be reported as temporary failures. A cancellation the caller asked for MUST propagate. — tests: SmtpProviderTests
-- **SMT-009** Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body, the user name or the password. — tests: SmtpProviderTests
-- **SMT-010** The adapter MUST refuse to be built without a plain host name, a port from 1 to 65535, a security choice of `SSL/TLS` or `STARTTLS`, a user name and a password; the Providers page MUST name the field (provider-setup.md). — tests: SmtpProviderTests, ProviderAdaptersTests
-- **SMT-011** Each send MUST use its own connection, closed afterwards (with QUIT) whatever the outcome. — tests: SmtpProviderTests
-- **SMT-012** SMTP has no webhooks: the provider MUST have no webhook endpoint and the page MUST NOT ask for a webhook secret. — tests: ProviderAdaptersTests
-- **SMT-013** The key check (PRV-021) MUST connect with the chosen encryption, sign in and disconnect, sending nothing: a refused sign-in means the password or user name is refused (field `Password`); a server that cannot be reached or a TLS failure means the check could not be made. — tests: ProviderKeyCheckTests
+- **SMT-001** ~~The adapter MUST connect to the configured host and port with TLS, either from the start (`SSL/TLS`, usually port 465) or by STARTTLS (`STARTTLS`, usually port 587). It MUST NOT send over an unencrypted connection, and the server's certificate MUST be validated.~~ (removed 2026-12-13) — tests: manual
+- **SMT-002** ~~It MUST authenticate with the configured user name and password before sending.~~ (removed 2026-12-13) — tests: manual
+- **SMT-003** ~~The message MUST have the From address with the site's display name, the single recipient, a Reply-To only when one is set, the subject, and the bodies: text only, HTML only, or both as `multipart/alternative`.~~ (removed 2026-12-13) — tests: manual
+- **SMT-004** ~~A message the server accepts MUST be reported as sent, with the message's `Message-Id` as the provider message id.~~ (removed 2026-12-13) — tests: manual
+- **SMT-005** ~~A temporary (4xx) reply whose text speaks of a limit, quota, rate or too many messages MUST be reported as quota exhausted, so rotation moves on. Any other 4xx reply MUST be reported as a temporary failure.~~ (removed 2026-12-13) — tests: manual
+- **SMT-006** ~~A failed authentication MUST be reported as a temporary failure saying the account needs attention, so messages wait instead of being lost.~~ (removed 2026-12-13) — tests: manual
+- **SMT-007** ~~A permanent (5xx) reply to the sender, the recipient or the message MUST be reported as a permanent failure naming the reply code.~~ (removed 2026-12-13) — tests: manual
+- **SMT-008** ~~A connection error, a TLS failure, a protocol error and a timeout (30 seconds) MUST be reported as temporary failures. A cancellation the caller asked for MUST propagate.~~ (removed 2026-12-13) — tests: manual
+- **SMT-009** ~~Failure details MUST NOT contain the recipient, the Reply-To address, the subject, a body, the user name or the password.~~ (removed 2026-12-13) — tests: manual
+- **SMT-010** ~~The adapter MUST refuse to be built without a plain host name, a port from 1 to 65535, a security choice of `SSL/TLS` or `STARTTLS`, a user name and a password; the Providers page MUST name the field (provider-setup.md).~~ (removed 2026-12-13) — tests: manual
+- **SMT-011** ~~Each send MUST use its own connection, closed afterwards (with QUIT) whatever the outcome.~~ (removed 2026-12-13) — tests: manual
+- **SMT-012** ~~SMTP has no webhooks: the provider MUST have no webhook endpoint and the page MUST NOT ask for a webhook secret.~~ (removed 2026-12-13) — tests: manual
+- **SMT-013** ~~The key check (PRV-021) MUST connect with the chosen encryption, sign in and disconnect, sending nothing: a refused sign-in means the password or user name is refused (field `Password`); a server that cannot be reached or a TLS failure means the check could not be made.~~ (removed 2026-12-13) — tests: manual
 
 ## Behaviour and edge cases
 
@@ -78,3 +80,4 @@ against the owner's real server once credentials are entered: send one message f
 - 2026-12-12: Messages may carry their site's own From address (provider-setup.md PRV-018), also used for the Message-ID domain; noted the mailbox's own sending rules. No SMT requirement changed.
 - 2026-12-12: Made generic at the owner's request: the page's hints and the spec no longer assume IONOS, and the server starts with no limit (provider-rotation.md ROT-014). No requirement changed.
 - 2026-12-12: New spec and adapter (SMT-001 to SMT-012), at the owner's request, so an existing mailbox such as IONOS can send for mailgate.
+- 2026-12-13: Removed at the owner's request; every requirement struck through, the adapter and its tests deleted (provider-setup.md PRV-019).

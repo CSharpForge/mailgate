@@ -35,8 +35,7 @@ provider as able to send for the domain once it reports the domain verified.
 ## Behaviour and edge cases
 
 - Which adapters can set up domains, and which credential each uses, is in each adapter's spec: Brevo (BRV), Mailjet (MLJ), Resend
-  (RSD), AhaSend (AHS), Maileroo (MLR). The
-  SMTP server has no API.
+  (RSD), AhaSend (AHS), Maileroo (MLR).
 - Providers ask only for the records they require. Optional records (link tracking, a provider's MX at the apex for inbound mail)
   are not asked for, because mailgate does not track opens or clicks and the domains keep their own mail servers.
 - The plan is worked out from what each provider reports and what the zone holds at that moment; a provider whose state is Failed

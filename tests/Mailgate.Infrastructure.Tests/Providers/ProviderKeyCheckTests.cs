@@ -1,16 +1,13 @@
 using System.Net;
 using System.Text;
-using MailKit.Security;
 using Mailgate.Core.Providers;
 using Mailgate.Infrastructure.Providers;
-using Mailgate.Infrastructure.Providers.Smtp;
-using MimeKit;
 
 namespace Mailgate.Infrastructure.Tests.Providers;
 
 /// <summary>
-/// PRV-021 and BRV-015, MLJ-013, RSD-015, AHS-015, MLR-014, SMT-013: each adapter checks its keys with one read-only request,
-/// through a fake HTTP handler (or a fake SMTP session). Nothing is sent and no message contains a key.
+/// PRV-021 and BRV-015, MLJ-013, RSD-015, AHS-015, MLR-014: each adapter checks its keys with one read-only request,
+/// through a fake HTTP handler. Nothing is sent and no message contains a key.
 /// </summary>
 public class ProviderKeyCheckTests
 {
@@ -136,62 +133,5 @@ public class ProviderKeyCheckTests
         Assert.Contains("network", (await new BrevoAdapter(down.Http).CheckKeysAsync(Values(("ApiKey", Key)))).Message);
         Assert.Contains("in time", (await new BrevoAdapter(slow.Http).CheckKeysAsync(Values(("ApiKey", Key)))).Message);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new BrevoAdapter(slow.Http).CheckKeysAsync(Values(("ApiKey", Key)), cts.Token));
-    }
-
-    private static Dictionary<string, string> Smtp() => new()
-    {
-        ["Host"] = "smtp.example.test", ["Port"] = "587", ["Security"] = SmtpAdapter.StartTls, ["UserName"] = "user@example.test", ["Password"] = Key,
-    };
-
-    [Fact]
-    public async Task Smtp_signs_in_and_disconnects_without_sending()
-    {
-        var session = new CheckSession();
-
-        var check = await new SmtpAdapter(() => session).CheckKeysAsync(Smtp());
-
-        Assert.Equal(KeyCheckOutcome.Works, check.Outcome);
-        Assert.Equal(["connect smtp.example.test:587", "auth user@example.test", "quit"], session.Calls);
-    }
-
-    [Fact]
-    public async Task Smtp_refuses_a_rejected_sign_in_and_calls_a_connection_failure_unreachable()
-    {
-        var refused = await new SmtpAdapter(() => new CheckSession { Fail = new AuthenticationException("535 bad password " + Key) }).CheckKeysAsync(Smtp());
-        var down = await new SmtpAdapter(() => new CheckSession { Fail = new IOException("connection reset") }).CheckKeysAsync(Smtp());
-
-        Assert.Equal((KeyCheckOutcome.Refused, "Password"), (refused.Outcome, refused.Field));
-        NoKeyIn(refused);
-        Assert.Equal(KeyCheckOutcome.Unreachable, down.Outcome);
-    }
-
-    /// <summary>An SMTP session that records the conversation and can fail at sign-in. It refuses to send.</summary>
-    private sealed class CheckSession : ISmtpSession
-    {
-        public Exception? Fail { get; init; }
-
-        public List<string> Calls { get; } = [];
-
-        public Task ConnectAsync(string host, int port, SmtpSecurity security, CancellationToken ct)
-        {
-            Calls.Add($"connect {host}:{port}");
-            return Task.CompletedTask;
-        }
-
-        public Task AuthenticateAsync(string userName, string password, CancellationToken ct)
-        {
-            Calls.Add("auth " + userName);
-            return Fail is null ? Task.CompletedTask : Task.FromException(Fail);
-        }
-
-        public Task SendAsync(MimeMessage message, CancellationToken ct) => throw new InvalidOperationException("A key check must not send.");
-
-        public Task DisconnectAsync(CancellationToken ct)
-        {
-            Calls.Add("quit");
-            return Task.CompletedTask;
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

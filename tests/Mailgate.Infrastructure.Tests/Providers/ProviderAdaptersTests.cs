@@ -33,7 +33,6 @@ public class ProviderAdaptersTests
             ["resend"] = (100, "Daily"),
             ["ahasend"] = (1000, "Monthly"),
             ["maileroo"] = (3000, "Monthly"),
-            ["smtp"] = (null, "Daily"),
         }, quotas);
     }
 
@@ -80,30 +79,16 @@ public class ProviderAdaptersTests
     [InlineData("smtp2go")]
     [InlineData("sweego")]
     [InlineData("postmark")]
+    [InlineData("smtp")]
     public void Providers_the_owner_removed_are_not_offered(string name) =>
         Assert.DoesNotContain(All, a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    [Fact]
-    public void Smtp_refuses_an_encryption_that_is_not_one_of_its_choices()
-    {
-        var smtp = Adapter("smtp");
-        var values = Valid(smtp);
-        values["Security"] = "None";
-
-        Assert.Contains("security", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values)).Message, StringComparison.OrdinalIgnoreCase);
-    }
-
     [Theory]
     [MemberData(nameof(Names))]
-    public void Each_adapter_with_webhooks_builds_its_receiver_and_smtp_has_none(string name)
+    public void Each_adapter_has_webhooks_and_builds_its_receiver(string name)
     {
         var adapter = Adapter(name);
-        if (!adapter.HasWebhooks)
-        {
-            Assert.Equal("smtp", name);
-            Assert.Throws<ArgumentException>(() => adapter.CreateReceiver("anything"));
-            return;
-        }
+        Assert.True(adapter.HasWebhooks);
 
         var secret = name switch
         {
@@ -123,41 +108,6 @@ public class ProviderAdaptersTests
         var error = Assert.Throws<ArgumentException>(() => Adapter("resend").CreateReceiver(secret));
 
         Assert.DoesNotContain(secret, error.Message);
-    }
-
-    [Fact]
-    public void Smtp_asks_for_host_port_security_user_name_and_password_and_offers_only_encrypted_choices()
-    {
-        var smtp = Adapter("smtp");
-
-        Assert.Equal(["Host", "Port", "Security", "UserName", "Password"], smtp.Fields.Select(f => f.Key));
-        Assert.Equal(["Password"], smtp.Fields.Where(f => f.Secret).Select(f => f.Key));
-        Assert.Equal(["SSL/TLS", "STARTTLS"], smtp.Fields.Single(f => f.Key == "Security").Choices);
-        Assert.False(smtp.HasWebhooks);
-        Assert.Equal("smtp", smtp.CreateSender(Valid(smtp)).Name);
-    }
-
-    [Theory]
-    [InlineData("abc")]
-    [InlineData("0")]
-    [InlineData("70000")]
-    public void Smtp_refuses_a_port_that_is_not_a_number_from_1_to_65535(string port)
-    {
-        var smtp = Adapter("smtp");
-        var values = Valid(smtp);
-        values["Port"] = port;
-
-        Assert.Contains("port", Assert.Throws<ArgumentException>(() => smtp.CreateSender(values)).Message, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void The_smtp_server_is_generic_and_names_no_particular_company()
-    {
-        var smtp = Adapter("smtp");
-        var text = string.Join(" ", smtp.Fields.Select(f => f.Label + " " + f.Hint)) + " " + smtp.DisplayName;
-
-        Assert.DoesNotContain("ionos", text, StringComparison.OrdinalIgnoreCase);
-        Assert.False(smtp.SuggestedQuota.HasLimit);
     }
 
     [Fact]
@@ -192,13 +142,4 @@ public class ProviderAdaptersTests
         Assert.NotNull(adapter.CreateDomainSetup(values));
     }
 
-    [Fact]
-    public void Dashboard_only_providers_have_no_domain_setup()
-    {
-        foreach (var name in new[] { "smtp" })
-        {
-            Assert.False(Adapter(name).CanSetUpDomains);
-            Assert.Null(Adapter(name).CreateDomainSetup(Valid(Adapter(name))));
-        }
-    }
 }
