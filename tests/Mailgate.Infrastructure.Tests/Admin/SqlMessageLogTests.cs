@@ -162,4 +162,25 @@ public class SqlMessageLogTests(SqlServerFixture fixture)
         Assert.DoesNotContain("alice@", text);
         Assert.Contains("a***@example.test", text);
     }
+
+    [Fact]
+    public async Task Lists_only_tests_or_hides_them_and_tags_each_test()
+    {
+        // ADM-021, PRV-025
+        var (db, log) = await CreateAsync();
+        var email = new OutgoingEmail("owner@example.test", "Name", null, "mailgate test through Brevo", null, "Hi", "support@example.test");
+        var test = QueuedMessage.CreateTest("site-a", email, "brevo", SendResult.Sent("<x@brevo>"), T0);
+        var ordinary = Message("site-a", "user@example.test", T0.AddMinutes(1));
+        await SaveAsync(db, test, ordinary);
+
+        var all = await log.QueryAsync(new MessageLogQuery(), 0, 50);
+        var only = await log.QueryAsync(new MessageLogQuery(Tests: true), 0, 50);
+        var hidden = await log.QueryAsync(new MessageLogQuery(Tests: false), 0, 50);
+
+        Assert.Equal(2, all.Total);
+        Assert.True(all.Entries.Single(e => e.Id == test.Id).IsTest);
+        Assert.False(all.Entries.Single(e => e.Id == ordinary.Id).IsTest);
+        Assert.Equal([test.Id], only.Entries.Select(e => e.Id));
+        Assert.Equal([ordinary.Id], hidden.Entries.Select(e => e.Id));
+    }
 }

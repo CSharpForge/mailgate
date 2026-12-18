@@ -17,11 +17,13 @@ public sealed record MessageLogEntry(
     DateTimeOffset? SentAt,
     DeliveryState? Delivery,
     string? DeliveryDetail,
-    string? LastError);
+    string? LastError,
+    bool IsTest = false);
 
 /// <summary>
 /// What to list. Every filter is optional. <see cref="CreatedBefore"/> is exclusive. <see cref="Recipient"/> is a complete address, matched
-/// exactly and ignoring case (ADM-024); it is never a pattern.
+/// exactly and ignoring case (ADM-024); it is never a pattern. <see cref="Tests"/>: null lists everything, true only test messages,
+/// false none (PRV-025).
 /// </summary>
 public sealed record MessageLogQuery(
     string? SiteId = null,
@@ -29,7 +31,8 @@ public sealed record MessageLogQuery(
     DeliveryState? Delivery = null,
     DateTimeOffset? CreatedFrom = null,
     DateTimeOffset? CreatedBefore = null,
-    string? Recipient = null);
+    string? Recipient = null,
+    bool? Tests = null);
 
 public sealed record MessageLogPage(IReadOnlyList<MessageLogEntry> Entries, int Total);
 

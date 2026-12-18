@@ -34,7 +34,7 @@ public class MessagesModel(IMessageLog log, ISiteStore sites) : PageModel
     /// <summary>What was typed, as typed, so the form shows it again.</summary>
     public IReadOnlyDictionary<string, string> Filters { get; private set; } = new Dictionary<string, string>();
 
-    public async Task OnGetAsync(string? site, string? status, string? delivery, string? from, string? to, string? recipient, string? p, CancellationToken ct)
+    public async Task OnGetAsync(string? site, string? status, string? delivery, string? from, string? to, string? recipient, string? tests, string? p, CancellationToken ct)
     {
         SiteIds = (await sites.ListAsync(ct)).Select(s => s.Id).ToList();
         PageNumber = int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? Math.Clamp(number, 1, MaxPage) : 1;
@@ -73,6 +73,19 @@ public class MessagesModel(IMessageLog log, ISiteStore sites) : PageModel
             }
         }
 
+        var testsText = Clean(tests);
+        bool? testsValue = testsText switch
+        {
+            null => null,
+            "only" => true,
+            "hide" => false,
+            _ => null,
+        };
+        if (testsText is not null and not "only" and not "hide")
+        {
+            errors["tests"] = "Choose one from the list.";
+        }
+
         var createdFrom = ParseDay(fromText, "from", errors);
         var lastDay = ParseDay(toText, "to", errors);
 
@@ -95,6 +108,7 @@ public class MessagesModel(IMessageLog log, ISiteStore sites) : PageModel
             ["from"] = fromText ?? string.Empty,
             ["to"] = toText ?? string.Empty,
             ["recipient"] = recipientText ?? string.Empty,
+            ["tests"] = testsText ?? string.Empty,
         };
 
         if (recipientRefused)
@@ -108,7 +122,8 @@ public class MessagesModel(IMessageLog log, ISiteStore sites) : PageModel
             deliveryValue,
             createdFrom,
             lastDay?.AddDays(1),
-            searchRecipient is null ? null : SuppressionAddress.Normalize(searchRecipient));
+            searchRecipient is null ? null : SuppressionAddress.Normalize(searchRecipient),
+            testsValue);
         var page = await log.QueryAsync(query, (PageNumber - 1) * PageSize, PageSize, ct);
         Entries = page.Entries;
         Total = page.Total;

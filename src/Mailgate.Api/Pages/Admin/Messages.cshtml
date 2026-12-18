@@ -50,6 +50,14 @@
             <label for="to">To date</label>
             <input id="to" name="to" type="text" inputmode="numeric" placeholder="2026-12-31" value="@Model.Filters["to"]" />
         </div>
+        <div class="field">
+            <label for="tests">Tests</label>
+            <select id="tests" name="tests">
+                <option value="">Include</option>
+                <option value="only" selected="@("only" == Model.Filters["tests"])">Only tests</option>
+                <option value="hide" selected="@("hide" == Model.Filters["tests"])">Hide tests</option>
+            </select>
+        </div>
         <div class="field field-wide">
             <label for="recipient">Recipient</label>
             <input id="recipient" name="recipient" type="text" inputmode="email" placeholder="Complete address" spellcheck="false" value="@Model.Filters["recipient"]" />
@@ -81,7 +89,12 @@ else
                             <span class="sub">Sent @sent.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</span>
                         }
                     </td>
-                    <td class="nowrap">@entry.SiteId</td>
+                    <td class="nowrap">@entry.SiteId
+                        @if (entry.IsTest)
+                        {
+                            <span class="badge badge-info" data-tag="test">test</span>
+                        }
+                    </td>
                     <td class="nowrap">@entry.MaskedRecipient</td>
                     <td class="nowrap"><span class="@AdminView.StatusBadge(entry.Status)">@entry.Status</span>
                         @if (entry.Attempts > 0)

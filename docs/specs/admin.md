@@ -62,7 +62,7 @@ written and the line is changed to name that test class (the spec consistency te
 ### Message log and provider usage
 
 - **ADM-020** The message log MUST list messages newest first, in pages, each with id, site, status, attempts, provider, created time, sent time, delivery state, delivery detail and last error. — tests: SqlMessageLogTests, AdminMessagesTests
-- **ADM-021** The log MUST be filterable by site, status, delivery state and date range. — tests: SqlMessageLogTests, AdminMessagesTests
+- **ADM-021** The log MUST be filterable by site, status, delivery state, date range, and to tests only or no tests (provider-setup.md PRV-025). — tests: SqlMessageLogTests, AdminMessagesTests
 - **ADM-022** The log MUST NOT show any message body or subject. It MUST show a recipient only masked: the first character of the part before the `@`, then `***`, then the domain in full (`a***@example.com`). — tests: RecipientMaskTests, MessageLogEntryTests, SqlMessageLogTests, AdminMessagesTests
 - **ADM-024** The log MUST be searchable by recipient only with a full address, matched exactly after trimming and ignoring case (as SUP-001). It MUST NOT offer partial, prefix or wildcard recipient search, which would let someone list addresses by guessing. — tests: SqlMessageLogTests, AdminMessagesTests
 - **ADM-023** A providers page MUST show, per provider in priority order, the messages sent in the current quota window, its limit, its window end, and whether it is marked exhausted and until when. Viewing it MUST change nothing; setting providers up on it is specified in provider-setup.md (PRV). — tests: ProviderOverviewTests, AdminProvidersTests
@@ -217,6 +217,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Change log
 
+- 2026-12-18: ADM-021 also filters test messages (provider-setup.md PRV-025).
 - 2026-12-13: At the owner's request: "Keep me signed in" (ADM-007 extended, new setting `Mailgate:Admin:RememberDays`) and sign-in keys stored encrypted in the database so a restart no longer signs the owner out (new ADM-074; the owner approved the Microsoft.AspNetCore.DataProtection.EntityFrameworkCore package).
 - 2026-12-13: ADM-010 shows "None" for a site without a From address and ADM-011 requires it, at the owner's request (sites.md SIT-010; no shared From address).
 - 2026-12-12: Sites have an optional From address (sites.md SIT-010): ADM-010 lists it, ADM-011 validates it, ADM-012 lets the owner edit it.

@@ -47,6 +47,11 @@ public sealed class SqlMessageLog(IDbContextFactory<MailgateDbContext> factory) 
             messages = messages.Where(m => m.Email.To.ToLower() == recipient);
         }
 
+        if (query.Tests is { } tests)
+        {
+            messages = messages.Where(m => m.IsTest == tests);
+        }
+
         var total = await messages.CountAsync(ct);
         var rows = await messages
             .OrderByDescending(m => m.CreatedAt)
@@ -66,12 +71,13 @@ public sealed class SqlMessageLog(IDbContextFactory<MailgateDbContext> factory) 
                 m.Delivery,
                 m.DeliveryDetail,
                 m.LastError,
+                m.IsTest,
             })
             .ToListAsync(ct);
 
         return new MessageLogPage(
             rows.Select(r => new MessageLogEntry(
-                r.Id, r.SiteId, RecipientMask.Mask(r.To), r.Status, r.Attempts, r.Provider, r.CreatedAt, r.SentAt, r.Delivery, r.DeliveryDetail, r.LastError)).ToList(),
+                r.Id, r.SiteId, RecipientMask.Mask(r.To), r.Status, r.Attempts, r.Provider, r.CreatedAt, r.SentAt, r.Delivery, r.DeliveryDetail, r.LastError, r.IsTest)).ToList(),
             total);
     }
 }

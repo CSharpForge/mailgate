@@ -122,6 +122,7 @@ public partial class AdminMessagesTests(SqlServerFixture sql)
     [InlineData("delivery=Nonsense", "delivery")]
     [InlineData("from=yesterday", "from")]
     [InlineData("to=2026-13-45", "to")]
+    [InlineData("tests=maybe", "tests")]
     public async Task A_filter_value_that_means_nothing_is_named_and_not_applied(string query, string field)
     {
         var (admin, browser) = await StartAsync(Message("site-a", "a@example.test", T0));
@@ -221,5 +222,25 @@ public partial class AdminMessagesTests(SqlServerFixture sql)
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, post.Response.StatusCode);
         Assert.Single(Regex.Matches(html, "<form method=\"post\""));
+    }
+
+    [Fact]
+    public async Task Tags_test_messages_and_shows_only_them_or_hides_them()
+    {
+        // ADM-021, PRV-025
+        var email = new OutgoingEmail("owner@example.test", "Name", null, "mailgate test through Brevo", null, "Hi", "support@example.test");
+        var test = QueuedMessage.CreateTest("site-a", email, "brevo", SendResult.Sent("<x@brevo>"), T0);
+        var ordinary = Message("site-a", "a@example.test", T0.AddMinutes(1));
+        var (admin, browser) = await StartAsync(test, ordinary);
+        using var _ = admin;
+
+        var (_, all) = await admin.GetAsync(browser, "/admin/messages");
+        var (_, only) = await admin.GetAsync(browser, "/admin/messages?tests=only");
+        var (_, hidden) = await admin.GetAsync(browser, "/admin/messages?tests=hide");
+
+        Assert.Equal(2, RowIds(all).Count);
+        Assert.Single(Regex.Matches(all, "data-tag=\"test\""));
+        Assert.Equal([test.Id.ToString()], RowIds(only));
+        Assert.Equal([ordinary.Id.ToString()], RowIds(hidden));
     }
 }

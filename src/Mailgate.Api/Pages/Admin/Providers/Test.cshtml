@@ -1,0 +1,60 @@
+@page
+@model TestProviderModel
+@{
+    ViewData["Title"] = "Test " + Model.Test.DisplayName;
+    var action = "/admin/providers/test?name=" + Uri.EscapeDataString(Model.Test.Provider);
+}
+<a class="back" href="/admin/providers">Providers</a>
+<header class="page-head">
+    <div>
+        <h1>Test @Model.Test.DisplayName</h1>
+        <p class="lede">Sends one short test email straight through @Model.Test.DisplayName, whatever its place in the order. It counts against its quota and shows in the message log as a test.</p>
+    </div>
+</header>
+@if (Model.Result is { } result)
+{
+    @if (Model.Accepted)
+    {
+        <p class="notice" role="status" data-result="accepted">
+            @Model.Test.DisplayName accepted the test@(result.Send!.ProviderMessageId is { } id ? $" (message id {id})" : "").
+            Its delivery report shows on <a href="/admin/messages?tests=only">the message log</a> once the provider sends it.
+        </p>
+    }
+    else
+    {
+        <p class="alert caution" role="status" data-result="refused">
+            @Model.Test.DisplayName did not send it: @(result.Send!.Detail ?? "no reason given").
+            It is stored as a failed test on <a href="/admin/messages?tests=only">the message log</a>.
+        </p>
+    }
+}
+<partial name="_Errors" model="Model.Errors" />
+<section class="panel">
+    @if (Model.Test.Sites.Count == 0)
+    {
+        <div class="panel-body">
+            <p class="muted" data-warning="no-sites">No site can be tested through @Model.Test.DisplayName: a site needs to be enabled and have a From address this provider may send for. Check the Sites page and this provider's sending domains.</p>
+        </div>
+    }
+    else
+    {
+        <form class="panel-body" method="post" action="@action" asp-antiforgery="true" autocomplete="off">
+            <div class="field">
+                <label for="SiteId">Site</label>
+                <select id="SiteId" name="SiteId" required aria-describedby="site-hint">
+                    @foreach (var site in Model.Test.Sites)
+                    {
+                        <option value="@site.Id" selected="@(site.Id == Model.Form.SiteId)">@site.Id (@site.FromAddress)</option>
+                    }
+                </select>
+                <span class="hint" id="site-hint">The test is sent from this site's From name and From address.</span>
+            </div>
+            <div class="field">
+                <label for="Recipient">Send to</label>
+                <input id="Recipient" name="Recipient" type="text" inputmode="email" value="@Model.Form.Recipient" required spellcheck="false" aria-describedby="to-hint" />
+                <span class="hint" id="to-hint">One address you can read. At most one test per provider per minute.</span>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn-primary">Send test</button></div>
+        </form>
+    }
+</section>

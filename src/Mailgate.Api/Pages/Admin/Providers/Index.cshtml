@@ -43,7 +43,7 @@ else
 {
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Provider</th><th>Window</th><th>Used</th><th class="num">Sent</th><th class="num">Limit</th><th>Domains</th><th>Resets (UTC)</th><th>State</th><th>Webhook</th><th>Order</th></tr></thead>
+            <thead><tr><th>Provider</th><th>Window</th><th>Used</th><th class="num">Sent</th><th class="num">Limit</th><th>Domains</th><th>Resets (UTC)</th><th>State</th><th>Webhook</th><th>Test and order</th></tr></thead>
             <tbody>
             @for (var i = 0; i < Model.Providers.Count; i++)
             {
@@ -93,6 +93,7 @@ else
                     </td>
                     <td class="nowrap">
                         <div class="row-actions">
+                            <a class="btn btn-small" href="/admin/providers/test?name=@Uri.EscapeDataString(provider.Name)" aria-label="Send a test through @provider.Name">Test</a>
                             <form method="post" action="/admin/providers?handler=Move" asp-antiforgery="true">
                                 <input type="hidden" name="Name" value="@provider.Name" /><input type="hidden" name="Direction" value="up" />
                                 <button type="submit" class="btn-small" disabled="@(i == 0)" aria-label="Move @provider.Name up">Up</button>

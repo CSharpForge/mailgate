@@ -314,4 +314,29 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         Assert.Equal("support@alpha-site.test", (await ReadAsync(db, own.Id)).Email.FromAddress);
         Assert.Null((await ReadAsync(db, shared.Id)).Email.FromAddress);
     }
+
+    [Fact]
+    public async Task A_test_message_is_stored_finished_with_its_flag_and_the_worker_never_takes_it()
+    {
+        // PRV-025
+        var (db, store) = await CreateAsync();
+        var email = new OutgoingEmail("owner@example.test", "Site A", null, "mailgate test through Brevo", null, "Hi", "support@alpha-site.test");
+        var sent = QueuedMessage.CreateTest("site-a", email, "brevo", SendResult.Sent("<id-1@brevo>"), Now);
+        var failed = QueuedMessage.CreateTest("site-a", email, "mailjet", SendResult.PermanentFailure("Mailjet: sender not verified"), Now);
+        var ordinary = NewMessage(Now.AddMinutes(1));
+
+        await store.EnqueueAsync(sent);
+        await store.EnqueueAsync(failed);
+        await store.EnqueueAsync(ordinary);
+
+        var readSent = await ReadAsync(db, sent.Id);
+        Assert.True(readSent.IsTest);
+        Assert.Equal((MessageStatus.Sent, "brevo", "id-1@brevo", (DateTimeOffset?)Now), (readSent.Status, readSent.Provider, readSent.ProviderMessageId, readSent.FinishedAt));
+        var readFailed = await ReadAsync(db, failed.Id);
+        Assert.True(readFailed.IsTest);
+        Assert.Equal((MessageStatus.Failed, "mailjet", "Mailjet: sender not verified"), (readFailed.Status, readFailed.Provider, readFailed.LastError));
+        Assert.False((await ReadAsync(db, ordinary.Id)).IsTest);
+        Assert.Equal(ordinary.Id, (await store.ClaimNextAsync(Now.AddDays(1)))?.Id);
+        Assert.Null(await store.ClaimNextAsync(Now.AddDays(1)));
+    }
 }

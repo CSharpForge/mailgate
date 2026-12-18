@@ -44,6 +44,15 @@ no provider at all, and holds that mail in the queue until one is added.
 - **PRV-021** Adding a provider, and editing one when a credential field was typed, MUST check its keys with the provider by a read-only request when its adapter can (each adapter's spec says how) before storing anything. A key the provider refuses MUST refuse the form, naming that field, with no audit entry. When the provider cannot be reached or answers unclearly, or the adapter has no check, the provider MUST still be saved and the page MUST say that its keys were not checked. The check MUST NOT send an email or change anything at the provider, and its messages MUST NOT contain a key. — tests: ProviderAdminTests, AdminProvidersTests, ProviderKeyCheckTests
 - **PRV-019** Mailgate MUST offer only provider types whose free plan lets one account send for more than one domain, so every provider can serve every site: Brevo, Mailjet, Resend, AhaSend and Maileroo. Mailtrap, Mailgun and MailerSend, whose free plans allow one sending domain, MUST NOT be offered, nor Elastic Email (the owner's choice: its free account asks for a card before it may send, and it has no webhooks or domain API on the free plan) or SMTP2GO (the owner's choice: an unreliable platform in the owner's use) or Sweego (the owner's choice: a new account was locked out of signing in) or Postmark (the owner's choice: new accounts must wait for manual approval) or an SMTP server (the owner's choice: one per mailgate cannot serve several domains, and it gives no delivery reports). A stored provider of a type that is no longer offered MUST be left out of rotation and webhooks and named as a problem, without stopping mailgate. — tests: ProviderAdaptersTests, ProviderRosterTests
 
+### Test send
+
+- **PRV-022** The Providers page MUST offer a "Send test" page for each provider in rotation. It MUST ask for a site, offering only enabled sites that have a From address the provider may send for (ROT-015), and for one recipient address by the rules API-004 applies to `to`. A provider that is not in rotation (not stored, or left out as PRV-014 and PRV-019 say) MUST answer 404. — tests: ProviderTesterTests, AdminProviderTestTests
+- **PRV-023** Sending a test MUST send one message straight through that provider's adapter, whatever its place in the order and whatever rotation thinks of its quota, from the site's From name and From address, with the subject "mailgate test through <provider display name>" and a fixed text body naming the provider, the site and the time, and nothing else. A recipient on the suppression list, a site that is not offered, or an address that is not valid MUST be refused naming the field, sending nothing and recording nothing. — tests: ProviderTesterTests, AdminProviderTestTests
+- **PRV-024** A test the provider accepts MUST count as one send in that provider's current window, and a quota answer MUST be reported to rotation as for any message (QUE-003). A test MUST NOT raise an alert. — tests: ProviderTesterTests
+- **PRV-025** Every test that was sent MUST be stored as a finished message of its site, marked as a test: Sent with the provider and the provider's message id, or Failed with the provider and its answer. A provider's delivery reports MUST attach to it as to any other message (delivery.md). The message log MUST tag it "test" and MUST let the owner show only tests or hide them (ADM-020). — tests: ProviderTesterTests, SqlMessageStoreTests, AdminProviderTestTests, AdminMessagesTests
+- **PRV-026** At most one test per provider per minute MUST be sent; a test asked for sooner MUST be refused saying to wait, sending nothing. Every test that was sent MUST be recorded in the audit log as `provider.test`, with "<provider>: <site>" as target and the caller's address, and never the recipient. — tests: ProviderTesterTests, AdminProviderTestTests
+- **PRV-027** After a test the page MUST show what happened: accepted, with the provider's message id and a link to the message in the message log, or the provider's answer. — tests: AdminProviderTestTests
+
 ### Webhooks
 
 - **PRV-016** `POST /webhooks/{name}` MUST be answered by the receiver of a stored, readable provider of that name whose adapter has webhooks and which has a webhook secret; for any other name it MUST answer 404 (HOK-001). — tests: ProviderRosterTests, WebhookApiTests
@@ -82,12 +91,13 @@ Core rules (`ProviderAdminTests`, `ProviderRosterTests`) use in-memory stores an
 ## Known limitations
 
 - One account per provider type (two Brevo accounts would need two names, which the adapters do not support).
-- Keys are checked with the provider on save where it documents a read-only request (PRV-021); Maileroo's sending key cannot be, and there is no "send a test message" button, so for those the first real message shows whether the key works (the message log shows the provider's answer).
+- Keys are checked with the provider on save where it documents a read-only request (PRV-021); Maileroo's sending key cannot be, so for it a test send (PRV-022) shows whether the key works.
 - No key rotation for `Mailgate:Secrets:Key`: changing it means re-entering every provider's credentials.
 - Moving a provider is one step at a time (up or down).
 
 ## Change log
 
+- 2026-12-18: New PRV-022 to PRV-027, at the owner's request: a test send per provider from the Providers page, stored as a test message.
 - 2026-12-13: The SMTP server provider type is removed at the owner's request (smtp.md deprecated); PRV-019 no longer offers it, PRV-005 and PRV-006 no longer name it.
 - 2026-12-13: Postmark removed at the owner's request (PRV-018, PRV-019, PRV-020 updated; postmark.md is deprecated).
 - 2026-12-13: Sweego removed at the owner's request (PRV-018, PRV-019 updated; sweego.md is deprecated).

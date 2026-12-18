@@ -118,6 +118,17 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<Mailgate.Core.Admin.IAuditLog>(),
             sp.GetRequiredService<TimeProvider>()));
 
+        // One instance, so its one-test-per-provider-per-minute limit holds across requests (PRV-026).
+        services.AddSingleton(sp => new ProviderTester(
+            sp.GetRequiredService<ProviderRoster>(),
+            sp.GetServices<IProviderAdapter>(),
+            sp.GetRequiredService<ISiteStore>(),
+            sp.GetRequiredService<ISuppressionList>(),
+            sp.GetRequiredService<IMessageEnqueuer>(),
+            sp.GetRequiredService<IProviderSelector>(),
+            sp.GetRequiredService<Mailgate.Core.Admin.IAuditLog>(),
+            sp.GetRequiredService<TimeProvider>()));
+
         // Sites live in the database; Mailgate:Sites only seeds an empty one (see SitesStartup).
         services.AddSingleton<ISiteStore, SqlSiteStore>();
         services.AddSingleton<SiteDirectory>();

@@ -49,6 +49,9 @@ public sealed class QueuedMessage
     /// <summary>Chosen by the site; a site's key is unique, so a repeated request finds the original message.</summary>
     public string? IdempotencyKey { get; private set; }
 
+    /// <summary>A test the owner sent through one provider from the admin interface (provider-setup.md PRV-025); stored finished.</summary>
+    public bool IsTest { get; private set; }
+
     public static QueuedMessage Create(
         string siteId,
         OutgoingEmail email,
@@ -69,6 +72,30 @@ public sealed class QueuedMessage
             NextAttemptAt = dueAt ?? now,
             IdempotencyKey = idempotencyKey,
         };
+    }
+
+    /// <summary>
+    /// A test that was already handed to <paramref name="provider"/> (PRV-025): Sent with the provider's message id when it accepted it,
+    /// otherwise Failed after one attempt with the provider's answer. Either way it is finished and the worker never takes it.
+    /// </summary>
+    public static QueuedMessage CreateTest(string siteId, OutgoingEmail email, string provider, SendResult result, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentNullException.ThrowIfNull(result);
+
+        var message = Create(siteId, email, at);
+        message.IsTest = true;
+        if (result.Outcome == SendOutcome.Sent)
+        {
+            message.MarkSent(provider, at, result.ProviderMessageId);
+        }
+        else
+        {
+            message.MarkFailed(1, result.Detail ?? "Refused by the provider.", at);
+            message.Provider = provider;
+        }
+
+        return message;
     }
 
     public void MarkSending() => Status = MessageStatus.Sending;
