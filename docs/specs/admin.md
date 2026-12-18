@@ -65,6 +65,8 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-021** The log MUST be filterable by site, status, delivery state, date range, and to tests only or no tests (provider-setup.md PRV-025). — tests: SqlMessageLogTests, AdminMessagesTests
 - **ADM-022** The log MUST NOT show any message body or subject. It MUST show a recipient only masked: the first character of the part before the `@`, then `***`, then the domain in full (`a***@example.com`). — tests: RecipientMaskTests, MessageLogEntryTests, SqlMessageLogTests, AdminMessagesTests
 - **ADM-024** The log MUST be searchable by recipient only with a full address, matched exactly after trimming and ignoring case (as SUP-001). It MUST NOT offer partial, prefix or wildcard recipient search, which would let someone list addresses by guessing. — tests: SqlMessageLogTests, AdminMessagesTests
+- **ADM-075** The message log MUST offer "Send again" on each Failed message that is not a test and whose content is still stored, and MUST say "Content erased" on a Failed message whose content was erased. Sending again MUST put the message back in the queue (queue.md QUE-031), MUST be recorded in the audit log as `message.requeued` with the message id as target, and MUST return to the same filtered list saying it was done. A message that cannot be sent again (unknown, not Failed, a test, content erased) MUST change nothing, MUST make no audit entry and MUST say so. — tests: MessageRequeueAdminTests, AdminMessagesTests
+- **ADM-076** When the log is filtered to Failed messages, it MUST offer to send again every failed message that matches the filters, at most 500 at a time (QUE-032), and only with a ticked confirmation; without it nothing MUST change. It MUST be recorded once in the audit log as `message.requeued-bulk`, with the number put back as target, and MUST say how many were put back. A plain POST to the log, with no action, MUST still answer 405. — tests: MessageRequeueAdminTests, AdminMessagesTests
 - **ADM-023** A providers page MUST show, per provider in priority order, the messages sent in the current quota window, its limit, its window end, and whether it is marked exhausted and until when. Viewing it MUST change nothing; setting providers up on it is specified in provider-setup.md (PRV). — tests: ProviderOverviewTests, AdminProvidersTests
 
 ### Suppression list
@@ -217,6 +219,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Change log
 
+- 2026-12-18: New ADM-075 and ADM-076, at the owner's request: failed messages can be sent again from the message log, one at a time or all that match the filters.
 - 2026-12-18: ADM-021 also filters test messages (provider-setup.md PRV-025).
 - 2026-12-13: At the owner's request: "Keep me signed in" (ADM-007 extended, new setting `Mailgate:Admin:RememberDays`) and sign-in keys stored encrypted in the database so a restart no longer signs the owner out (new ADM-074; the owner approved the Microsoft.AspNetCore.DataProtection.EntityFrameworkCore package).
 - 2026-12-13: ADM-010 shows "None" for a site without a From address and ADM-011 requires it, at the owner's request (sites.md SIT-010; no shared From address).

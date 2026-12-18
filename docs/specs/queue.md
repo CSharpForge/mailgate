@@ -42,6 +42,8 @@ Persistence (SQL Server):
 - **QUE-028** A message MUST be markable as Suppressed with a reason, and a Suppressed message MUST NOT be claimed again. — tests: SqlMessageStoreTests
 - **QUE-030** A message MUST record when it reached a final state (Sent, Failed or Suppressed), as given by the caller, and MUST NOT have such a time while Queued or Sending; a provider's later delivery report MUST NOT change it. The clean-up in admin.md (ADM-060 to ADM-065) counts from this time. — tests: QueuedMessageFinishTests, SqlMessageStoreTests, SqlMessageRetentionTests
 - **QUE-027** Marking a message sent MUST also save the provider message id when there is one. — tests: SqlMessageStoreTests
+- **QUE-031** A Failed message that is not a test (PRV-025) and whose content was not erased (ADM-060) MUST be able to go back into the queue: Queued, no attempts, due at once, no provider, no finish time and the note "Sent again by the owner.", keeping its id, site, content and idempotency key. Any other message MUST be left as it is. Putting one back MUST be a single conditional change, so two requests at once put it back only once. — tests: QueuedMessageRequeueTests, SqlMessageRequeueTests
+- **QUE-032** Putting back many MUST take only the messages QUE-031 allows that match the given message-log filters (ADM-021), oldest first, at most the given number, and MUST return how many it put back. — tests: SqlMessageRequeueTests
 
 ## Behaviour and edge cases
 
@@ -78,6 +80,7 @@ SQL Server persistence is verified by integration tests against a real SQL Serve
 
 ## Change log
 
+- 2026-12-18: New QUE-031 and QUE-032, at the owner's request: failed messages can be put back in the queue from the message log (admin.md ADM-075, ADM-076).
 - 2026-12-04: Initial draft with dispatcher and retry policy requirements (QUE-001 to QUE-013).
 - 2026-12-04: Added SQL Server persistence requirements (QUE-020 to QUE-025).
 - 2026-12-04: Added read by id (QUE-026) for the status endpoint.

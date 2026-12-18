@@ -9,6 +9,14 @@
         <p class="lede">What happened to each email, newest first. Recipients are masked and subjects and bodies are never shown. To find one person’s messages, enter their complete address.</p>
     </div>
 </header>
+@if (Model.Notice is not null)
+{
+    <p class="notice" role="status" data-result="requeued">@Model.Notice</p>
+}
+@if (Model.Problem is not null)
+{
+    <p class="alert caution" role="status" data-result="not-requeued">@Model.Problem</p>
+}
 <partial name="_Errors" model="Model.Errors" />
 <section class="panel">
     <form class="panel-body filters" method="get" action="/admin/messages">
@@ -76,6 +84,14 @@
 else
 {
     <header class="panel-head"><h2>@AdminView.Count(Model.Total, "message", "messages")</h2><p>Dates are UTC, the end date included.</p></header>
+    @if (Model.OffersRequeueAll)
+    {
+        <form class="panel-body requeue-all" method="post" action="@Model.ActionLink("RequeueAll")" asp-antiforgery="true" data-form="requeue-all">
+            <p class="muted">Puts every failed message that matches these filters back in the queue, oldest first, at most @Mailgate.Core.Admin.MessageRequeueAdmin.MaxAtOnce at a time. Tests and messages whose content was erased are left out.</p>
+            <label class="check"><input name="Confirm" type="checkbox" value="yes" /> Send up to @Math.Min(Model.Total, Mailgate.Core.Admin.MessageRequeueAdmin.MaxAtOnce) failed messages again</label>
+            <div class="form-actions"><button type="submit" class="btn-primary">Send all again</button></div>
+        </form>
+    }
     <div class="table-wrap">
         <table>
             <thead><tr><th>Created</th><th>Site</th><th>To</th><th>Status</th><th>Provider</th><th>Delivery</th><th>Last error</th><th>Id</th></tr></thead>
@@ -100,6 +116,17 @@ else
                         @if (entry.Attempts > 0)
                         {
                             <span class="sub">@AdminView.Count(entry.Attempts, "failed try", "failed tries")</span>
+                        }
+                        @if (entry.CanRequeue)
+                        {
+                            <form method="post" action="@Model.ActionLink("Requeue")" asp-antiforgery="true" data-form="requeue">
+                                <input type="hidden" name="Id" value="@entry.Id" />
+                                <button type="submit" class="btn-small" aria-label="Send message @AdminView.ShortId(entry.Id) again">Send again</button>
+                            </form>
+                        }
+                        else if (entry.Status == Mailgate.Core.Queue.MessageStatus.Failed && entry.ContentErased)
+                        {
+                            <span class="sub" data-note="erased">Content erased</span>
                         }
                     </td>
                     <td class="nowrap">@(entry.Provider ?? "—")</td>

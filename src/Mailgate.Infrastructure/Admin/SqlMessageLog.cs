@@ -1,4 +1,5 @@
 using Mailgate.Core.Admin;
+using Mailgate.Core.Queue;
 using Mailgate.Core.Suppression;
 using Mailgate.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Mailgate.Infrastructure.Admin;
 
 /// <summary>
-/// The message log over the Messages table. It selects only the columns the log shows, so the subject and the bodies are never read,
+/// The message log over the Messages table. It selects only the columns the log shows (plus whether the content was erased), so the subject and the bodies never leave the database,
 /// and it masks the recipient before anything leaves this class (ADM-022).
 /// </summary>
 public sealed class SqlMessageLog(IDbContextFactory<MailgateDbContext> factory) : IMessageLog
@@ -16,6 +17,44 @@ public sealed class SqlMessageLog(IDbContextFactory<MailgateDbContext> factory) 
         await using var ctx = factory.CreateDbContext();
         var messages = ctx.Messages.AsNoTracking().AsQueryable();
 
+        messages = MessageLogFilter.Apply(messages, query);
+
+        var total = await messages.CountAsync(ct);
+        var rows = await messages
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Skip(skip)
+            .Take(take)
+            .Select(m => new
+            {
+                m.Id,
+                m.SiteId,
+                To = m.Email.To,
+                m.Status,
+                m.Attempts,
+                m.Provider,
+                m.CreatedAt,
+                m.SentAt,
+                m.Delivery,
+                m.DeliveryDetail,
+                m.LastError,
+                m.IsTest,
+                ContentErased = m.Email.Subject == string.Empty && m.Email.HtmlBody == null && m.Email.TextBody == null,
+            })
+            .ToListAsync(ct);
+
+        return new MessageLogPage(
+            rows.Select(r => new MessageLogEntry(
+                r.Id, r.SiteId, RecipientMask.Mask(r.To), r.Status, r.Attempts, r.Provider, r.CreatedAt, r.SentAt, r.Delivery, r.DeliveryDetail, r.LastError, r.IsTest, r.ContentErased)).ToList(),
+            total);
+    }
+}
+
+/// <summary>The message log's filters (ADM-021, ADM-024, PRV-025), shared by the log and by sending again (QUE-032).</summary>
+internal static class MessageLogFilter
+{
+    public static IQueryable<QueuedMessage> Apply(IQueryable<QueuedMessage> messages, MessageLogQuery query)
+    {
         if (!string.IsNullOrEmpty(query.SiteId))
         {
             messages = messages.Where(m => m.SiteId == query.SiteId);
@@ -52,32 +91,6 @@ public sealed class SqlMessageLog(IDbContextFactory<MailgateDbContext> factory) 
             messages = messages.Where(m => m.IsTest == tests);
         }
 
-        var total = await messages.CountAsync(ct);
-        var rows = await messages
-            .OrderByDescending(m => m.CreatedAt)
-            .ThenByDescending(m => m.Id)
-            .Skip(skip)
-            .Take(take)
-            .Select(m => new
-            {
-                m.Id,
-                m.SiteId,
-                To = m.Email.To,
-                m.Status,
-                m.Attempts,
-                m.Provider,
-                m.CreatedAt,
-                m.SentAt,
-                m.Delivery,
-                m.DeliveryDetail,
-                m.LastError,
-                m.IsTest,
-            })
-            .ToListAsync(ct);
-
-        return new MessageLogPage(
-            rows.Select(r => new MessageLogEntry(
-                r.Id, r.SiteId, RecipientMask.Mask(r.To), r.Status, r.Attempts, r.Provider, r.CreatedAt, r.SentAt, r.Delivery, r.DeliveryDetail, r.LastError, r.IsTest)).ToList(),
-            total);
+        return messages;
     }
 }

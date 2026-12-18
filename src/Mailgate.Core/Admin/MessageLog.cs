@@ -18,7 +18,12 @@ public sealed record MessageLogEntry(
     DeliveryState? Delivery,
     string? DeliveryDetail,
     string? LastError,
-    bool IsTest = false);
+    bool IsTest = false,
+    bool ContentErased = false)
+{
+    /// <summary>Whether the log offers "Send again" (ADM-075, QUE-031).</summary>
+    public bool CanRequeue => Status == MessageStatus.Failed && !IsTest && !ContentErased;
+}
 
 /// <summary>
 /// What to list. Every filter is optional. <see cref="CreatedBefore"/> is exclusive. <see cref="Recipient"/> is a complete address, matched

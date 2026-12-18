@@ -3,10 +3,11 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Mailgate.Core.Delivery;
 using Mailgate.Core.Queue;
+using Microsoft.EntityFrameworkCore;
 
 namespace Mailgate.Api.Tests.Admin;
 
-/// <summary>ADM-020 to ADM-022, ADM-024, ADM-042: the message log page.</summary>
+/// <summary>ADM-020 to ADM-022, ADM-024, ADM-042, ADM-075, ADM-076: the message log page.</summary>
 [Collection(SqlServerCollection.Name)]
 public partial class AdminMessagesTests(SqlServerFixture sql)
 {
@@ -212,7 +213,7 @@ public partial class AdminMessagesTests(SqlServerFixture sql)
     }
 
     [Fact]
-    public async Task The_page_is_read_only_and_cannot_be_posted_to()
+    public async Task A_plain_post_without_an_action_is_refused()
     {
         var (admin, browser) = await StartAsync(Message("site-a", "a@example.test", T0));
         using var _ = admin;
@@ -242,5 +243,120 @@ public partial class AdminMessagesTests(SqlServerFixture sql)
         Assert.Single(Regex.Matches(all, "data-tag=\"test\""));
         Assert.Equal([test.Id.ToString()], RowIds(only));
         Assert.Equal([ordinary.Id.ToString()], RowIds(hidden));
+    }
+
+    private static QueuedMessage FailedMessage(string site, DateTimeOffset created)
+    {
+        var message = Message(site, "a@example.test", created);
+        message.MarkFailed(5, "Fake: timeout", created.AddMinutes(30));
+        return message;
+    }
+
+    [Fact]
+    public async Task A_failed_message_can_be_sent_again_and_the_list_keeps_its_filters()
+    {
+        var failed = FailedMessage("site-a", T0);
+        var erased = FailedMessage("site-a", T0.AddMinutes(1));
+        erased.EraseContent();
+        var sent = Message("site-a", "b@example.test", T0.AddMinutes(2));
+        sent.MarkSent("test", T0.AddMinutes(3));
+        var (admin, browser) = await StartAsync(failed, erased, sent);
+        using var _ = admin;
+
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages?site=site-a");
+        Assert.Single(Regex.Matches(html, "data-form=\"requeue\""));
+        Assert.Contains("value=\"" + failed.Id + "\"", html);
+        Assert.Contains("data-note=\"erased\"", html);
+
+        var (response, _) = await admin.PostAsync(browser, "/admin/messages?handler=Requeue&site=site-a", new Dictionary<string, string> { ["Id"] = failed.Id.ToString() }, html);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/admin/messages?site=site-a&requeued=1", response.Headers.Location?.OriginalString);
+        var (_, after) = await admin.GetAsync(browser, response.Headers.Location!.OriginalString);
+        Assert.Contains("data-result=\"requeued\"", after);
+        await using var ctx = admin.OpenDatabase();
+        var read = await ctx.Messages.AsNoTracking().SingleAsync(m => m.Id == failed.Id);
+        Assert.Equal((MessageStatus.Queued, 0), (read.Status, read.Attempts));
+        var audit = await ctx.AuditEntries.SingleAsync(a => a.Action == "message.requeued");
+        Assert.Equal((failed.Id.ToString(), "10.0.0.5"), (audit.Target, audit.Address));
+    }
+
+    [Fact]
+    public async Task A_message_that_cannot_be_sent_again_changes_nothing_and_says_so()
+    {
+        var erased = FailedMessage("site-a", T0);
+        erased.EraseContent();
+        var (admin, browser) = await StartAsync(erased);
+        using var _ = admin;
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages");
+
+        var (response, _) = await admin.PostAsync(browser, "/admin/messages?handler=Requeue", new Dictionary<string, string> { ["Id"] = erased.Id.ToString() }, html);
+        var (_, after) = await admin.GetAsync(browser, response.Headers.Location!.OriginalString);
+
+        Assert.Contains("data-result=\"not-requeued\"", after);
+        await using var ctx = admin.OpenDatabase();
+        Assert.Equal(MessageStatus.Failed, (await ctx.Messages.AsNoTracking().SingleAsync()).Status);
+        Assert.False(await ctx.AuditEntries.AnyAsync(a => a.Action.StartsWith("message.")));
+    }
+
+    [Fact]
+    public async Task All_failed_messages_matching_the_filters_can_be_sent_again_with_the_confirmation()
+    {
+        var a1 = FailedMessage("site-a", T0);
+        var a2 = FailedMessage("site-a", T0.AddMinutes(1));
+        var b1 = FailedMessage("site-b", T0);
+        var (admin, browser) = await StartAsync(a1, a2, b1);
+        using var _ = admin;
+
+        var (_, unfiltered) = await admin.GetAsync(browser, "/admin/messages?site=site-a");
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages?site=site-a&status=Failed");
+        Assert.DoesNotContain("data-form=\"requeue-all\"", unfiltered);
+        Assert.Contains("data-form=\"requeue-all\"", html);
+
+        var (refused, _) = await admin.PostAsync(browser, "/admin/messages?handler=RequeueAll&site=site-a&status=Failed", new Dictionary<string, string>(), html);
+        Assert.Equal("/admin/messages?site=site-a&status=Failed&requeued=unconfirmed", refused.Headers.Location?.OriginalString);
+
+        var (done, _) = await admin.PostAsync(browser, "/admin/messages?handler=RequeueAll&site=site-a&status=Failed", new Dictionary<string, string> { ["Confirm"] = "yes" }, html);
+        Assert.Equal("/admin/messages?site=site-a&status=Failed&requeued=2", done.Headers.Location?.OriginalString);
+        var (_, after) = await admin.GetAsync(browser, done.Headers.Location!.OriginalString);
+        Assert.Contains("2 messages are back in the queue", after);
+
+        await using var ctx = admin.OpenDatabase();
+        var statuses = await ctx.Messages.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Status);
+        Assert.Equal(MessageStatus.Queued, statuses[a1.Id]);
+        Assert.Equal(MessageStatus.Queued, statuses[a2.Id]);
+        Assert.Equal(MessageStatus.Failed, statuses[b1.Id]);
+        var audit = await ctx.AuditEntries.SingleAsync(a => a.Action == "message.requeued-bulk");
+        Assert.Equal("2", audit.Target);
+    }
+
+    [Fact]
+    public async Task Sending_all_again_with_a_filter_that_means_nothing_sends_nothing()
+    {
+        var a1 = FailedMessage("site-a", T0);
+        var (admin, browser) = await StartAsync(a1);
+        using var _ = admin;
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages?status=Failed");
+
+        var (response, _) = await admin.PostAsync(browser, "/admin/messages?handler=RequeueAll&status=Failed&from=yesterday", new Dictionary<string, string> { ["Confirm"] = "yes" }, html);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        await using var ctx = admin.OpenDatabase();
+        Assert.Equal(MessageStatus.Failed, (await ctx.Messages.AsNoTracking().SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task Sending_again_needs_the_antiforgery_token()
+    {
+        var failed = FailedMessage("site-a", T0);
+        var (admin, browser) = await StartAsync(failed);
+        using var _ = admin;
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages");
+
+        var (response, _) = await admin.PostAsync(browser, "/admin/messages?handler=Requeue", new Dictionary<string, string> { ["Id"] = failed.Id.ToString() }, html, withToken: false);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await using var ctx = admin.OpenDatabase();
+        Assert.Equal(MessageStatus.Failed, (await ctx.Messages.AsNoTracking().SingleAsync()).Status);
     }
 }

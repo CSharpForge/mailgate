@@ -52,6 +52,11 @@ public static class MailgateServiceCollectionExtensions
         services.AddSingleton<ISuppressionList>(sp => sp.GetRequiredService<SqlSuppressionList>());
         services.AddSingleton<ISuppressionStore>(sp => sp.GetRequiredService<SqlSuppressionList>());
         services.AddSingleton<Mailgate.Core.Admin.IMessageLog, Mailgate.Infrastructure.Admin.SqlMessageLog>();
+        services.AddSingleton<Mailgate.Core.Admin.IMessageRequeue, Mailgate.Infrastructure.Admin.SqlMessageRequeue>();
+        services.AddSingleton(sp => new Mailgate.Core.Admin.MessageRequeueAdmin(
+            sp.GetRequiredService<Mailgate.Core.Admin.IMessageRequeue>(),
+            sp.GetRequiredService<Mailgate.Core.Admin.IAuditLog>(),
+            sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp => new Mailgate.Core.Admin.ProviderOverview(
             () => sp.GetRequiredService<ProviderRoster>().Current.Rotation,
             sp.GetRequiredService<IUsageStore>(),

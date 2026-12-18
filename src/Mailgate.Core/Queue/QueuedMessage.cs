@@ -126,10 +126,35 @@ public sealed class QueuedMessage
 
     public const int MaxDeliveryDetail = 500;
 
+    /// <summary>The subject and both bodies were blanked by retention (ADM-060).</summary>
+    public bool ContentErased => Email.Subject.Length == 0 && Email.HtmlBody is null && Email.TextBody is null;
+
+    public const string RequeuedNote = "Sent again by the owner.";
+
+    /// <summary>A Failed message, not a test, whose content is still stored (QUE-031).</summary>
+    public bool CanRequeue => Status == MessageStatus.Failed && !IsTest && !ContentErased;
+
+    /// <summary>Puts a message <see cref="CanRequeue"/> allows back into the queue, due at <paramref name="now"/> (QUE-031). False, changing nothing, otherwise.</summary>
+    public bool Requeue(DateTimeOffset now)
+    {
+        if (!CanRequeue)
+        {
+            return false;
+        }
+
+        Status = MessageStatus.Queued;
+        Attempts = 0;
+        NextAttemptAt = now;
+        FinishedAt = null;
+        Provider = null;
+        LastError = RequeuedNote;
+        return true;
+    }
+
     /// <summary>Blanks the subject and both bodies, keeping the recipient and everything else. False when there was nothing left to blank.</summary>
     public bool EraseContent()
     {
-        if (Email.Subject.Length == 0 && Email.HtmlBody is null && Email.TextBody is null)
+        if (ContentErased)
         {
             return false;
         }
