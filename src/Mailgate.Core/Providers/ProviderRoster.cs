@@ -120,8 +120,8 @@ public sealed class ProviderRoster(IProviderStore store, IEnumerable<IProviderAd
 /// <summary>
 /// Rotation over whatever the roster holds at the moment of each call (ROT rules, via <see cref="ProviderSelector"/>). A send or quota
 /// report for a provider that was removed in the meantime is ignored rather than failing a message that was already sent.
-/// <see cref="SelectForAsync"/> first narrows the rotation to the providers that may send for the message's domain (ROT-015, ROT-016);
-/// the selector itself is unchanged.
+/// <see cref="SelectForAsync"/> first narrows the rotation to the providers that may send for the message's domain (ROT-015, ROT-016)
+/// and puts those that serve the fewest domains first (ROT-019); the selector itself is unchanged.
 /// </summary>
 public sealed class RosterProviderSelector(ProviderRoster roster, IUsageStore usage, TimeProvider time) : IProviderSelector
 {
@@ -134,6 +134,7 @@ public sealed class RosterProviderSelector(ProviderRoster roster, IUsageStore us
         var snapshot = roster.Current;
         var allowed = snapshot.Rotation
             .Where(p => SendingDomains.Allows(snapshot.Domains.GetValueOrDefault(p.Name), fromAddress))
+            .OrderBy(p => DomainsServed(snapshot, p.Name)) // stable: equal counts keep the configured order
             .ToList();
         return new ProviderSelector(allowed, usage, time).SelectAsync(recipients, ct);
     }
@@ -147,6 +148,10 @@ public sealed class RosterProviderSelector(ProviderRoster roster, IUsageStore us
         Known(provider) ? Selector().ReportQuotaExceededAsync(provider, ct) : Task.CompletedTask;
 
     private ProviderSelector Selector() => new(roster.Current.Rotation, usage, time);
+
+    /// <summary>ROT-019: how many domains a provider serves; one without sending domains serves every domain.</summary>
+    private static int DomainsServed(ProviderSnapshot snapshot, string provider) =>
+        snapshot.Domains.GetValueOrDefault(provider) is { Count: > 0 } domains ? domains.Count : int.MaxValue;
 
     private bool Known(string provider) =>
         roster.Current.Rotation.Any(p => string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase));

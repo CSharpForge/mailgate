@@ -148,14 +148,53 @@ public class ProviderRosterTests
     }
 
     [Fact]
-    public async Task A_provider_without_sending_domains_may_send_for_any_domain_in_rotation_order()
+    public async Task A_provider_without_sending_domains_may_send_for_any_domain_but_goes_after_those_with_domains()
     {
         await _store.AddAsync(Settings("alpha"));
         await _store.AddAsync(ForDomains("beta", 100, "beta-site.test"));
         var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
 
-        Assert.Equal("alpha", (await selector.SelectForAsync("no-reply@beta-site.test")).Provider?.Name);
+        // ROT-019: alpha serves every domain, so beta (one domain) goes first for its own domain.
+        Assert.Equal("beta", (await selector.SelectForAsync("no-reply@beta-site.test")).Provider?.Name);
         Assert.Equal("alpha", (await selector.SelectForAsync("someone@anywhere.test")).Provider?.Name);
+    }
+
+    // ROT-019: the providers serving the fewest domains go first; the configured order breaks ties.
+    [Fact]
+    public async Task The_provider_with_the_fewest_sending_domains_is_tried_first_whatever_the_configured_order()
+    {
+        await _store.AddAsync(ForDomains("alpha", 100, "shared.test", "two.test", "three.test"));
+        await _store.AddAsync(ForDomains("beta", 100, "shared.test"));
+        var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
+
+        Assert.Equal("beta", (await selector.SelectForAsync("website@shared.test")).Provider?.Name);
+        Assert.Equal("alpha", (await selector.SelectForAsync("website@two.test")).Provider?.Name);
+    }
+
+    [Fact]
+    public async Task Once_the_least_shared_provider_is_used_up_the_next_least_shared_one_sends()
+    {
+        await _store.AddAsync(ForDomains("alpha", 100, "shared.test", "two.test", "three.test"));
+        await _store.AddAsync(ForDomains("beta", 1, "shared.test"));
+        var usage = new InMemoryUsageStore();
+        var selector = await DomainSelectorAsync(usage, new FakeTime(new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero)));
+
+        await selector.RecordSentAsync("beta");
+
+        Assert.Equal("alpha", (await selector.SelectForAsync("website@shared.test")).Provider?.Name);
+    }
+
+    [Fact]
+    public async Task Providers_with_the_same_number_of_sending_domains_keep_the_configured_order()
+    {
+        var roster = new ProviderRoster(_store, [_alpha, _beta, new FakeProviderAdapter("gamma")]);
+        await _store.AddAsync(ForDomains("gamma", 100, "shared.test", "other.test"));
+        await _store.AddAsync(ForDomains("alpha", 100, "shared.test", "else.test"));
+        await _store.AddAsync(ForDomains("beta", 100, "shared.test", "x.test", "y.test"));
+        await roster.RefreshAsync();
+        var selector = new RosterProviderSelector(roster, new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
+
+        Assert.Equal("gamma", (await selector.SelectForAsync("website@shared.test")).Provider?.Name);
     }
 
     [Fact]

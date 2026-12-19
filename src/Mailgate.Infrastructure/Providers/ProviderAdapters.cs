@@ -10,6 +10,7 @@ using Mailgate.Infrastructure.Providers.Brevo;
 using Mailgate.Infrastructure.Providers.Maileroo;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Resend;
+using Mailgate.Infrastructure.Providers.SendPulse;
 
 namespace Mailgate.Infrastructure.Providers;
 
@@ -288,6 +289,39 @@ public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter
     }
 }
 
+/// <summary>Free SMTP plan: 12,000 a month, 50 an hour, 2 domains, no webhooks (docs/specs/sendpulse.md).</summary>
+public sealed class SendPulseAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
+{
+    private static readonly Uri BaseAddress = new("https://api.sendpulse.com/");
+
+    public override string Name => SendPulseProvider.ProviderName;
+
+    public override string DisplayName => "SendPulse";
+
+    public override IReadOnlyList<ProviderField> Fields { get; } = [Secret("ApiKey", "API key", "SendPulse: SMTP, Generate API key.")];
+
+    /// <summary>SPL-012: counted by the hour (ROT-020); the 12,000 a month is found by SendPulse's quota answer (SPL-005).</summary>
+    public override QuotaPolicy SuggestedQuota { get; } = new(50, QuotaWindow.Hourly);
+
+    /// <summary>SendPulse documents no webhooks for its SMTP service.</summary>
+    public override bool HasWebhooks => false;
+
+    public override string? WebhookSecretHint => null;
+
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new SendPulseProvider(Client(BaseAddress), new SendPulseOptions { ApiKey = Value(values, "ApiKey") });
+
+    public override IWebhookReceiver CreateReceiver(string secret) =>
+        throw new NotSupportedException("SendPulse has no webhooks.");
+
+    /// <summary>SPL-013: GET /smtp/senders with the API key; 401 and 403 refuse it.</summary>
+    public override Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default) =>
+        KeyChecks.GetAsync(Client(BaseAddress), "SendPulse", "smtp/senders",
+            r => r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Value(values, "ApiKey")),
+            (status, _) => status is 401 or 403 ? KeyChecks.Refused("ApiKey", "SendPulse", status) : null,
+            ct);
+}
+
 /// <summary>Every real adapter, for registration.</summary>
 public static class ProviderAdapters
 {
@@ -298,5 +332,6 @@ public static class ProviderAdapters
         new ResendAdapter(http),
         new AhaSendAdapter(http),
         new MailerooAdapter(http),
+        new SendPulseAdapter(http),
     ];
 }

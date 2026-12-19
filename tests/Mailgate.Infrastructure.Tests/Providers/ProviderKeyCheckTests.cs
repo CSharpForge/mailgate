@@ -6,7 +6,7 @@ using Mailgate.Infrastructure.Providers;
 namespace Mailgate.Infrastructure.Tests.Providers;
 
 /// <summary>
-/// PRV-021 and BRV-015, MLJ-013, RSD-015, AHS-015, MLR-014: each adapter checks its keys with one read-only request,
+/// PRV-021 and BRV-015, MLJ-013, RSD-015, AHS-015, MLR-014, SPL-013: each adapter checks its keys with one read-only request,
 /// through a fake HTTP handler. Nothing is sent and no message contains a key.
 /// </summary>
 public class ProviderKeyCheckTests
@@ -133,5 +133,25 @@ public class ProviderKeyCheckTests
         Assert.Contains("network", (await new BrevoAdapter(down.Http).CheckKeysAsync(Values(("ApiKey", Key)))).Message);
         Assert.Contains("in time", (await new BrevoAdapter(slow.Http).CheckKeysAsync(Values(("ApiKey", Key)))).Message);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new BrevoAdapter(slow.Http).CheckKeysAsync(Values(("ApiKey", Key)), cts.Token));
+    }
+
+    // SPL-013
+    [Fact]
+    public async Task SendPulse_reads_its_senders_with_a_bearer_key_and_401_or_403_refuse_it()
+    {
+        var works = new DomainApi().On("GET", "/smtp/senders", """["website@mail.example.test"]""");
+        var refused = new DomainApi().On("GET", "/smtp/senders", "", HttpStatusCode.Unauthorized);
+        var forbidden = new DomainApi().On("GET", "/smtp/senders", """{"message":"Account expired","error_code":403}""", HttpStatusCode.Forbidden);
+        var values = Values(("ApiKey", Key));
+
+        Assert.Equal(KeyCheckOutcome.Works, (await new SendPulseAdapter(works.Http).CheckKeysAsync(values)).Outcome);
+        Assert.Equal("Bearer " + Key, works.Handler.Requests[0].Headers.Authorization!.ToString());
+        Assert.Equal(HttpMethod.Get, works.Handler.Requests.Single().Method);
+        foreach (var api in new[] { refused, forbidden })
+        {
+            var check = await new SendPulseAdapter(api.Http).CheckKeysAsync(values);
+            Assert.Equal((KeyCheckOutcome.Refused, "ApiKey"), (check.Outcome, check.Field));
+            NoKeyIn(check);
+        }
     }
 }

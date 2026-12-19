@@ -255,7 +255,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             || !Enum.IsDefined(window)
             || int.TryParse(form.Window, out _))
         {
-            errors["Window"] = "Choose Daily or Monthly.";
+            errors["Window"] = "Choose Hourly, Daily or Monthly.";
         }
         else if (!errors.ContainsKey("Limit"))
         {

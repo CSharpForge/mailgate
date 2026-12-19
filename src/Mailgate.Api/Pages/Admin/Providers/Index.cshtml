@@ -6,7 +6,7 @@
 <header class="page-head">
     <div>
         <h1>Providers</h1>
-        <p class="lede">The services that deliver your email, in the order mailgate tries them. When one runs out of free quota, mailgate moves to the next until the window resets. Changes apply to the next email, with no restart.</p>
+        <p class="lede">The services that deliver your email. For each email mailgate first tries the providers that serve the fewest sending domains, keeping the shared ones for domains with fewer choices; this order breaks ties. When one runs out of free quota, mailgate moves to the next until the window resets. Changes apply to the next email, with no restart.</p>
     </div>
     @if (Model.Available.Count > 0)
     {
@@ -123,7 +123,7 @@ else
         <ul class="sections">
         @foreach (var adapter in Model.Available)
         {
-            <li><a href="/admin/providers/new?type=@Uri.EscapeDataString(adapter.Name)" data-add="@adapter.Name"><strong>@adapter.DisplayName</strong><span>@(adapter.SuggestedQuota.Limit is { } free ? $"Free quota: {free:N0} a {(adapter.SuggestedQuota.Window == Mailgate.Core.Rotation.QuotaWindow.Daily ? "day" : "month")}" : "No limit set: sends until the server says stop")@(adapter.HasWebhooks ? "" : ", no webhooks")</span></a></li>
+            <li><a href="/admin/providers/new?type=@Uri.EscapeDataString(adapter.Name)" data-add="@adapter.Name"><strong>@adapter.DisplayName</strong><span>@(adapter.SuggestedQuota.Limit is { } free ? $"Free quota: {free:N0} {(adapter.SuggestedQuota.Window switch { Mailgate.Core.Rotation.QuotaWindow.Hourly => "an hour", Mailgate.Core.Rotation.QuotaWindow.Daily => "a day", _ => "a month" })}" : "No limit set: sends until the server says stop")@(adapter.HasWebhooks ? "" : ", no webhooks")</span></a></li>
         }
         </ul>
     }

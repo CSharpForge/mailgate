@@ -288,7 +288,7 @@ public sealed class ProviderRow
     /// <summary>Null means no limit (ROT-014).</summary>
     public int? Limit { get; set; }
 
-    /// <summary>Daily or Monthly.</summary>
+    /// <summary>Hourly, Daily or Monthly.</summary>
     public string Window { get; set; } = string.Empty;
 
     /// <summary>The adapter's fields as JSON, encrypted.</summary>

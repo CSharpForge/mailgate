@@ -76,6 +76,50 @@ public class ProviderSelectorTests
         Assert.Equal("mailjet", choice.Provider?.Name);
     }
 
+    private static ProviderDefinition Hourly(string name, int limit) =>
+        new(name, new QuotaPolicy(limit, QuotaWindow.Hourly));
+
+    // ROT-020: an hourly quota resets at the start of every UTC hour.
+    [Fact]
+    public async Task Hourly_quota_resets_at_the_start_of_the_next_utc_hour()
+    {
+        var selector = Create(Hourly("sendpulse", 2));
+        _time.Set(new DateTimeOffset(2026, 12, 4, 10, 15, 0, TimeSpan.Zero));
+        await selector.RecordSentAsync("sendpulse");
+        await selector.RecordSentAsync("sendpulse");
+
+        _time.Set(new DateTimeOffset(2026, 12, 4, 10, 59, 59, TimeSpan.Zero));
+        var waiting = await selector.SelectAsync();
+        Assert.Null(waiting.Provider);
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 11, 0, 0, TimeSpan.Zero), waiting.NextAvailableAt);
+
+        _time.Set(new DateTimeOffset(2026, 12, 4, 11, 0, 0, TimeSpan.Zero));
+        Assert.Equal("sendpulse", (await selector.SelectAsync()).Provider?.Name);
+    }
+
+    [Fact]
+    public async Task A_quota_error_from_an_hourly_provider_skips_it_only_until_the_hour_ends()
+    {
+        var selector = Create(Hourly("sendpulse", 50), Daily("mailjet", 200));
+        _time.Set(new DateTimeOffset(2026, 12, 4, 10, 20, 0, TimeSpan.Zero));
+
+        await selector.ReportQuotaExceededAsync("sendpulse");
+        Assert.Equal("mailjet", (await selector.SelectAsync()).Provider?.Name);
+
+        _time.Set(new DateTimeOffset(2026, 12, 4, 11, 0, 0, TimeSpan.Zero));
+        Assert.Equal("sendpulse", (await selector.SelectAsync()).Provider?.Name);
+    }
+
+    [Fact]
+    public void An_hourly_window_starts_on_the_utc_hour_even_for_a_time_given_in_another_zone()
+    {
+        var policy = new QuotaPolicy(50, QuotaWindow.Hourly);
+        var now = new DateTimeOffset(2026, 12, 4, 5, 45, 30, TimeSpan.FromHours(-5)); // 10:45:30 UTC
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero), policy.WindowStart(now));
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 11, 0, 0, TimeSpan.Zero), policy.WindowEnd(now));
+    }
+
     [Fact]
     public async Task Monthly_quota_resets_on_the_first_of_the_next_month()
     {
