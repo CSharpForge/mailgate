@@ -34,6 +34,7 @@ public class ProviderAdaptersTests
             ["ahasend"] = (1000, "Monthly"),
             ["maileroo"] = (3000, "Monthly"),
             ["sendpulse"] = (50, "Hourly"),
+            ["emailit"] = (100, "Daily"),
         }, quotas);
     }
 
@@ -115,10 +116,24 @@ public class ProviderAdaptersTests
         {
             "resend" => "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
             "ahasend" => "aha-whsec-not-a-real-secret",
+            "emailit" => "whsec_0000000000000000000000000000000000000000000000000000000000000001",
             _ => "not-a-real-secret",
         };
         Assert.Equal(name, adapter.CreateReceiver(secret).Provider);
         Assert.False(string.IsNullOrWhiteSpace(adapter.WebhookSecretHint));
+    }
+
+    // EIT-011
+    [Fact]
+    public void Emailit_asks_for_its_api_key_and_an_optional_domain_setup_key()
+    {
+        var adapter = Adapter("emailit");
+
+        Assert.Equal(
+            [("ApiKey", true, false), (HttpProviderAdapter.DomainKeyField, true, true)],
+            adapter.Fields.Select(f => (f.Key, f.Secret, f.Optional)));
+        Assert.True(adapter.HasWebhooks);
+        Assert.Contains("whsec_", adapter.WebhookSecretHint);
     }
 
     [Theory]
@@ -135,10 +150,10 @@ public class ProviderAdaptersTests
     public void Adapters_say_whether_they_set_up_domains_and_only_some_have_an_optional_domain_setup_key()
     {
         Assert.Equal(
-            ["ahasend", "brevo", "maileroo", "mailjet", "resend"],
+            ["ahasend", "brevo", "emailit", "maileroo", "mailjet", "resend"],
             All.Where(a => a.CanSetUpDomains).Select(a => a.Name).Order());
         Assert.Equal(
-            ["ahasend", "maileroo", "resend"],
+            ["ahasend", "emailit", "maileroo", "resend"],
             All.Where(a => a.Fields.Any(f => f.Optional)).Select(a => a.Name).Order());
         Assert.All(All.SelectMany(a => a.Fields).Where(f => f.Optional), f =>
         {
@@ -151,6 +166,7 @@ public class ProviderAdaptersTests
     [InlineData("resend")]
     [InlineData("ahasend")]
     [InlineData("maileroo")]
+    [InlineData("emailit")]
     public void A_provider_with_a_domain_setup_key_sets_up_domains_only_once_the_key_is_stored(string name)
     {
         var adapter = Adapter(name);

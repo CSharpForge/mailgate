@@ -19,7 +19,7 @@ provider events update a message's delivery state, so a site can ask what really
 - **DLV-005** The store MUST find a message by provider and provider message id, and report whether the message was not found, updated or left unchanged. — tests: SqlDeliveryStoreTests
 - **DLV-006** The store MUST NOT lower a state, even when events arrive out of order or at the same time. — tests: SqlDeliveryStoreTests
 - **DLV-008** Each provider report kind MUST map to one delivery state: delivered to Delivered, deferred to Deferred, soft bounce to SoftBounced, hard bounce and invalid address to HardBounced, blocked to Blocked, complaint to Complained, unsubscribed to Unsubscribed. — tests: DeliveryEventKindTests
-- **DLV-009** Each recipient MUST have its own delivery state, detail and time. A provider that returns an id per recipient (Mailjet, AhaSend) MUST have each id saved with its recipient. A report MUST be applied to the recipient whose address it names (letter case ignored) among the messages its id matches (the message's id or a recipient's own id); a report that names no address of the message is applied to every recipient. The message's own state MUST follow DLV-003 with every report applied to it. — tests: SqlDeliveryStoreTests, MessageDispatcherTests, QueuedMessageRecipientTests
+- **DLV-009** Each recipient MUST have its own delivery state, detail and time. A provider that returns an id per recipient (Mailjet, AhaSend, Emailit) MUST have each id saved with its recipient. A report MUST be applied to the recipient whose address it names (letter case ignored) among the messages its id matches (the message's id or a recipient's own id); a report that names no address of the message is applied to every recipient. The message's own state MUST follow DLV-003 with every report applied to it. — tests: SqlDeliveryStoreTests, MessageDispatcherTests, QueuedMessageRecipientTests
 - **DLV-007** A site MUST be able to read its message's delivery state and detail, and MUST NOT see recipient, subject or body. — tests: EmailSubmissionServiceTests, SendApiTests
 
 ## Behaviour and edge cases
@@ -50,5 +50,6 @@ Unit tests for the rules and the dispatcher. Integration tests against real SQL 
 
 ## Change log
 
+- 2026-12-19: DLV-009 names Emailit among the providers that give each recipient its own id.
 - 2026-12-18: New DLV-009: delivery state per recipient, matched by the address in the provider's report.
 - 2026-12-04: Initial spec and implementation (DLV-001 to DLV-008).

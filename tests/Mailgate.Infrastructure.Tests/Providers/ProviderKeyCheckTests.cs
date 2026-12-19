@@ -6,7 +6,7 @@ using Mailgate.Infrastructure.Providers;
 namespace Mailgate.Infrastructure.Tests.Providers;
 
 /// <summary>
-/// PRV-021 and BRV-015, MLJ-013, RSD-015, AHS-015, MLR-014, SPL-013: each adapter checks its keys with one read-only request,
+/// PRV-021 and BRV-015, MLJ-013, RSD-015, AHS-015, MLR-014, SPL-013, EIT-014: each adapter checks its keys with one read-only request,
 /// through a fake HTTP handler. Nothing is sent and no message contains a key.
 /// </summary>
 public class ProviderKeyCheckTests
@@ -133,6 +133,36 @@ public class ProviderKeyCheckTests
         Assert.Contains("network", (await new BrevoAdapter(down.Http).CheckKeysAsync(Values(("ApiKey", Key)))).Message);
         Assert.Contains("in time", (await new BrevoAdapter(slow.Http).CheckKeysAsync(Values(("ApiKey", Key)))).Message);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new BrevoAdapter(slow.Http).CheckKeysAsync(Values(("ApiKey", Key)), cts.Token));
+    }
+
+    // EIT-014
+    [Fact]
+    public async Task Emailit_accepts_a_sending_scope_key_but_not_as_the_domain_setup_key()
+    {
+        const string Denied = """{"statusCode":403,"error":"Forbidden","message":"Permission denied: full"}""";
+        var sendingOnly = new DomainApi().On("GET", "/v2/domains?limit=1", Denied, HttpStatusCode.Forbidden);
+        var both = new DomainApi().On("GET", "/v2/domains?limit=1", Denied, HttpStatusCode.Forbidden);
+        var full = new DomainApi().On("GET", "/v2/domains?limit=1", """{"data":[],"next_page_url":null}""");
+
+        Assert.Equal(KeyCheckOutcome.Works, (await new EmailitAdapter(sendingOnly.Http).CheckKeysAsync(Values(("ApiKey", Key)))).Outcome);
+        Assert.Equal("Bearer " + Key, sendingOnly.Handler.Requests.Single().Headers.Authorization!.ToString());
+        Assert.Equal(KeyCheckOutcome.Works, (await new EmailitAdapter(full.Http).CheckKeysAsync(Values(("ApiKey", Key), (HttpProviderAdapter.DomainKeyField, DomainKey)))).Outcome);
+        var check = await new EmailitAdapter(both.Http).CheckKeysAsync(Values(("ApiKey", Key), (HttpProviderAdapter.DomainKeyField, DomainKey)));
+        Assert.Equal((KeyCheckOutcome.Refused, HttpProviderAdapter.DomainKeyField), (check.Outcome, check.Field));
+        Assert.Contains("Full Access", check.Message);
+        Assert.Equal(HttpMethod.Get, both.Handler.Requests[0].Method);
+    }
+
+    // EIT-014
+    [Fact]
+    public async Task Emailit_refuses_an_invalid_key()
+    {
+        var api = new DomainApi().On("GET", "/v2/domains?limit=1", """{"statusCode":401,"error":"Unauthorized","message":"Invalid API key"}""", HttpStatusCode.Unauthorized);
+
+        var check = await new EmailitAdapter(api.Http).CheckKeysAsync(Values(("ApiKey", Key)));
+
+        Assert.Equal((KeyCheckOutcome.Refused, "ApiKey"), (check.Outcome, check.Field));
+        NoKeyIn(check);
     }
 
     // SPL-013

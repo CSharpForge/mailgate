@@ -46,7 +46,7 @@ provider as able to send for the domain once it reports the domain verified.
 ## Behaviour and edge cases
 
 - Which adapters can set up domains, and which credential each uses, is in each adapter's spec: Brevo (BRV), Mailjet (MLJ), Resend
-  (RSD), AhaSend (AHS), Maileroo (MLR).
+  (RSD), AhaSend (AHS), Maileroo (MLR), Emailit (EIT).
 - Providers ask only for the records they require. Optional records (link tracking, a provider's MX at the apex for inbound mail)
   are not asked for, because mailgate does not track opens or clicks and the domains keep their own mail servers.
 - The plan is worked out from what each provider reports and what the zone holds at that moment; a provider whose state is Failed
@@ -91,6 +91,7 @@ record types are numeric).
 
 ## Change log
 
+- 2026-12-19: Emailit sets up domains too (emailit.md EIT-012); no requirement changed.
 - 2026-12-19: At the owner's request each domain has at most 2 providers (provider-setup.md PRV-028): DOM-003 adds the domain only at the providers the owner ticks, and DOM-014 lists a verified domain on a provider only while fewer than 2 list it. A ticked provider that lists the domain but lacks it at its side is added and counted once.
 - 2026-12-19: DOM-021 looks for an SPF value at the name the provider asks for it, not always at the domain: Resend's SPF record at `send.<domain>` was reported missing although public DNS had it.
 - 2026-12-18: New DOM-018 to DOM-025, at the owner's request: a daily domain health check (SPF lookups, DMARC, the providers' records in public DNS, verification) through Cloudflare's DNS-over-HTTPS JSON API, with alerts for new problems and a Check now button.

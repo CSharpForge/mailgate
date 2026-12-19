@@ -2,7 +2,7 @@
 
 A small, self-hosted email gateway. Your sites send mail through one HTTP API; mailgate handles queueing, retries, templates, delivery events and suppression, and hands each message to an email provider.
 
-> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Resend, AhaSend and Maileroo adapters are implemented (none has been tried against a live account yet), and providers are set up in the admin interface after the first start (mailgate accepts mail and holds it in the queue until one exists). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
+> **Status: early development.** Provider rotation, the queue, the background worker, SQL Server persistence, the send API, delivery tracking, the suppression list and the admin interface are implemented. The Brevo, Mailjet, Resend, AhaSend, Maileroo, SendPulse and Emailit adapters are implemented (none has been tried against a live account yet), and providers are set up in the admin interface after the first start (mailgate accepts mail and holds it in the queue until one exists). See [docs/design.md](docs/design.md) and [docs/specs](docs/specs/README.md).
 
 ## Why
 
@@ -13,13 +13,13 @@ Running several sites means every site needs email. Wiring each one to a provide
 - `POST /v1/emails` with an API key per site: several To, CC and BCC addresses (50 in all) and attachments (32 files, 10 MB), with delivery tracked per recipient
 - Per-site keys, From names, From addresses (each site can send from its own domain), Reply-To addresses and rate limits
 - Persisted queue with background sending and retry with backoff
-- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Resend, AhaSend, Maileroo); a provider can be limited to the domains verified there
+- Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Resend, AhaSend, Maileroo, SendPulse, Emailit); a provider can be limited to the domains verified there
 - Provider adapters behind one interface, so more can be added
 - Provider webhooks to track delivered, bounced and spam events
 - Suppression list so bounced or unsubscribed addresses are never mailed again
 - Templates per site, edited in the admin interface and filled in with `{{name}}` values when a site sends ([docs/specs/templates.md](docs/specs/templates.md))
 - A private admin interface (on by default): providers (keys stored encrypted, a test send through any one of them), sites and keys, templates, message log, provider usage, suppression list
-- Sending domains set up from the admin interface: a domain is added at every provider whose API allows it (Brevo, Mailjet, Resend, AhaSend, Maileroo), their DNS records are added to Cloudflare after you confirm, and verification is checked; a daily health check reads public DNS (SPF lookup count, DMARC, each provider's records, lost verification) and alerts on new problems ([docs/specs/domains.md](docs/specs/domains.md))
+- Sending domains set up from the admin interface: a domain is added at every provider whose API allows it (Brevo, Mailjet, Resend, AhaSend, Maileroo, Emailit), their DNS records are added to Cloudflare after you confirm, and verification is checked; a daily health check reads public DNS (SPF lookup count, DMARC, each provider's records, lost verification) and alerts on new problems ([docs/specs/domains.md](docs/specs/domains.md))
 
 ## Planned stack
 
@@ -48,6 +48,8 @@ Mailtrap, Mailgun and MailerSend were removed on 2026-12-13 because their free p
 | Resend | API key | 100 per day, 3,000 per month ([Resend](https://resend.com/docs/knowledge-base/resend-sending-limits)) | 3 | [resend.md](docs/specs/resend.md) |
 | AhaSend | account ID, API key | 1,000 per month ([AhaSend](https://ahasend.com/pricing)) | 3 | [ahasend.md](docs/specs/ahasend.md) |
 | Maileroo | sending key | 3,000 per month ([Maileroo](https://maileroo.com/pricing)) | 2 | [maileroo.md](docs/specs/maileroo.md) |
+| SendPulse | API key | 12,000 per month, 50 per hour ([SendPulse](https://sendpulse.com/pricing/smtp)) | 2 | [sendpulse.md](docs/specs/sendpulse.md) |
+| Emailit | API key | 100 per day, 3,000 per month ([Emailit](https://emailit.com/pricing/)) | 3 | [emailit.md](docs/specs/emailit.md) |
 
 Quotas change; confirm them on each provider's own page before relying on them.
 
@@ -199,6 +201,7 @@ reachable from the internet, so a mailgate that is only on your LAN cannot recei
 | Resend | `https://<host>/webhooks/resend` | Resend's `whsec_...` secret | Svix signature; paste the `whsec_...` secret. |
 | AhaSend | `https://<host>/webhooks/ahasend` | AhaSend's `aha-whsec-...` secret | Standard Webhooks signature; paste the webhook's secret. |
 | Maileroo | `https://<host>/webhooks/maileroo` | Maileroo's shared secret | HMAC signature of the body; paste the webhook's secret. |
+| Emailit | `https://<host>/webhooks/emailit` | Emailit's `whsec_...` secret | HMAC signature of the timestamp and body; paste the webhook's secret. |
 
 Generate a shared secret for Brevo or Mailjet with `openssl rand -hex 32`. Details and limits: [docs/specs/webhooks.md](docs/specs/webhooks.md),
 [docs/specs/suppression.md](docs/specs/suppression.md), [docs/specs/delivery.md](docs/specs/delivery.md).

@@ -7,6 +7,7 @@ using Mailgate.Core.Rotation;
 using Mailgate.Core.Webhooks;
 using Mailgate.Infrastructure.Providers.AhaSend;
 using Mailgate.Infrastructure.Providers.Brevo;
+using Mailgate.Infrastructure.Providers.Emailit;
 using Mailgate.Infrastructure.Providers.Maileroo;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Resend;
@@ -322,6 +323,54 @@ public sealed class SendPulseAdapter(Func<HttpClient> http) : HttpProviderAdapte
             ct);
 }
 
+/// <summary>Free tier: 3,000 a month, 100 a day, 3 domains, signed webhooks (docs/specs/emailit.md).</summary>
+public sealed class EmailitAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
+{
+    private static readonly Uri BaseAddress = new("https://api.emailit.com/");
+
+    public override string Name => EmailitProvider.ProviderName;
+
+    public override string DisplayName => "Emailit";
+
+    public override IReadOnlyList<ProviderField> Fields { get; } =
+    [
+        Secret("ApiKey", "API key", "Emailit: API Keys; the Sending scope is enough."),
+        OptionalSecret(DomainKeyField, "Domain setup key", "For the Domains page: an Emailit API key with Full Access."),
+    ];
+
+    /// <summary>EIT-011: the 100 a day is the limit that matters; the monthly credits are found by Emailit's 402 answer (EIT-004).</summary>
+    public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Daily);
+
+    public override string? WebhookSecretHint => "The webhook's secret from Emailit (starts with whsec_).";
+
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new EmailitProvider(Client(BaseAddress), new EmailitOptions { ApiKey = Value(values, "ApiKey") });
+
+    public override IWebhookReceiver CreateReceiver(string secret) => new EmailitWebhookReceiver(secret);
+
+    public override bool CanSetUpDomains => true;
+
+    public override IDomainSetup? CreateDomainSetup(IReadOnlyDictionary<string, string> values) =>
+        Stored(values, DomainKeyField) is { } key ? new EmailitDomainSetup(Client(BaseAddress), key) : null;
+
+    /// <summary>EIT-014: GET /v2/domains?limit=1; a Sending-scope key answers 403, which proves it is real.</summary>
+    public override async Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        Task<KeyCheck> Check(string field, string key, bool sendingOnlyIsFine) =>
+            KeyChecks.GetAsync(Client(BaseAddress), "Emailit", "v2/domains?limit=1", r => r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key),
+                (status, _) => status switch
+                {
+                    401 => KeyChecks.Refused(field, "Emailit", status),
+                    403 => sendingOnlyIsFine ? KeyCheck.Works : KeyCheck.Refused(field, "This Emailit key may only send (HTTP 403). The domain setup key needs Full Access."),
+                    _ => null,
+                },
+                ct);
+
+        var sending = await Check("ApiKey", Value(values, "ApiKey"), sendingOnlyIsFine: true);
+        return Stored(values, DomainKeyField) is { } domainKey ? KeyCheck.Combine(sending, await Check(DomainKeyField, domainKey, sendingOnlyIsFine: false)) : sending;
+    }
+}
+
 /// <summary>Every real adapter, for registration.</summary>
 public static class ProviderAdapters
 {
@@ -333,5 +382,6 @@ public static class ProviderAdapters
         new AhaSendAdapter(http),
         new MailerooAdapter(http),
         new SendPulseAdapter(http),
+        new EmailitAdapter(http),
     ];
 }
