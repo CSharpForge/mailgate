@@ -25,6 +25,12 @@ public sealed record SendResult(SendOutcome Outcome, string? Detail = null, stri
     /// <summary>The provider says its key or account needs the owner's attention (alerts.md ALR-003).</summary>
     public bool NeedsOwner { get; init; }
 
+    /// <summary>
+    /// The id a provider gave each address, lower case, when it gives one per recipient (Mailjet, AhaSend; delivery.md DLV-009).
+    /// Recipients without one keep <see cref="ProviderMessageId"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? RecipientIds { get; init; }
+
     public static SendResult Sent(string? providerMessageId = null) =>
         new(SendOutcome.Sent, null, ProviderMessageIds.Normalize(providerMessageId));
 

@@ -86,18 +86,40 @@ public sealed class MessageDispatcher : IMessageDispatcher
             return DispatchResult.Idle;
         }
 
-        // The address may have been suppressed after the message was queued, so check again right before sending.
-        var suppressed = await _suppression.FindAsync(message.Email.To, ct);
-        if (suppressed is not null)
+        // An address may have been suppressed after the message was queued, so check each again right before sending (SUP-006, SUP-008).
+        var recipients = message.Recipients.Count > 0 ? message.Recipients : [new MessageRecipient(0, message.Email.To, RecipientKind.To)];
+        var newlySuppressed = new List<int>();
+        Suppression.SuppressionEntry? firstSuppressed = null;
+        foreach (var recipient in recipients.Where(r => !r.Suppressed))
         {
-            await _queue.MarkSuppressedAsync(message.Id, $"Recipient is suppressed ({suppressed.Reason}).", _time.GetUtcNow(), ct);
+            var listed = await _suppression.FindAsync(recipient.Address, ct);
+            if (listed is not null)
+            {
+                recipient.MarkSuppressed();
+                newlySuppressed.Add(recipient.Position);
+                firstSuppressed ??= listed;
+            }
+        }
+
+        if (newlySuppressed.Count > 0)
+        {
+            await _queue.MarkRecipientsSuppressedAsync(message.Id, newlySuppressed, ct);
+        }
+
+        var email = message.Recipients.Count > 0 ? message.SendableEmail() : (newlySuppressed.Count > 0 ? null : message.Email);
+        if (email is null)
+        {
+            var reason = firstSuppressed?.Reason.ToString() ?? "every To address";
+            await _queue.MarkSuppressedAsync(message.Id, $"Recipient is suppressed ({reason}).", _time.GetUtcNow(), ct);
             return DispatchResult.Suppressed;
         }
+
+        var count = email.AllRecipients.Count;
 
         // Each quota error removes one provider from rotation, so this loop ends.
         while (true)
         {
-            var choice = await _selector.SelectForAsync(message.Email.FromAddress, ct);
+            var choice = await _selector.SelectForAsync(email.FromAddress, count, ct);
             if (choice.Provider is null && choice.NextAvailableAt is null)
             {
                 // Nothing is set up: not a failure and not an attempt, so the message can wait as long as it takes (PRV-003).
@@ -107,7 +129,9 @@ public sealed class MessageDispatcher : IMessageDispatcher
                     AlertKind.NoProvider,
                     "no-provider:" + domain,
                     "Mail is waiting: no provider may send for " + domain,
-                    $"Mail from site **{message.SiteId}** waits because no provider may send for **{domain}**. Add a provider, or verify the domain on the Domains page."));
+                    $"Mail from site **{message.SiteId}** waits because no provider may send for **{domain}**" +
+                    (count > 1 ? $" with {count} recipients (a provider whose quota is smaller can never take it)" : "") +
+                    ". Add a provider, or verify the domain on the Domains page."));
                 return DispatchResult.WaitingForProvider;
             }
 
@@ -132,12 +156,13 @@ public sealed class MessageDispatcher : IMessageDispatcher
             var provider = _providers.Find(name)
                 ?? throw new InvalidOperationException($"No adapter is registered for provider '{name}'.");
 
-            var result = await SendAsync(provider, message, ct);
+            var result = await SendAsync(provider, email, ct);
             switch (result.Outcome)
             {
                 case SendOutcome.Sent:
-                    await _selector.RecordSentAsync(name, ct);
-                    await _queue.MarkSentAsync(message.Id, name, _time.GetUtcNow(), result.ProviderMessageId, ct);
+                    // ROT-017: every recipient sent to counts against the quota.
+                    await _selector.RecordSentAsync(name, count, ct);
+                    await _queue.MarkSentAsync(message.Id, name, _time.GetUtcNow(), result.ProviderMessageId, result.RecipientIds, ct);
                     return DispatchResult.Sent;
 
                 case SendOutcome.QuotaExceeded:
@@ -169,11 +194,11 @@ public sealed class MessageDispatcher : IMessageDispatcher
         }
     }
 
-    private static async Task<SendResult> SendAsync(IEmailProvider provider, QueuedMessage message, CancellationToken ct)
+    private static async Task<SendResult> SendAsync(IEmailProvider provider, OutgoingEmail email, CancellationToken ct)
     {
         try
         {
-            return await provider.SendAsync(message.Email, ct);
+            return await provider.SendAsync(email, ct);
         }
         // A timeout is also an OperationCanceledException; only a cancellation the caller asked for (shutdown) propagates.
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)

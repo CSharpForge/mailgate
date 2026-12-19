@@ -41,9 +41,18 @@ public sealed class MailgateClient : IMailgateClient
 
         // One key per call, reused by every retry: if mailgate got the message but the answer was lost, the retry returns the original.
         var key = message.IdempotencyKey ?? Guid.NewGuid().ToString("N");
-        var body = message.Template is null
-            ? new SendBody(message.To, message.Subject, message.HtmlBody, message.TextBody, message.ReplyTo)
-            : new SendBody(message.To, null, null, null, message.ReplyTo, message.Template, message.Values);
+        // One To address goes as a string, as before; several as an array (send-api.md API-017).
+        object to = message.MoreTo is { Count: > 0 } more ? new[] { message.To }.Concat(more).ToArray() : message.To;
+        var body = (message.Template is null
+            ? new SendBody(to, message.Subject, message.HtmlBody, message.TextBody, message.ReplyTo)
+            : new SendBody(to, null, null, null, message.ReplyTo, message.Template, message.Values)) with
+        {
+            Cc = message.Cc is { Count: > 0 } ? message.Cc : null,
+            Bcc = message.Bcc is { Count: > 0 } ? message.Bcc : null,
+            Attachments = message.Attachments is { Count: > 0 } files
+                ? files.Select(f => new AttachmentBody(f.FileName, f.ContentType, Convert.ToBase64String(f.Content))).ToList()
+                : null,
+        };
 
         using var response = await ExecuteAsync(
             () =>
@@ -171,13 +180,22 @@ public sealed class MailgateClient : IMailgateClient
         (await TryReadAsync<ProblemBody>(response, ct))?.Errors ?? new Dictionary<string, string[]>();
 
     private sealed record SendBody(
-        string To,
+        object To,
         string? Subject,
         string? HtmlBody,
         string? TextBody,
         string? ReplyTo,
         string? Template = null,
-        IReadOnlyDictionary<string, object?>? Values = null);
+        IReadOnlyDictionary<string, object?>? Values = null)
+    {
+        public IReadOnlyList<string>? Cc { get; init; }
+
+        public IReadOnlyList<string>? Bcc { get; init; }
+
+        public IReadOnlyList<AttachmentBody>? Attachments { get; init; }
+    }
+
+    private sealed record AttachmentBody(string Filename, string? ContentType, string Content);
 
     private sealed record AcceptedBody(Guid? Id);
 

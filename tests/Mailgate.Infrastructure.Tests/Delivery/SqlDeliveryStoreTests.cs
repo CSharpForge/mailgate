@@ -85,4 +85,70 @@ public class SqlDeliveryStoreTests(SqlServerFixture fixture)
 
         Assert.Equal(DeliveryState.Complained, (await ReadAsync(db, message.Id)).Delivery);
     }
+
+    private static QueuedMessage ManyRecipients(DateTimeOffset now) => QueuedMessage.Create(
+        "site-a",
+        new OutgoingEmail(
+            "user@example.test",
+            "Site A",
+            null,
+            "Hi",
+            null,
+            "Hi",
+            "from@site-a.test",
+            [new Recipient("two@example.test", RecipientKind.To), new Recipient("copy@example.test", RecipientKind.Cc), new Recipient("hidden@example.test", RecipientKind.Bcc)],
+            [new EmailAttachment("a.pdf", "application/pdf", [1, 2, 3]), new EmailAttachment("b.csv", "text/csv", [4])]),
+        now);
+
+    private async Task<(TestDatabase Db, SqlDeliveryStore Deliveries, SqlMessageStore Queue, QueuedMessage Message)> ManySentAsync(IReadOnlyDictionary<string, string>? ids = null)
+    {
+        var db = await fixture.CreateDatabaseAsync();
+        var queue = new SqlMessageStore(db, TimeSpan.FromMinutes(5));
+        var message = ManyRecipients(Now);
+        await queue.EnqueueAsync(message);
+        await queue.MarkSentAsync(message.Id, "mailjet", Now, "m1", ids);
+        return (db, new SqlDeliveryStore(db), queue, message);
+    }
+
+    // DLV-009
+    [Fact]
+    public async Task A_report_naming_a_recipient_changes_that_recipient_and_raises_the_message()
+    {
+        var (_, deliveries, queue, message) = await ManySentAsync();
+
+        Assert.Equal(DeliveryApplyResult.Applied, await deliveries.ApplyAsync("mailjet", "m1", "COPY@example.test", DeliveryState.HardBounced, "gone", Now));
+        Assert.Equal(DeliveryApplyResult.Applied, await deliveries.ApplyAsync("mailjet", "m1", "user@example.test", DeliveryState.Delivered, null, Now));
+
+        var read = (await queue.GetAsync(message.Id))!;
+        Assert.Equal([DeliveryState.Delivered, null, DeliveryState.HardBounced, null], read.Recipients.Select(r => r.Delivery));
+        Assert.Equal("gone", read.Recipients[2].DeliveryDetail);
+        Assert.Equal(DeliveryState.HardBounced, read.Delivery);
+    }
+
+    [Fact]
+    public async Task A_recipients_own_id_finds_the_message_and_only_that_recipient()
+    {
+        var (_, deliveries, queue, message) = await ManySentAsync(new Dictionary<string, string> { ["two@example.test"] = "m2", ["hidden@example.test"] = "m4" });
+
+        Assert.Equal(DeliveryApplyResult.Applied, await deliveries.ApplyAsync("mailjet", "<m4>", null, DeliveryState.Delivered, null, Now));
+        Assert.Equal(DeliveryApplyResult.NotFound, await deliveries.ApplyAsync("brevo", "m4", null, DeliveryState.Delivered, null, Now));
+
+        var read = (await queue.GetAsync(message.Id))!;
+        Assert.Equal([null, null, null, DeliveryState.Delivered], read.Recipients.Select(r => r.Delivery));
+        Assert.Equal(DeliveryState.Delivered, read.Delivery);
+    }
+
+    [Fact]
+    public async Task A_report_naming_no_recipient_of_the_message_goes_to_every_recipient_the_id_covers()
+    {
+        var (_, deliveries, queue, message) = await ManySentAsync();
+
+        await deliveries.ApplyAsync("mailjet", "m1", "stranger@example.test", DeliveryState.Deferred, null, Now);
+
+        Assert.All((await queue.GetAsync(message.Id))!.Recipients, r => Assert.Equal(DeliveryState.Deferred, r.Delivery));
+
+        // A lower state than every recipient's and the message's changes nothing (DLV-006).
+        await deliveries.ApplyAsync("mailjet", "m1", null, DeliveryState.Delivered, null, Now);
+        Assert.Equal(DeliveryApplyResult.Ignored, await deliveries.ApplyAsync("mailjet", "m1", null, DeliveryState.Deferred, null, Now));
+    }
 }

@@ -10,7 +10,7 @@ Running several sites means every site needs email. Wiring each one to a provide
 
 ## Features
 
-- `POST /v1/emails` with an API key per site
+- `POST /v1/emails` with an API key per site: several To, CC and BCC addresses (50 in all) and attachments (32 files, 10 MB), with delivery tracked per recipient
 - Per-site keys, From names, From addresses (each site can send from its own domain), Reply-To addresses and rate limits
 - Persisted queue with background sending and retry with backoff
 - Free-tier rotation: sends through one provider until its free quota is used up, then switches to the next (Brevo, Mailjet, Resend, AhaSend, Maileroo); a provider can be limited to the domains verified there
@@ -220,8 +220,17 @@ curl -X POST https://mail.example.test/v1/emails \
   -H "X-Api-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"to":"user@example.test","template":"welcome","values":{"name":"Ada","link":"https://example.test/start"}}'
 
+# Several recipients and a file: to is one address or an array, cc and bcc are arrays, content is base64.
+curl -X POST https://mail.example.test/v1/emails \
+  -H "X-Api-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"to":["a@example.test","b@example.test"],"cc":["c@example.test"],"subject":"Report","textBody":"Attached.",
+       "attachments":[{"filename":"report.pdf","contentType":"application/pdf","content":"JVBERi0xLjQK..."}]}'
+# Each recipient counts as one send against the providers' free quotas. A suppressed address is left out (the status marks it);
+# 422 only when no To address is left.
+
 curl https://mail.example.test/v1/emails/<id> -H "X-Api-Key: $KEY"
-# 200 {"id":"...","status":"Sent","attempts":0,"provider":"brevo","delivery":"Delivered",...}
+# 200 {"id":"...","status":"Sent","attempts":0,"provider":"brevo","delivery":"Delivered",
+#      "recipients":[{"kind":"To","suppressed":false,"delivery":"Delivered",...},...]}   (never the addresses)
 ```
 
 See [docs/specs/send-api.md](docs/specs/send-api.md).

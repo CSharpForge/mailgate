@@ -111,7 +111,16 @@ else
                             <span class="badge badge-info" data-tag="test">test</span>
                         }
                     </td>
-                    <td class="nowrap">@entry.MaskedRecipient</td>
+                    <td class="nowrap">@entry.MaskedRecipient
+                        @if (entry.Recipients > 1)
+                        {
+                            <span class="sub" data-recipients="@entry.Recipients">and @AdminView.Count(entry.Recipients - 1, "more recipient", "more recipients")</span>
+                        }
+                        @if (entry.Attachments > 0)
+                        {
+                            <span class="sub" data-attachments="@entry.Attachments">@AdminView.Count(entry.Attachments, "file", "files")</span>
+                        }
+                    </td>
                     <td class="nowrap"><span class="@AdminView.StatusBadge(entry.Status)">@entry.Status</span>
                         @if (entry.Attempts > 0)
                         {

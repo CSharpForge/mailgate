@@ -329,4 +329,97 @@ public class MessageDispatcherTests
         Assert.Equal(0, betaMessage.Attempts);
         Assert.Equal(Start + MessageDispatcher.NoProviderDelay, betaMessage.NextAttemptAt);
     }
+
+    // QUE-033, ROT-017, SUP-008, DLV-009: a message with several recipients.
+    private QueuedMessage EnqueueMany()
+    {
+        var message = QueuedMessage.Create(
+            "site-a",
+            new OutgoingEmail(
+                "user@example.test",
+                "Site A",
+                null,
+                "Hello",
+                null,
+                "Hi",
+                null,
+                [new Recipient("two@example.test", RecipientKind.To), new Recipient("copy@example.test", RecipientKind.Cc)],
+                [new EmailAttachment("a.pdf", "application/pdf", [1])]),
+            _time.GetUtcNow());
+        _queue.Messages.Add(message);
+        return message;
+    }
+
+    [Fact]
+    public async Task Every_recipient_and_file_is_sent_and_each_recipient_counts_against_the_quota()
+    {
+        var message = EnqueueMany();
+        var brevo = new ScriptedProvider("brevo");
+        var mailjet = new ScriptedProvider("mailjet");
+        var dispatcher = Create([Daily("brevo", 2), Daily("mailjet", 3)], brevo, mailjet);
+
+        Assert.Equal(DispatchResult.Sent, await dispatcher.ProcessNextAsync());
+
+        // Brevo has room for 2 of the 3 recipients, so the message goes to Mailjet whole.
+        Assert.Empty(brevo.Received);
+        var sent = Assert.Single(mailjet.Received);
+        Assert.Equal(3, sent.AllRecipients.Count);
+        Assert.Single(sent.Files);
+        Assert.Equal("mailjet", message.Provider);
+        Assert.Equal(3, await _usage.GetCountAsync("mailjet", new DateTimeOffset(Start.Date, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public async Task A_recipient_suppressed_after_queuing_is_left_out_and_not_counted()
+    {
+        var message = EnqueueMany();
+        await _suppressed.AddAsync("copy@example.test", Core.Suppression.SuppressionReason.Complaint, null, Start);
+        var brevo = new ScriptedProvider("brevo");
+        var dispatcher = Create([Daily("brevo", 5)], brevo);
+
+        Assert.Equal(DispatchResult.Sent, await dispatcher.ProcessNextAsync());
+
+        Assert.Equal(["user@example.test", "two@example.test"], Assert.Single(brevo.Received).AllRecipients.Select(r => r.Address));
+        Assert.True(message.Recipients[2].Suppressed);
+        Assert.Equal(2, await _usage.GetCountAsync("brevo", new DateTimeOffset(Start.Date, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public async Task The_message_ends_as_suppressed_when_no_to_address_is_left()
+    {
+        var message = EnqueueMany();
+        await _suppressed.AddAsync("user@example.test", Core.Suppression.SuppressionReason.HardBounce, null, Start);
+        await _suppressed.AddAsync("two@example.test", Core.Suppression.SuppressionReason.HardBounce, null, Start);
+        var brevo = new ScriptedProvider("brevo");
+
+        Assert.Equal(DispatchResult.Suppressed, await Create([Daily("brevo", 5)], brevo).ProcessNextAsync());
+
+        Assert.Equal(MessageStatus.Suppressed, message.Status);
+        Assert.Empty(brevo.Received);
+        Assert.Equal(0, await _usage.GetCountAsync("brevo", new DateTimeOffset(Start.Date, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public async Task The_id_a_provider_gives_each_recipient_is_saved_with_it()
+    {
+        var message = EnqueueMany();
+        var mailjet = new ScriptedProvider(
+            "mailjet",
+            SendResult.Sent("10") with { RecipientIds = new Dictionary<string, string> { ["two@example.test"] = "20", ["copy@example.test"] = "30" } });
+
+        await Create([Daily("mailjet", 5)], mailjet).ProcessNextAsync();
+
+        Assert.Equal(["10", "20", "30"], message.Recipients.Select(r => r.ProviderMessageId));
+    }
+
+    [Fact]
+    public async Task A_message_larger_than_every_providers_limit_waits_and_names_no_reset_time()
+    {
+        var message = EnqueueMany();
+        var dispatcher = Create([Daily("brevo", 2)], new ScriptedProvider("brevo"));
+
+        Assert.Equal(DispatchResult.WaitingForProvider, await dispatcher.ProcessNextAsync());
+
+        Assert.Equal(MessageStatus.Queued, message.Status);
+    }
 }

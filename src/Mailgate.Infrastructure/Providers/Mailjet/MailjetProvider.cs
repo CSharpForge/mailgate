@@ -64,11 +64,14 @@ public sealed class MailjetProvider : IEmailProvider
 
         var message = new MailjetMessage(
             new MailjetAddress(email.FromAddress!, email.FromName),
-            [new MailjetAddress(email.To, null)],
+            Addresses(email, RecipientKind.To)!,
             email.Subject,
             string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,
             string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,
-            email.ReplyTo is null ? null : new MailjetAddress(email.ReplyTo, null));
+            email.ReplyTo is null ? null : new MailjetAddress(email.ReplyTo, null),
+            Addresses(email, RecipientKind.Cc),
+            Addresses(email, RecipientKind.Bcc),
+            email.Files.Count == 0 ? null : email.Files.Select(f => new MailjetAttachment(f.ContentType, f.FileName, Convert.ToBase64String(f.Content))).ToArray());
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "send")
         {
@@ -93,7 +96,14 @@ public sealed class MailjetProvider : IEmailProvider
 
         if (httpStatus is >= 200 and < 300 && !messageFailed)
         {
-            return SendResult.Sent(first?.To?.FirstOrDefault()?.MessageId?.ToString());
+            // MLJ-015: Mailjet gives each recipient its own message id; reports carry that id.
+            var ids = new[] { first?.To, first?.Cc, first?.Bcc }
+                .Where(list => list is not null)
+                .SelectMany(list => list!)
+                .Where(r => r.Email is not null && r.MessageId is not null)
+                .GroupBy(r => r.Email!.Trim().ToLowerInvariant())
+                .ToDictionary(g => g.Key, g => g.First().MessageId!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return SendResult.Sent(first?.To?.FirstOrDefault()?.MessageId?.ToString()) with { RecipientIds = ids.Count > 0 ? ids : null };
         }
 
         // Mailjet reports the real reason on the message (or at the top level for whole-request errors).
@@ -129,6 +139,9 @@ public sealed class MailjetProvider : IEmailProvider
 
     private sealed record MailjetAddress(string Email, string? Name);
 
+    private static MailjetAddress[]? Addresses(OutgoingEmail email, RecipientKind kind) =>
+        email.AddressesOf(kind) is { Count: > 0 } list ? list.Select(a => new MailjetAddress(a, null)).ToArray() : null;
+
     // Mailjet spells the field HTMLPart.
     private sealed record MailjetMessage(
         MailjetAddress From,
@@ -136,15 +149,20 @@ public sealed class MailjetProvider : IEmailProvider
         string Subject,
         string? TextPart,
         [property: JsonPropertyName("HTMLPart")] string? HtmlPart,
-        MailjetAddress? ReplyTo);
+        MailjetAddress? ReplyTo,
+        MailjetAddress[]? Cc,
+        MailjetAddress[]? Bcc,
+        MailjetAttachment[]? Attachments);
+
+    private sealed record MailjetAttachment(string ContentType, string Filename, string Base64Content);
 
     private sealed record MailjetRequest(MailjetMessage[] Messages);
 
     private sealed record MailjetError(string? ErrorCode, int? StatusCode, string? ErrorMessage);
 
-    private sealed record MailjetRecipientResult(long? MessageId);
+    private sealed record MailjetRecipientResult(string? Email, long? MessageId);
 
-    private sealed record MailjetResultMessage(string? Status, MailjetError[]? Errors, MailjetRecipientResult[]? To);
+    private sealed record MailjetResultMessage(string? Status, MailjetError[]? Errors, MailjetRecipientResult[]? To, MailjetRecipientResult[]? Cc, MailjetRecipientResult[]? Bcc);
 
     private sealed record MailjetResponse(MailjetResultMessage[]? Messages, string? ErrorCode, int? StatusCode, string? ErrorMessage);
 }

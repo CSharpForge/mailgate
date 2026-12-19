@@ -201,4 +201,19 @@ public class ProviderRosterTests
         Assert.Contains("decrypted", alerts.Alerts.Single(a => a.Subject == "left-out:alpha").Description);
         Assert.All(alerts.Alerts, a => Assert.Equal(Mailgate.Core.Alerts.AlertKind.ProviderLeftOut, a.Kind));
     }
+
+    // ROT-017: the roster's selector counts every recipient.
+    [Fact]
+    public async Task The_roster_selector_counts_each_recipient_against_the_quota()
+    {
+        await _store.AddAsync(ForDomains("alpha", 10, "site.test"));
+        await _store.AddAsync(ForDomains("beta", 100, "site.test"));
+        var usage = new InMemoryUsageStore();
+        var selector = await DomainSelectorAsync(usage, new FakeTime(DateTimeOffset.UnixEpoch));
+
+        await selector.RecordSentAsync("alpha", 8);
+
+        Assert.Equal("alpha", (await selector.SelectForAsync("a@site.test", 2)).Provider?.Name);
+        Assert.Equal("beta", (await selector.SelectForAsync("a@site.test", 3)).Provider?.Name);
+    }
 }

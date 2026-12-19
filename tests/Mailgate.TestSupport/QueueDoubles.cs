@@ -60,6 +60,18 @@ public sealed class InMemoryWorkQueue : IMessageEnqueuer, IMessageWorkQueue, IMe
     public Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, string? providerMessageId = null, CancellationToken ct = default) =>
         Update(id, m => m.MarkSent(provider, at, providerMessageId));
 
+    public Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, string? providerMessageId, IReadOnlyDictionary<string, string>? recipientIds, CancellationToken ct = default) =>
+        Update(id, m => m.MarkSent(provider, at, providerMessageId, recipientIds));
+
+    public Task MarkRecipientsSuppressedAsync(Guid id, IReadOnlyCollection<int> positions, CancellationToken ct = default) =>
+        Update(id, m =>
+        {
+            foreach (var recipient in m.Recipients.Where(r => positions.Contains(r.Position)))
+            {
+                recipient.MarkSuppressed();
+            }
+        });
+
     public Task RescheduleAsync(Guid id, DateTimeOffset nextAttemptAt, int attempts, string? error, CancellationToken ct = default) =>
         Update(id, m => m.Reschedule(nextAttemptAt, attempts, error));
 

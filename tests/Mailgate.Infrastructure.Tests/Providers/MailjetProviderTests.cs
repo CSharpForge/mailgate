@@ -229,4 +229,50 @@ public class MailjetProviderTests
         Assert.Contains("no From address", result.Detail);
         Assert.Empty(handler.Requests);
     }
+
+    private static OutgoingEmail Many() => Email() with
+    {
+        Others = [new Recipient("two@example.test", RecipientKind.To), new Recipient("copy@example.test", RecipientKind.Cc), new Recipient("hidden@example.test", RecipientKind.Bcc)],
+        Attachments = [new EmailAttachment("report.pdf", "application/pdf", "%PDF"u8.ToArray())],
+    };
+
+    private static string[] Emails(JsonElement list, string field = "email") =>
+        [.. list.EnumerateArray().Select(a => a.ValueKind == JsonValueKind.String ? a.GetString()! : a.GetProperty(field).GetString()!)];
+
+    // MLJ-014
+    [Fact]
+    public async Task Sends_to_cc_bcc_and_files_in_mailjets_fields()
+    {
+        var (provider, handler) = Create(HttpStatusCode.OK, """{"Messages":[{"Status":"success"}]}""");
+
+        await provider.SendAsync(Many());
+
+        var message = Message(handler);
+        Assert.Equal(["user@example.test", "two@example.test"], Emails(message.GetProperty("To"), "Email"));
+        Assert.Equal(["copy@example.test"], Emails(message.GetProperty("Cc"), "Email"));
+        Assert.Equal(["hidden@example.test"], Emails(message.GetProperty("Bcc"), "Email"));
+        var file = Assert.Single(message.GetProperty("Attachments").EnumerateArray());
+        Assert.Equal("application/pdf", file.GetProperty("ContentType").GetString());
+        Assert.Equal("report.pdf", file.GetProperty("Filename").GetString());
+        Assert.Equal(Convert.ToBase64String("%PDF"u8.ToArray()), file.GetProperty("Base64Content").GetString());
+    }
+
+    // MLJ-015
+    [Fact]
+    public async Task Keeps_the_message_id_mailjet_gives_each_recipient()
+    {
+        var (provider, _) = Create(HttpStatusCode.OK, """
+            {"Messages":[{"Status":"success",
+              "To":[{"Email":"user@example.test","MessageID":101},{"Email":"Two@Example.test","MessageID":102}],
+              "Cc":[{"Email":"copy@example.test","MessageID":103}],
+              "Bcc":[{"Email":"hidden@example.test","MessageID":104}]}]}
+            """);
+
+        var result = await provider.SendAsync(Many());
+
+        Assert.Equal("101", result.ProviderMessageId);
+        Assert.Equal(
+            ["copy@example.test=103", "hidden@example.test=104", "two@example.test=102", "user@example.test=101"],
+            result.RecipientIds!.Select(p => $"{p.Key}={p.Value}").Order());
+    }
 }

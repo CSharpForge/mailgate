@@ -127,17 +127,21 @@ public sealed class RosterProviderSelector(ProviderRoster roster, IUsageStore us
 {
     public Task<ProviderChoice> SelectAsync(CancellationToken ct = default) => Selector().SelectAsync(ct);
 
-    public Task<ProviderChoice> SelectForAsync(string? fromAddress, CancellationToken ct = default)
+    public Task<ProviderChoice> SelectForAsync(string? fromAddress, CancellationToken ct = default) => SelectForAsync(fromAddress, 1, ct);
+
+    public Task<ProviderChoice> SelectForAsync(string? fromAddress, int recipients, CancellationToken ct = default)
     {
         var snapshot = roster.Current;
         var allowed = snapshot.Rotation
             .Where(p => SendingDomains.Allows(snapshot.Domains.GetValueOrDefault(p.Name), fromAddress))
             .ToList();
-        return new ProviderSelector(allowed, usage, time).SelectAsync(ct);
+        return new ProviderSelector(allowed, usage, time).SelectAsync(recipients, ct);
     }
 
-    public Task RecordSentAsync(string provider, CancellationToken ct = default) =>
-        Known(provider) ? Selector().RecordSentAsync(provider, ct) : Task.CompletedTask;
+    public Task RecordSentAsync(string provider, CancellationToken ct = default) => RecordSentAsync(provider, 1, ct);
+
+    public Task RecordSentAsync(string provider, int recipients, CancellationToken ct = default) =>
+        Known(provider) ? Selector().RecordSentAsync(provider, recipients, ct) : Task.CompletedTask;
 
     public Task ReportQuotaExceededAsync(string provider, CancellationToken ct = default) =>
         Known(provider) ? Selector().ReportQuotaExceededAsync(provider, ct) : Task.CompletedTask;

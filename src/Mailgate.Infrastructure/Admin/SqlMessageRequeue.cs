@@ -28,7 +28,7 @@ public sealed class SqlMessageRequeue(IDbContextFactory<MailgateDbContext> facto
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(max, 1);
         await using var ctx = factory.CreateDbContext();
-        var ids = await MessageLogFilter.Apply(ctx.Messages.AsNoTracking(), query)
+        var ids = await MessageLogFilter.Apply(ctx.Messages.AsNoTracking(), query, ctx.MessageRecipients)
             .Where(MayGoBack)
             .OrderBy(m => m.CreatedAt)
             .ThenBy(m => m.Id)

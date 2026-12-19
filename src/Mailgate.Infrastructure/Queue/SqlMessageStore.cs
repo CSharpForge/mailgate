@@ -30,6 +30,22 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
     {
         await using var ctx = factory.CreateDbContext();
         ctx.Messages.Add(message);
+        ctx.MessageRecipients.AddRange(message.Recipients.Select(r => new RecipientRow
+        {
+            MessageId = message.Id,
+            Position = r.Position,
+            Address = r.Address,
+            Kind = r.Kind,
+            Suppressed = r.Suppressed,
+        }));
+        ctx.MessageAttachments.AddRange(message.Email.Files.Select((a, i) => new AttachmentRow
+        {
+            MessageId = message.Id,
+            Position = i,
+            FileName = a.FileName,
+            ContentType = a.ContentType,
+            Content = a.Content,
+        }));
         try
         {
             await ctx.SaveChangesAsync(ct);
@@ -53,7 +69,30 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
     public async Task<QueuedMessage?> GetAsync(Guid id, CancellationToken ct = default)
     {
         await using var ctx = factory.CreateDbContext();
-        return await ctx.Messages.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id, ct);
+        var message = await ctx.Messages.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id, ct);
+        return message is null ? null : await WithPartsAsync(ctx, message, ct);
+    }
+
+    /// <summary>Loads the recipients and files the message row does not hold (QUE-033).</summary>
+    internal static async Task<QueuedMessage> WithPartsAsync(MailgateDbContext ctx, QueuedMessage message, CancellationToken ct)
+    {
+        var recipients = await ctx.MessageRecipients.AsNoTracking().Where(r => r.MessageId == message.Id).OrderBy(r => r.Position).ToListAsync(ct);
+        var files = await ctx.MessageAttachments.AsNoTracking().Where(a => a.MessageId == message.Id).OrderBy(a => a.Position)
+            .Select(a => new EmailAttachment(a.FileName, a.ContentType, a.Content)).ToListAsync(ct);
+        message.Restore(recipients.Select(ToRecipient), files);
+        return message;
+    }
+
+    internal static MessageRecipient ToRecipient(RecipientRow row)
+    {
+        var recipient = new MessageRecipient(row.Position, row.Address, row.Kind, row.Suppressed);
+        recipient.SetProviderMessageId(row.ProviderMessageId);
+        if (row.Delivery is { } state)
+        {
+            recipient.ApplyDelivery(state, row.DeliveryDetail, row.DeliveryUpdatedAt ?? DateTimeOffset.MinValue);
+        }
+
+        return recipient;
     }
 
     public async Task<QueuedMessage?> ClaimNextAsync(DateTimeOffset now, CancellationToken ct = default)
@@ -75,19 +114,42 @@ public sealed class SqlMessageStore(IDbContextFactory<MailgateDbContext> factory
 
         return id is null
             ? null
-            : await ctx.Messages.AsNoTracking().SingleAsync(m => m.Id == id, ct);
+            : await WithPartsAsync(ctx, await ctx.Messages.AsNoTracking().SingleAsync(m => m.Id == id, ct), ct);
     }
 
     public Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, string? providerMessageId = null, CancellationToken ct = default) =>
-        UpdateAsync(
+        MarkSentAsync(id, provider, at, providerMessageId, null, ct);
+
+    /// <summary>Sent; each recipient sent to gets its own provider id, or the message's (DLV-009).</summary>
+    public async Task MarkSentAsync(Guid id, string provider, DateTimeOffset at, string? providerMessageId, IReadOnlyDictionary<string, string>? recipientIds, CancellationToken ct = default)
+    {
+        var normalized = ProviderMessageIds.Normalize(providerMessageId);
+        await UpdateAsync(
             id,
             m => m.SetProperty(x => x.Status, MessageStatus.Sent)
                 .SetProperty(x => x.Provider, provider)
                 .SetProperty(x => x.SentAt, at)
                 .SetProperty(x => x.FinishedAt, at)
-                .SetProperty(x => x.ProviderMessageId, ProviderMessageIds.Normalize(providerMessageId))
+                .SetProperty(x => x.ProviderMessageId, normalized)
                 .SetProperty(x => x.LastError, (string?)null),
             ct);
+
+        await using var ctx = factory.CreateDbContext();
+        var rows = await ctx.MessageRecipients.Where(r => r.MessageId == id && !r.Suppressed).ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            row.ProviderMessageId = ProviderMessageIds.Normalize(recipientIds?.GetValueOrDefault(row.Address.ToLowerInvariant())) ?? normalized;
+        }
+
+        await ctx.SaveChangesAsync(ct);
+    }
+
+    public async Task MarkRecipientsSuppressedAsync(Guid id, IReadOnlyCollection<int> positions, CancellationToken ct = default)
+    {
+        await using var ctx = factory.CreateDbContext();
+        await ctx.MessageRecipients.Where(r => r.MessageId == id && positions.Contains(r.Position))
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.Suppressed, true), ct);
+    }
 
     public Task RescheduleAsync(Guid id, DateTimeOffset nextAttemptAt, int attempts, string? error, CancellationToken ct = default) =>
         UpdateAsync(

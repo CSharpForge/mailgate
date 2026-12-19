@@ -31,7 +31,7 @@ public class AhaSendProviderTests
     private static JsonElement Body(FakeHttpHandler handler) => JsonDocument.Parse(handler.Bodies.Single()).RootElement;
 
     [Fact]
-    public async Task Posts_the_message_to_the_accounts_messages_with_a_bearer_key()
+    public async Task Posts_the_message_to_the_accounts_conversation_messages_with_a_bearer_key()
     {
         var (provider, handler) = Create();
 
@@ -39,12 +39,12 @@ public class AhaSendProviderTests
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal($"https://api.ahasend.com/v2/accounts/{Account}/messages", request.RequestUri?.ToString());
+        Assert.Equal($"https://api.ahasend.com/v2/accounts/{Account}/messages/conversation", request.RequestUri?.ToString());
         Assert.Equal($"Bearer {ApiKey}", request.Headers.Authorization?.ToString());
         var body = Body(handler);
         Assert.Equal(Sender, body.GetProperty("from").GetProperty("email").GetString());
         Assert.Equal("Site A", body.GetProperty("from").GetProperty("name").GetString());
-        Assert.Equal("user@example.test", Assert.Single(body.GetProperty("recipients").EnumerateArray()).GetProperty("email").GetString());
+        Assert.Equal("user@example.test", Assert.Single(body.GetProperty("to").EnumerateArray()).GetProperty("email").GetString());
         Assert.Equal("Secret subject", body.GetProperty("subject").GetString());
         Assert.Equal("<p>Hi</p>", body.GetProperty("html_content").GetString());
         Assert.Equal("Hi", body.GetProperty("text_content").GetString());
@@ -232,5 +232,57 @@ public class AhaSendProviderTests
         Assert.Equal(SendOutcome.PermanentFailure, result.Outcome);
         Assert.Contains("no From address", result.Detail);
         Assert.Empty(handler.Requests);
+    }
+
+    private static OutgoingEmail Many() => Email() with
+    {
+        Others = [new Recipient("two@example.test", RecipientKind.To), new Recipient("copy@example.test", RecipientKind.Cc), new Recipient("hidden@example.test", RecipientKind.Bcc)],
+        Attachments = [new EmailAttachment("report.pdf", "application/pdf", "%PDF"u8.ToArray())],
+    };
+
+    private static string[] Emails(JsonElement list, string field = "email") =>
+        [.. list.EnumerateArray().Select(a => a.ValueKind == JsonValueKind.String ? a.GetString()! : a.GetProperty(field).GetString()!)];
+
+    // AHS-016
+    [Fact]
+    public async Task Sends_to_cc_bcc_and_files_in_ahasends_conversation_fields()
+    {
+        var (provider, handler) = Create();
+
+        await provider.SendAsync(Many());
+
+        var body = Body(handler);
+        Assert.Equal(["user@example.test", "two@example.test"], Emails(body.GetProperty("to")));
+        Assert.Equal(["copy@example.test"], Emails(body.GetProperty("cc")));
+        Assert.Equal(["hidden@example.test"], Emails(body.GetProperty("bcc")));
+        var file = Assert.Single(body.GetProperty("attachments").EnumerateArray());
+        Assert.Equal("report.pdf", file.GetProperty("file_name").GetString());
+        Assert.Equal("application/pdf", file.GetProperty("content_type").GetString());
+        Assert.True(file.GetProperty("base64").GetBoolean());
+        Assert.Equal(Convert.ToBase64String("%PDF"u8.ToArray()), file.GetProperty("data").GetString());
+    }
+
+    // AHS-017
+    [Fact]
+    public async Task Keeps_each_recipients_id_and_is_refused_only_when_every_copy_is()
+    {
+        var (provider, _) = Create(body: """
+            {"object":"list","data":[
+              {"object":"message","id":"a1","recipient":{"email":"user@example.test"},"status":"queued","error":null},
+              {"object":"message","id":"a2","recipient":{"email":"Two@example.test"},"status":"queued","error":null},
+              {"object":"message","id":null,"recipient":{"email":"copy@example.test"},"status":"error","error":"bad"}]}
+            """);
+
+        var result = await provider.SendAsync(Many());
+
+        Assert.Equal(SendOutcome.Sent, result.Outcome);
+        Assert.Equal("a1", result.ProviderMessageId);
+        Assert.Equal(["two@example.test=a2", "user@example.test=a1"], result.RecipientIds!.Select(p => $"{p.Key}={p.Value}").Order());
+
+        var (refused, _) = Create(body: """
+            {"object":"list","data":[{"object":"message","id":null,"recipient":{"email":"user@example.test"},"status":"error","error":"bad"},
+              {"object":"message","id":null,"recipient":{"email":"two@example.test"},"status":"error","error":"bad"}]}
+            """);
+        Assert.Equal(SendOutcome.PermanentFailure, (await refused.SendAsync(Many())).Outcome);
     }
 }

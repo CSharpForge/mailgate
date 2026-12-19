@@ -245,6 +245,30 @@ public partial class AdminMessagesTests(SqlServerFixture sql)
         Assert.Equal([ordinary.Id.ToString()], RowIds(hidden));
     }
 
+    // ADM-077
+    [Fact]
+    public async Task Counts_more_recipients_and_files_without_showing_their_addresses_or_names()
+    {
+        var message = QueuedMessage.Create(
+            "site-a",
+            new OutgoingEmail("alice@example.test", "Name", null, "S", null, "t", null,
+                [new Recipient("bobby@example.test", RecipientKind.Cc), new Recipient("carol@example.test", RecipientKind.Bcc)],
+                [new EmailAttachment("payslip-march.pdf", "application/pdf", [1])]),
+            T0);
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+        await new Mailgate.Infrastructure.Queue.SqlMessageStore(admin.OpenDatabaseFactory(), TimeSpan.FromMinutes(5)).EnqueueAsync(message);
+
+        var (_, html) = await admin.GetAsync(browser, "/admin/messages");
+
+        Assert.Contains("data-recipients=\"3\"", html);
+        Assert.Contains("and 2 more recipients", html);
+        Assert.Contains("data-attachments=\"1\"", html);
+        Assert.DoesNotContain("bobby", html);
+        Assert.DoesNotContain("carol", html);
+        Assert.DoesNotContain("payslip", html);
+    }
+
     private static QueuedMessage FailedMessage(string site, DateTimeOffset created)
     {
         var message = Message(site, "a@example.test", created);

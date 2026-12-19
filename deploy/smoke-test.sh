@@ -75,6 +75,15 @@ check "GET /v1/emails/{id} reports it queued (worker is off in this test)" true 
 REPLAY=$(curl -s -D - -o /dev/null -X POST $BASE/v1/emails -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' -H 'Idempotency-Key: smoke-1' \
   -d '{"to":"user@example.test","subject":"Smoke test","textBody":"Hello"}' | tr -d '\r' | grep -i '^idempotent-replayed' | tr -d ' ')
 check "repeating the idempotency key replays the first message" "idempotent-replayed:true" "$(echo "$REPLAY" | tr 'A-Z' 'a-z')"
+# Several recipients and a 3 MB file (above the 1 MB limit of every other request), then a body over 15 MB (send-api.md API-017 to API-021).
+{ printf '{"to":["user@example.test","two@example.test"],"cc":["copy@example.test"],"subject":"Smoke files","textBody":"Hi","attachments":[{"filename":"a.zip","content":"'
+  head -c 3145728 /dev/zero | base64 -w0; printf '"}]}'; } > "$WORK/files.json"
+FILES=$(curl -s -w '\n%{http_code}' -X POST $BASE/v1/emails -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' --data-binary @"$WORK/files.json")
+check "a message with three recipients and a 3 MB file answers 202" 202 "$(echo "$FILES" | tail -1)"
+FILES_ID=$(echo "$FILES" | head -1 | sed -E 's/.*"id":"([^"]+)".*/\1/')
+check "its status lists three recipients and no address" "3 false" "$(curl -s $BASE/v1/emails/$FILES_ID -H "X-Api-Key: $KEY" | { read -r body; echo "$(grep -o '"kind"' <<<"$body" | wc -l) $(grep -q '@' <<<"$body" && echo true || echo false)"; })"
+head -c 16000000 /dev/zero > "$WORK/big.json"
+check "a request over 15 MB answers 413" 413 "$(code -X POST $BASE/v1/emails -H "X-Api-Key: $KEY" -H 'Content-Type: application/json' --data-binary @"$WORK/big.json")"
 
 echo "Lock-down:"
 check "no API key answers 401" 401 "$(code $BASE/v1/emails/$ID)"

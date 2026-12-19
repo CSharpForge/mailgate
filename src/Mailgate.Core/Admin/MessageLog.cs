@@ -19,7 +19,9 @@ public sealed record MessageLogEntry(
     string? DeliveryDetail,
     string? LastError,
     bool IsTest = false,
-    bool ContentErased = false)
+    bool ContentErased = false,
+    int Recipients = 1,
+    int Attachments = 0)
 {
     /// <summary>Whether the log offers "Send again" (ADM-075, QUE-031).</summary>
     public bool CanRequeue => Status == MessageStatus.Failed && !IsTest && !ContentErased;

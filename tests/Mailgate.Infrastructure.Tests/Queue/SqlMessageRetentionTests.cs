@@ -161,4 +161,65 @@ public class SqlMessageRetentionTests(SqlServerFixture fixture)
         Assert.Equal(createdAt, finished[failedId]);
         Assert.Null(finished[queuedId]);
     }
+
+    // QUE-034
+    [Fact]
+    public async Task Erasing_content_deletes_the_files_and_keeps_the_recipients()
+    {
+        var (db, retention) = await CreateAsync();
+        var store = new SqlMessageStore(db, TimeSpan.FromMinutes(5));
+        var old = QueuedMessage.Create(
+            "site-a",
+            new OutgoingEmail("a@example.test", "Name", null, "Subject", null, "text", null, [new Recipient("b@example.test", RecipientKind.Cc)], [new EmailAttachment("a.pdf", "application/pdf", [1])]),
+            Now.AddDays(-200));
+        var recent = QueuedMessage.Create(
+            "site-a",
+            new OutgoingEmail("a@example.test", "Name", null, "Subject", null, "text", null, null, [new EmailAttachment("b.pdf", "application/pdf", [2])]),
+            Now);
+        await store.EnqueueAsync(old);
+        await store.EnqueueAsync(recent);
+        await store.MarkSentAsync(old.Id, "brevo", Now.AddDays(-200));
+        await store.MarkSentAsync(recent.Id, "brevo", Now);
+
+        Assert.Equal(1, await retention.EraseContentAsync(Now.AddDays(-90)));
+
+        var erased = (await store.GetAsync(old.Id))!;
+        Assert.Empty(erased.Email.Files);
+        Assert.Equal(2, erased.Recipients.Count);
+        Assert.Single((await store.GetAsync(recent.Id))!.Email.Files);
+
+        Assert.Equal(1, await retention.DeleteAsync(Now.AddDays(-90)));
+        await using var ctx = db.CreateDbContext();
+        Assert.False(await ctx.MessageRecipients.AnyAsync(r => r.MessageId == old.Id));
+    }
+
+    // QUE-033, DLV-009: messages queued before recipients had their own table get one recipient each.
+    [Fact]
+    public async Task The_recipients_migration_copies_each_messages_one_recipient_with_its_delivery_state()
+    {
+        var name = "t_" + Guid.NewGuid().ToString("N");
+        var db = await fixture.CreateDatabaseAsync();
+        var connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(db.CreateDbContext().Database.GetConnectionString()) { InitialCatalog = name }.ConnectionString;
+        var options = new DbContextOptionsBuilder<MailgateDbContext>().UseSqlServer(connection).Options;
+        await using var ctx = new MailgateDbContext(options);
+        var migrator = ctx.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261219022742_Templates");
+
+        var sentId = Guid.NewGuid();
+        var suppressedId = Guid.NewGuid();
+        var at = new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero);
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO Messages (Id, SiteId, Status, Attempts, CreatedAt, NextAttemptAt, SentAt, [To], FromName, Subject, Provider, ProviderMessageId, Delivery, DeliveryDetail, DeliveryUpdatedAt, IsTest)
+            VALUES ({sentId}, 'site-a', 'Sent', 0, {at}, {at}, {at}, 'a@example.test', 'N', 'S', 'brevo', 'p1', 'Delivered', '250 OK', {at}, 0),
+                   ({suppressedId}, 'site-a', 'Suppressed', 0, {at}, {at}, NULL, 'b@example.test', 'N', 'S', NULL, NULL, NULL, NULL, NULL, 0)
+            """);
+
+        await migrator.MigrateAsync();
+
+        var rows = await ctx.MessageRecipients.AsNoTracking().ToDictionaryAsync(r => r.MessageId);
+        Assert.Equal(("a@example.test", RecipientKind.To, false, "p1", Core.Delivery.DeliveryState.Delivered, "250 OK"),
+            (rows[sentId].Address, rows[sentId].Kind, rows[sentId].Suppressed, rows[sentId].ProviderMessageId, rows[sentId].Delivery!.Value, rows[sentId].DeliveryDetail));
+        Assert.Equal(0, rows[sentId].Position);
+        Assert.True(rows[suppressedId].Suppressed);
+    }
 }

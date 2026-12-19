@@ -21,6 +21,15 @@ public sealed record StatusResponse(
     string? LastError,
     string? Delivery,
     string? DeliveryDetail,
+    DateTimeOffset? DeliveryUpdatedAt,
+    IReadOnlyList<RecipientStatusResponse> Recipients);
+
+/// <summary>One recipient, in request order (send-api.md API-021). It deliberately has no address.</summary>
+public sealed record RecipientStatusResponse(
+    string Kind,
+    bool Suppressed,
+    string? Delivery,
+    string? DeliveryDetail,
     DateTimeOffset? DeliveryUpdatedAt);
 
 /// <summary>Finds the calling site from its X-Api-Key header. It only identifies; endpoints decide what to do without a site.</summary>
@@ -120,12 +129,17 @@ public static class Endpoints
             "Hands one message to mailgate. A 202 means it was queued, not delivered; follow it with getEmailStatus. " +
             "Give a subject and an HTML body, a text body or both; or give template (the name of one of the site's templates in mailgate) " +
             "and values (an object of text, numbers or true/false for its {{name}} placeholders) instead. " +
+            "to is one address or an array; cc and bcc are arrays; at most 50 addresses in all, none twice. " +
+            "attachments is an array of up to 32 files {filename, contentType, content (base64)}, at most 10 MB together once decoded, " +
+            "each with an allowed extension (such as pdf, png, csv, zip); the whole request may be up to 15 MB (413 above that). " +
+            "Suppressed addresses are left out and shown in the status; 422 only when no to address is left. " +
             "Send an Idempotency-Key (1 to 128 visible ASCII characters) so a repeated request returns the original message " +
-            "(answer header Idempotent-Replayed: true) instead of sending twice. 422 means the recipient is on the suppression list. " +
+            "(answer header Idempotent-Replayed: true) instead of sending twice. 422 means every to address is on the suppression list. " +
             "429 (rate limit) has an empty body.")
         .Produces<AcceptedResponse>(StatusCodes.Status202Accepted)
         .ProducesValidationProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .Produces(StatusCodes.Status413PayloadTooLarge)
         .Produces<SuppressedProblem>(StatusCodes.Status422UnprocessableEntity, "application/problem+json")
         .Produces(StatusCodes.Status429TooManyRequests);
 
@@ -143,14 +157,18 @@ public static class Endpoints
                     status.LastError,
                     status.Delivery?.ToString(),
                     status.DeliveryDetail,
-                    status.DeliveryUpdatedAt));
+                    status.DeliveryUpdatedAt,
+                    (status.Recipients ?? [])
+                        .Select(r => new RecipientStatusResponse(r.Kind.ToString(), r.Suppressed, r.Delivery?.ToString(), r.DeliveryDetail, r.DeliveryUpdatedAt))
+                        .ToList()));
         })
         .WithName("getEmailStatus")
         .WithTags("Emails")
         .WithSummary("Read what happened to a message")
         .WithDescription(
             "Returns the status, attempts, provider and last error of a message this site sent, plus what the provider later reported " +
-            "(delivery, deliveryDetail, deliveryUpdatedAt). It never returns the recipient, subject or body. " +
+            "(delivery, deliveryDetail, deliveryUpdatedAt), and the same for each recipient in recipients, in request order (to, cc, bcc), " +
+            "with its kind and whether it was left out as suppressed. It never returns an address, the subject or the body. " +
             "Another site's message and an unknown id both answer 404. 429 (rate limit) has an empty body.")
         .Produces<StatusResponse>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized)

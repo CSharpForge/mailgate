@@ -79,14 +79,21 @@ public sealed class BrevoProvider : IEmailProvider
         // Brevo documents htmlContent as required when no template is used, so text-only mail gets an HTML twin.
         var html = email.HtmlBody ?? (email.TextBody is null ? null : TextToHtml(email.TextBody));
 
+        // BRV-016: to, cc and bcc as address lists, files as base64 with their name (Brevo takes no content type).
         return new BrevoRequest(
             new BrevoAddress(email.FromAddress!, name),
-            [new BrevoAddress(email.To, null)],
+            Addresses(email, RecipientKind.To)!,
             email.Subject,
             html,
             email.TextBody,
-            email.ReplyTo is null ? null : new BrevoAddress(email.ReplyTo, null));
+            email.ReplyTo is null ? null : new BrevoAddress(email.ReplyTo, null),
+            Addresses(email, RecipientKind.Cc),
+            Addresses(email, RecipientKind.Bcc),
+            email.Files.Count == 0 ? null : email.Files.Select(f => new BrevoAttachment(Convert.ToBase64String(f.Content), f.FileName)).ToArray());
     }
+
+    private static BrevoAddress[]? Addresses(OutgoingEmail email, RecipientKind kind) =>
+        email.AddressesOf(kind) is { Count: > 0 } list ? list.Select(a => new BrevoAddress(a, null)).ToArray() : null;
 
     private static string TextToHtml(string text) =>
         "<p>" + WebUtility.HtmlEncode(text).Replace("\r\n", "\n").Replace("\n", "<br>") + "</p>";
@@ -140,7 +147,12 @@ public sealed class BrevoProvider : IEmailProvider
         string Subject,
         string? HtmlContent,
         string? TextContent,
-        BrevoAddress? ReplyTo);
+        BrevoAddress? ReplyTo,
+        BrevoAddress[]? Cc,
+        BrevoAddress[]? Bcc,
+        [property: JsonPropertyName("attachment")] BrevoAttachment[]? Attachment);
+
+    private sealed record BrevoAttachment(string Content, string Name);
 
     private sealed record BrevoSent(string? MessageId, string[]? MessageIds);
 

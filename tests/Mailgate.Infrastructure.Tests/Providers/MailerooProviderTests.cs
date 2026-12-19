@@ -210,4 +210,31 @@ public class MailerooProviderTests
         Assert.Contains("no From address", result.Detail);
         Assert.Empty(handler.Requests);
     }
+
+    private static OutgoingEmail Many() => Email() with
+    {
+        Others = [new Recipient("two@example.test", RecipientKind.To), new Recipient("copy@example.test", RecipientKind.Cc), new Recipient("hidden@example.test", RecipientKind.Bcc)],
+        Attachments = [new EmailAttachment("report.pdf", "application/pdf", "%PDF"u8.ToArray())],
+    };
+
+    private static string[] Emails(JsonElement list, string field = "email") =>
+        [.. list.EnumerateArray().Select(a => a.ValueKind == JsonValueKind.String ? a.GetString()! : a.GetProperty(field).GetString()!)];
+
+    // MLR-015
+    [Fact]
+    public async Task Sends_to_cc_bcc_and_files_in_maileroos_fields()
+    {
+        var (provider, handler) = Create();
+
+        await provider.SendAsync(Many());
+
+        var body = Body(handler);
+        Assert.Equal(["user@example.test", "two@example.test"], Emails(body.GetProperty("to"), "address"));
+        Assert.Equal(["copy@example.test"], Emails(body.GetProperty("cc"), "address"));
+        Assert.Equal(["hidden@example.test"], Emails(body.GetProperty("bcc"), "address"));
+        var file = Assert.Single(body.GetProperty("attachments").EnumerateArray());
+        Assert.Equal("report.pdf", file.GetProperty("file_name").GetString());
+        Assert.Equal("application/pdf", file.GetProperty("content_type").GetString());
+        Assert.Equal(Convert.ToBase64String("%PDF"u8.ToArray()), file.GetProperty("content").GetString());
+    }
 }

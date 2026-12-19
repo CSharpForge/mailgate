@@ -140,6 +140,33 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.ToTable("AlertChannels", (string)null);
                 });
 
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.AttachmentRow", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(127)
+                        .HasColumnType("nvarchar(127)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.HasKey("MessageId", "Position");
+
+                    b.ToTable("MessageAttachments", (string)null);
+                });
+
             modelBuilder.Entity("Mailgate.Infrastructure.Data.AuditRow", b =>
                 {
                     b.Property<long>("Id")
@@ -254,6 +281,51 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.HasKey("Provider", "WindowStart");
 
                     b.ToTable("ProviderUsage", (string)null);
+                });
+
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.RecipientRow", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("Delivery")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("DeliveryDetail")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("DeliveryUpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("Suppressed")
+                        .HasColumnType("bit");
+
+                    b.HasKey("MessageId", "Position");
+
+                    b.HasIndex("Address");
+
+                    b.HasIndex("ProviderMessageId");
+
+                    b.ToTable("MessageRecipients", (string)null);
                 });
 
             modelBuilder.Entity("Mailgate.Infrastructure.Data.SettingRow", b =>
@@ -583,6 +655,24 @@ namespace Mailgate.Infrastructure.Data.Migrations
                         });
 
                     b.Navigation("Email")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.AttachmentRow", b =>
+                {
+                    b.HasOne("Mailgate.Core.Queue.QueuedMessage", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.RecipientRow", b =>
+                {
+                    b.HasOne("Mailgate.Core.Queue.QueuedMessage", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

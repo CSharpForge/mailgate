@@ -24,6 +24,7 @@ Sends one queued message through Maileroo's Email API v2 and translates its answ
 - **MLR-012** Domain setup (domains.md) MUST use the optional account API key (`roo_…` with the `domains.read`, `domains.write` and `domains.dns_records.write` scopes, provider-setup.md PRV-020) against `https://api.maileroo.com/v1/`; without it the provider shows "No domain setup key". A domain MUST be found in `GET domains?page=N` by `domain_name` (at most 10 pages), read with `GET domains/{id}`, added with `POST domains` `{"type":"custom","domain_name"}` and checked with `POST domains/{id}/scan-dns` followed by a read. The records MUST be the TXT records `dkim_record`, `spf_record` and `dmarc_record` (`host`, `record`); `mx_record` and `tracking_record` MUST NOT be asked for. The domain is verified when `status` is true. — tests: MailerooDomainSetupTests, ProviderAdaptersTests
 - **MLR-013** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Maileroo's `error.message`, never containing a key; cancellation by the caller MUST propagate. — tests: MailerooDomainSetupTests
 - **MLR-014** Maileroo documents no read-only request for a sending key, so only the domain setup key MUST be checked (PRV-021), with `GET https://api.maileroo.com/v1/domains?page=1`: 200 means it works; 401 means it is refused; 403 means it lacks the domains scopes (field `DomainKey`). — tests: ProviderKeyCheckTests
+- **MLR-015** Every To address MUST go in `to`, CC addresses in `cc` and BCC addresses in `bcc` (each `[{"address": …}]`, each only when not empty), and every file in `attachments` as `{"file_name", "content": <base64>, "content_type"}`. — tests: MailerooProviderTests
 
 ## Behaviour and edge cases
 
@@ -55,6 +56,7 @@ account, verified domains and a key.
 
 ## Change log
 
+- 2026-12-19: New MLR-015: To, CC, BCC and files (Maileroo allows 500 recipients, 32 files and 26,214,400 bytes of files, read 2026-12-18).
 - 2026-12-13: MLR-014: key check on save (PRV-021); the sending key cannot be checked.
 - 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): MLR-010, MLR-011 no longer mention it; the adapter sends from the message's From address (PRV-018).
 - 2026-12-13: Domain setup from the Domains page (domains.md): MLR-012, MLR-013.

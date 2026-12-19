@@ -134,6 +134,57 @@ public class EmailSubmissionServiceTests
         Assert.Empty(_queue.Messages);
     }
 
+    // API-017, API-018, API-020, API-021, SUP-008.
+    private static SendEmailRequest ToMany() => Request() with
+    {
+        To = new AddressList(["user@example.test", "second@example.test"]),
+        Cc = new AddressList(["copy@example.test"]),
+        Bcc = new AddressList(["hidden@example.test"]),
+        Attachments = [new AttachmentRequest("a.pdf", null, "QUJD")],
+    };
+
+    [Fact]
+    public async Task Every_recipient_and_file_is_queued_in_request_order()
+    {
+        var accepted = Assert.IsType<SubmissionResult.Accepted>(await _service.SubmitAsync(SiteA, ToMany()));
+
+        var message = Assert.Single(_queue.Messages);
+        Assert.Equal(
+            ["To:user@example.test", "To:second@example.test", "Cc:copy@example.test", "Bcc:hidden@example.test"],
+            message.Recipients.Select(r => $"{r.Kind}:{r.Address}"));
+        var file = Assert.Single(message.Email.Files);
+        Assert.Equal(("a.pdf", "application/octet-stream"), (file.FileName, file.ContentType));
+        Assert.Equal("ABC"u8.ToArray(), file.Content);
+        Assert.Equal(accepted.Id, message.Id);
+    }
+
+    [Fact]
+    public async Task Suppressed_addresses_are_left_out_and_shown_in_the_status_without_addresses()
+    {
+        await _suppressed.AddAsync("user@example.test", Core.Suppression.SuppressionReason.HardBounce, null, Now);
+        await _suppressed.AddAsync("copy@example.test", Core.Suppression.SuppressionReason.Complaint, null, Now);
+
+        var accepted = Assert.IsType<SubmissionResult.Accepted>(await _service.SubmitAsync(SiteA, ToMany()));
+
+        var status = await _service.GetStatusAsync(SiteA, accepted.Id);
+        Assert.Equal(
+            ["To:True", "To:False", "Cc:True", "Bcc:False"],
+            status!.Recipients!.Select(r => $"{r.Kind}:{r.Suppressed}"));
+        Assert.Equal("second@example.test", _queue.Messages.Single().SendableEmail()!.To);
+    }
+
+    [Fact]
+    public async Task The_message_is_refused_as_suppressed_only_when_no_to_address_is_left()
+    {
+        await _suppressed.AddAsync("user@example.test", Core.Suppression.SuppressionReason.HardBounce, null, Now);
+        await _suppressed.AddAsync("second@example.test", Core.Suppression.SuppressionReason.Complaint, null, Now);
+
+        var result = await _service.SubmitAsync(SiteA, ToMany());
+
+        Assert.Equal(Core.Suppression.SuppressionReason.HardBounce, Assert.IsType<SubmissionResult.Suppressed>(result).Reason);
+        Assert.Empty(_queue.Messages);
+    }
+
     [Fact]
     public async Task An_invalid_request_is_reported_as_invalid_before_the_suppression_check()
     {

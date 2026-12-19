@@ -23,14 +23,27 @@ public sealed class ProviderSelector : IProviderSelector
         _time = time;
     }
 
-    public async Task<ProviderChoice> SelectAsync(CancellationToken ct = default)
+    public Task<ProviderChoice> SelectAsync(CancellationToken ct = default) => SelectAsync(1, ct);
+
+    /// <summary>This selector has no domain lists, so the From address does not narrow it (ROT-017 still applies).</summary>
+    public Task<ProviderChoice> SelectForAsync(string? fromAddress, int recipients, CancellationToken ct = default) => SelectAsync(recipients, ct);
+
+    /// <summary>The first provider with room for <paramref name="recipients"/> sends (ROT-017).</summary>
+    public async Task<ProviderChoice> SelectAsync(int recipients, CancellationToken ct = default)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(recipients, 1);
         var now = _time.GetUtcNow();
         DateTimeOffset? earliestReset = null;
 
         foreach (var provider in _providers)
         {
-            var availableAt = await AvailableAtAsync(provider, now, ct);
+            if (provider.Quota.Limit is { } most && recipients > most)
+            {
+                // It can never take this message, so it gives no reset time to wait for.
+                continue;
+            }
+
+            var availableAt = await AvailableAtAsync(provider, recipients, now, ct);
             if (availableAt is null)
             {
                 return new ProviderChoice(provider, null);
@@ -45,10 +58,13 @@ public sealed class ProviderSelector : IProviderSelector
         return new ProviderChoice(null, earliestReset);
     }
 
-    public async Task RecordSentAsync(string provider, CancellationToken ct = default)
+    public Task RecordSentAsync(string provider, CancellationToken ct = default) => RecordSentAsync(provider, 1, ct);
+
+    public async Task RecordSentAsync(string provider, int recipients, CancellationToken ct = default)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(recipients, 1);
         var definition = Find(provider);
-        await _store.IncrementAsync(definition.Name, definition.Quota.WindowStart(_time.GetUtcNow()), ct);
+        await _store.IncrementByAsync(definition.Name, definition.Quota.WindowStart(_time.GetUtcNow()), recipients, ct);
     }
 
     /// <summary>The provider rejected a send because its quota or rate limit is gone: skip it until its window resets.</summary>
@@ -59,7 +75,7 @@ public sealed class ProviderSelector : IProviderSelector
     }
 
     /// <summary>Null when the provider can send now, otherwise the time it can send again.</summary>
-    private async Task<DateTimeOffset?> AvailableAtAsync(ProviderDefinition provider, DateTimeOffset now, CancellationToken ct)
+    private async Task<DateTimeOffset?> AvailableAtAsync(ProviderDefinition provider, int recipients, DateTimeOffset now, CancellationToken ct)
     {
         var exhaustedUntil = await _store.GetExhaustedUntilAsync(provider.Name, ct);
         if (exhaustedUntil is { } until && until > now)
@@ -68,7 +84,7 @@ public sealed class ProviderSelector : IProviderSelector
         }
 
         var used = await _store.GetCountAsync(provider.Name, provider.Quota.WindowStart(now), ct);
-        return provider.Quota.Limit is { } limit && used >= limit ? provider.Quota.WindowEnd(now) : null;
+        return provider.Quota.Limit is { } limit && used + recipients > limit ? provider.Quota.WindowEnd(now) : null;
     }
 
     private ProviderDefinition Find(string name) =>

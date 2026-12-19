@@ -25,6 +25,7 @@ Sends one queued message through Resend's email API (`POST https://api.resend.co
 - **RSD-013** Domain setup (domains.md) MUST use the optional full-access key (provider-setup.md PRV-020); without it the provider shows "No domain setup key". A domain MUST be found in `GET /domains?limit=100` by `name`, read with `GET /domains/{id}`, added with `POST /domains` `{"name"}` and checked with `POST /domains/{id}/verify` followed by a read. The records MUST be the `records` entries (type, `name` relative to the domain or full, value, priority) except link tracking; the domain is verified when `status` is `verified`. — tests: ResendDomainSetupTests, ProviderAdaptersTests
 - **RSD-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Resend's `message`, never containing a key; cancellation by the caller MUST propagate. — tests: ResendDomainSetupTests
 - **RSD-015** The key check (PRV-021) MUST be `GET /domains?limit=1`: for the API key, 200 or 401 `restricted_api_key` (a sending-only key) means it works, and 400 or 401 with another error means it is refused (field `ApiKey`); for the domain setup key, only 200 means it works, and 401 `restricted_api_key` MUST be refused saying it needs Full access (field `DomainKey`). — tests: ProviderKeyCheckTests
+- **RSD-016** Every To address MUST go in `to`, CC addresses in `cc` and BCC addresses in `bcc` (arrays of addresses, `cc` and `bcc` only when not empty), and every file in `attachments` as `{"content": <base64>, "filename", "content_type"}`. — tests: ResendProviderTests
 
 ## Behaviour and edge cases
 
@@ -54,10 +55,11 @@ the owner has an account, a verified sender and credentials. Startup behaviour i
 - Not confirmed from Resend's pages: the exact name of the reply-to field (`reply_to` is used), the success status code
   (any 2xx is accepted) and the error body shape (`name` and `message` are read when present).
 - Resend's `Idempotency-Key` header exists but is not used (a message id is not passed to adapters yet).
-- Resend counts every To, CC and BCC recipient toward its quota; mailgate sends one recipient per message.
+- Resend counts every To, CC and BCC recipient toward its quota, and so does mailgate (provider-rotation.md ROT-017).
 
 ## Change log
 
+- 2026-12-19: New RSD-016: To, CC, BCC and files (Resend allows 50 `to` addresses and 40 MB after base64, and blocks executable types; none of mailgate's allowed extensions is blocked).
 - 2026-12-13: RSD-015: key check on save (PRV-021).
 - 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): RSD-010, RSD-011 no longer mention it; the adapter sends from the message's From address (PRV-018).
 - 2026-12-13: Domain setup from the Domains page (domains.md): RSD-013, RSD-014.

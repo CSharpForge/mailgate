@@ -323,4 +323,58 @@ public class SendApiTests : IDisposable
 
         Assert.Empty(_factory.Queue.Messages);
     }
+
+    // API-017, API-018, API-020, API-021
+    [Fact]
+    public async Task Several_recipients_and_files_are_queued_and_the_status_lists_recipients_without_addresses()
+    {
+        await _factory.Suppressions.AddAsync("copy@example.test", Core.Suppression.SuppressionReason.Complaint, null, DateTimeOffset.UnixEpoch);
+
+        var response = await PostAsync(new
+        {
+            to = new[] { "user@example.test", "two@example.test" },
+            cc = new[] { "copy@example.test" },
+            bcc = "hidden@example.test",
+            subject = "Hello",
+            textBody = "Hi",
+            attachments = new[] { new { filename = "report.pdf", contentType = "application/pdf", content = Convert.ToBase64String("%PDF"u8.ToArray()) } },
+        });
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var id = (await JsonAsync(response)).GetProperty("id").GetGuid();
+        var message = _factory.Queue.Messages.Single(m => m.Id == id);
+        Assert.Equal(4, message.Recipients.Count);
+        Assert.Equal("report.pdf", Assert.Single(message.Email.Files).FileName);
+
+        var statusText = await (await GetAsync(id)).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("@example.test", statusText);
+        var recipients = JsonDocument.Parse(statusText).RootElement.GetProperty("recipients").EnumerateArray().ToList();
+        Assert.Equal(["To", "To", "Cc", "Bcc"], recipients.Select(r => r.GetProperty("kind").GetString()));
+        Assert.Equal([false, false, true, false], recipients.Select(r => r.GetProperty("suppressed").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task Bad_recipients_and_files_are_refused_with_400_naming_the_field()
+    {
+        var tooMany = await PostAsync(new { to = Enumerable.Range(0, 51).Select(i => $"u{i}@example.test").ToArray(), subject = "S", textBody = "T" });
+        var badFile = await PostAsync(new { to = "user@example.test", subject = "S", textBody = "T", attachments = new[] { new { filename = "run.exe", content = "QUJD" } } });
+        var badShape = await PostAsync(new { to = new { address = "user@example.test" }, subject = "S", textBody = "T" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+        Assert.True((await JsonAsync(tooMany)).GetProperty("errors").TryGetProperty("recipients", out _));
+        Assert.Equal(HttpStatusCode.BadRequest, badFile.StatusCode);
+        Assert.True((await JsonAsync(badFile)).GetProperty("errors").TryGetProperty("attachments", out _));
+        Assert.Equal(HttpStatusCode.BadRequest, badShape.StatusCode);
+        Assert.Empty(_factory.Queue.Messages);
+    }
+
+    [Fact]
+    public async Task All_to_addresses_suppressed_answers_422()
+    {
+        await _factory.Suppressions.AddAsync("user@example.test", Core.Suppression.SuppressionReason.HardBounce, null, DateTimeOffset.UnixEpoch);
+
+        var response = await PostAsync(new { to = new[] { "user@example.test" }, cc = new[] { "copy@example.test" }, subject = "S", textBody = "T" });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+    }
 }

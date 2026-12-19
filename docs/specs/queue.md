@@ -44,6 +44,8 @@ Persistence (SQL Server):
 - **QUE-027** Marking a message sent MUST also save the provider message id when there is one. — tests: SqlMessageStoreTests
 - **QUE-031** A Failed message that is not a test (PRV-025) and whose content was not erased (ADM-060) MUST be able to go back into the queue: Queued, no attempts, due at once, no provider, no finish time and the note "Sent again by the owner.", keeping its id, site, content and idempotency key. Any other message MUST be left as it is. Putting one back MUST be a single conditional change, so two requests at once put it back only once. — tests: QueuedMessageRequeueTests, SqlMessageRequeueTests
 - **QUE-032** Putting back many MUST take only the messages QUE-031 allows that match the given message-log filters (ADM-021), oldest first, at most the given number, and MUST return how many it put back. — tests: SqlMessageRequeueTests
+- **QUE-033** A queued message MUST keep every recipient (address, kind and position) and every attachment (file name, content type and content) until it is sent, and the worker MUST send them all. — tests: SqlMessageStoreTests, MessageDispatcherTests
+- **QUE-034** When a message's content is erased (admin.md ADM-060) its attachments MUST be deleted too; its recipients stay until the message is deleted. — tests: SqlMessageRetentionTests
 
 ## Behaviour and edge cases
 
@@ -80,6 +82,7 @@ SQL Server persistence is verified by integration tests against a real SQL Serve
 
 ## Change log
 
+- 2026-12-18: New QUE-033 and QUE-034: messages keep several recipients and their attachments; retention erases attachments with the content.
 - 2026-12-18: New QUE-031 and QUE-032, at the owner's request: failed messages can be put back in the queue from the message log (admin.md ADM-075, ADM-076).
 - 2026-12-04: Initial draft with dispatcher and retry policy requirements (QUE-001 to QUE-013).
 - 2026-12-04: Added SQL Server persistence requirements (QUE-020 to QUE-025).

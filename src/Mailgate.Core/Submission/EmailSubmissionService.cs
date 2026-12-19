@@ -28,7 +28,16 @@ public sealed record MessageStatusView(
     string? LastError,
     DeliveryState? Delivery = null,
     string? DeliveryDetail = null,
-    DateTimeOffset? DeliveryUpdatedAt = null);
+    DateTimeOffset? DeliveryUpdatedAt = null,
+    IReadOnlyList<RecipientStatusView>? Recipients = null);
+
+/// <summary>One recipient's state, in request order (API-021). Deliberately has no address.</summary>
+public sealed record RecipientStatusView(
+    RecipientKind Kind,
+    bool Suppressed,
+    DeliveryState? Delivery,
+    string? DeliveryDetail,
+    DateTimeOffset? DeliveryUpdatedAt);
 
 /// <summary>Validates a site's request and queues it, and reports the status of a site's own messages.</summary>
 public sealed class EmailSubmissionService(
@@ -104,23 +113,43 @@ public sealed class EmailSubmissionService(
             return new SubmissionResult.Rejected(errors);
         }
 
-        var listed = await suppression.FindAsync(request.To!, ct);
-        if (listed is not null)
+        // API-020, SUP-008: each address is checked; suppressed ones stay in the message, marked, and are never sent to.
+        var recipients = EmailRequestValidator.Recipients(request).Select(r => r with { Address = r.Address.Trim() }).ToList();
+        var suppressed = new List<int>();
+        Suppression.SuppressionReason? firstReason = null;
+        for (var i = 0; i < recipients.Count; i++)
         {
-            return new SubmissionResult.Suppressed(listed.Reason);
+            var listed = await suppression.FindAsync(recipients[i].Address, ct);
+            if (listed is not null)
+            {
+                suppressed.Add(i);
+                firstReason ??= listed.Reason;
+            }
+        }
+
+        if (!recipients.Where((r, i) => r.Kind == RecipientKind.To && !suppressed.Contains(i)).Any())
+        {
+            return new SubmissionResult.Suppressed(firstReason!.Value);
         }
 
         // The From name and From address always come from the site's configuration, never from the request (API-005, API-015).
         var email = new OutgoingEmail(
-            request.To!,
+            recipients[0].Address,
             site.DisplayName,
             request.ReplyTo ?? site.ReplyTo,
             subject!,
             htmlBody,
             textBody,
-            site.FromAddress);
+            site.FromAddress,
+            recipients.Count > 1 ? recipients.Skip(1).ToList() : null,
+            request.Attachments is { Count: > 0 } ? EmailRequestValidator.Attachments(request) : null);
 
         var message = QueuedMessage.Create(site.Id, email, time.GetUtcNow(), idempotencyKey: idempotencyKey);
+        foreach (var position in suppressed)
+        {
+            message.Recipients[position].MarkSuppressed();
+        }
+
         try
         {
             await enqueuer.EnqueueAsync(message, ct);
@@ -153,6 +182,9 @@ public sealed class EmailSubmissionService(
             message.LastError,
             message.Delivery,
             message.DeliveryDetail,
-            message.DeliveryUpdatedAt);
+            message.DeliveryUpdatedAt,
+            message.Recipients.OrderBy(r => r.Position)
+                .Select(r => new RecipientStatusView(r.Kind, r.Suppressed, r.Delivery, r.DeliveryDetail, r.DeliveryUpdatedAt))
+                .ToList());
     }
 }

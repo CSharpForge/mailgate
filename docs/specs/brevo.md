@@ -27,6 +27,7 @@ understands (see queue.md): sent, quota exhausted, temporary failure, permanent 
 - **BRV-013** Domain setup (domains.md) MUST use the API key: it MUST read a domain with `GET /v3/senders/domains/{domain}` (404 means not added), add it with `POST /v3/senders/domains` `{"name"}` (an answer that it already exists MUST read it instead), and check it with `PUT /v3/senders/domains/{domain}/authenticate` followed by a read. The records MUST be every entry of `dns_records` that has a type and a value (type, `host_name` relative to the domain, value; an empty host is the domain itself), not only the documented `brevo_code`, `dkim_record` and `dmarc_record`: the live API asks for DKIM as two CNAMEs (`brevo1._domainkey`, `brevo2._domainkey`) under keys its reference does not list. The purpose is DKIM or DMARC when the key names it, Ownership for the Brevo code; the domain is verified when `authenticated` is true. — tests: BrevoDomainSetupTests
 - **BRV-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with Brevo's `message`, never containing the key; cancellation by the caller MUST propagate. — tests: BrevoDomainSetupTests
 - **BRV-015** The key check (provider-setup.md PRV-021) MUST be `GET /v3/account` with the API key: 200 means it works; 401, or 400 whose `code` is `unauthorized`, means it is refused (field `ApiKey`). — tests: ProviderKeyCheckTests
+- **BRV-016** Every To address MUST go in `to`, CC addresses in `cc` and BCC addresses in `bcc` (each `[{"email": …}]`, each list only when not empty), and every file in `attachment` as `{"content": <base64>, "name": <file name>}` (Brevo takes no content type; it goes by the name, so mailgate allows only Brevo's extensions, send-api.md API-018). — tests: BrevoProviderTests
 
 ## Behaviour and edge cases
 
@@ -61,10 +62,12 @@ owner has a Brevo account, a verified sender and an API key.
   confirm the daily-limit response with a real account and tell us what status and code appear.
 - Retried sends after a worker crash can deliver twice (see queue.md); Brevo's idempotency header is not used because
   its behaviour is not documented beyond an example.
-- No templates, attachments, CC or BCC.
+- No Brevo templates (mailgate's own templates are filled in before sending, templates.md). Brevo answers one `messageId` for the
+  whole message, so all its recipients share it; reports name the address (delivery.md DLV-009).
 
 ## Change log
 
+- 2026-12-19: New BRV-016: To, CC, BCC and files (Brevo's `cc`, `bcc` and `attachment` fields, read in its API reference on 2026-12-18).
 - 2026-12-13: BRV-013 reads every `dns_records` entry: adding a real domain showed Brevo wants two DKIM CNAMEs that the documented `dkim_record` does not carry, so Brevo could never have authenticated the domain.
 - 2026-12-13: BRV-015: key check on save (PRV-021).
 - 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): BRV-009, BRV-010, BRV-011 no longer mention it; the adapter sends from the message's From address (PRV-018).

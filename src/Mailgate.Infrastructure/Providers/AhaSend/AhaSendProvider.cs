@@ -59,17 +59,21 @@ public sealed class AhaSendProvider : IEmailProvider
             return ProviderSupport.NoFromAddress;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"v2/accounts/{_options.AccountId}/messages")
+        // AHS-016: the conversation endpoint, the one that takes CC and BCC; each recipient gets its own copy and id.
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"v2/accounts/{_options.AccountId}/messages/conversation")
         {
             Content = JsonContent.Create(
                 new AhaSendRequest(
-                    // PRV-018: the site's own From address when the message has one, else the shared one.
+                    // PRV-018: the site's own From address.
                     new AhaSendAddress(email.FromAddress!, ProviderText.SafeName(email.FromName)),
-                    [new AhaSendAddress(email.To)],
+                    Addresses(email, RecipientKind.To)!,
                     email.Subject,
                     string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,
                     string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,
-                    email.ReplyTo is null ? null : new AhaSendAddress(email.ReplyTo)),
+                    email.ReplyTo is null ? null : new AhaSendAddress(email.ReplyTo),
+                    Addresses(email, RecipientKind.Cc),
+                    Addresses(email, RecipientKind.Bcc),
+                    email.Files.Count == 0 ? null : email.Files.Select(f => new AhaSendAttachment(Convert.ToBase64String(f.Content), f.ContentType, f.FileName, true)).ToArray()),
                 options: Json),
         };
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _options.ApiKey);
@@ -120,7 +124,10 @@ public sealed class AhaSendProvider : IEmailProvider
         return SendResult.TransientFailure($"Unexpected answer from AhaSend (HTTP {status}).");
     }
 
-    /// <summary>AHS-004/005: the first message's id, unless AhaSend refused the recipient inside the 2xx answer.</summary>
+    /// <summary>
+    /// AHS-004/005/017: one entry per recipient copy. Refused only when AhaSend refused every copy; otherwise sent, with each accepted
+    /// recipient's own id, and the first one as the message's id.
+    /// </summary>
     private SendResult Accepted(string body, OutgoingEmail email)
     {
         try
@@ -129,17 +136,30 @@ public sealed class AhaSendProvider : IEmailProvider
             if (doc.RootElement.ValueKind == JsonValueKind.Object &&
                 doc.RootElement.TryGetProperty("data", out var data) &&
                 data.ValueKind == JsonValueKind.Array &&
-                data.GetArrayLength() > 0 &&
-                data[0].ValueKind == JsonValueKind.Object)
+                data.GetArrayLength() > 0)
             {
-                var item = data[0];
-                if (string.Equals(WebhookSupport.Text(item, "status"), "error", StringComparison.OrdinalIgnoreCase))
+                var items = data.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.Object).ToList();
+                var accepted = items.Where(i => !string.Equals(WebhookSupport.Text(i, "status"), "error", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (items.Count > 0 && accepted.Count == 0)
                 {
+                    var item = items[0];
                     var error = item.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
                     return ProviderSupport.MessageRejected(Label, "recipient refused", ProviderSupport.Sanitise(error, email, _options.ApiKey));
                 }
 
-                return SendResult.Sent(WebhookSupport.Id(WebhookSupport.Text(item, "id")));
+                var ids = new Dictionary<string, string>();
+                foreach (var item in accepted)
+                {
+                    var address = item.TryGetProperty("recipient", out var r) && r.ValueKind == JsonValueKind.Object ? WebhookSupport.Text(r, "email") : null;
+                    var id = WebhookSupport.Id(WebhookSupport.Text(item, "id"));
+                    if (address is not null && id is not null)
+                    {
+                        ids.TryAdd(address.Trim().ToLowerInvariant(), id);
+                    }
+                }
+
+                var first = accepted.Count > 0 ? WebhookSupport.Id(WebhookSupport.Text(accepted[0], "id")) : null;
+                return SendResult.Sent(first) with { RecipientIds = ids.Count > 0 ? ids : null };
             }
         }
         catch (JsonException)
@@ -150,13 +170,25 @@ public sealed class AhaSendProvider : IEmailProvider
         return SendResult.Sent();
     }
 
+    private static AhaSendAddress[]? Addresses(OutgoingEmail email, RecipientKind kind) =>
+        email.AddressesOf(kind) is { Count: > 0 } list ? list.Select(a => new AhaSendAddress(a)).ToArray() : null;
+
     private sealed record AhaSendAddress(string Email, string? Name = null);
 
     private sealed record AhaSendRequest(
         AhaSendAddress From,
-        AhaSendAddress[] Recipients,
+        AhaSendAddress[] To,
         string Subject,
         [property: JsonPropertyName("html_content")] string? HtmlContent,
         [property: JsonPropertyName("text_content")] string? TextContent,
-        [property: JsonPropertyName("reply_to")] AhaSendAddress? ReplyTo);
+        [property: JsonPropertyName("reply_to")] AhaSendAddress? ReplyTo,
+        AhaSendAddress[]? Cc,
+        AhaSendAddress[]? Bcc,
+        AhaSendAttachment[]? Attachments);
+
+    private sealed record AhaSendAttachment(
+        string Data,
+        [property: JsonPropertyName("content_type")] string ContentType,
+        [property: JsonPropertyName("file_name")] string FileName,
+        bool Base64);
 }

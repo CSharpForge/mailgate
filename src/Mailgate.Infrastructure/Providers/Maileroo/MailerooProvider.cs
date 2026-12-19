@@ -51,14 +51,17 @@ public sealed class MailerooProvider : IEmailProvider
         {
             Content = JsonContent.Create(
                 new MailerooRequest(
-                    // PRV-018: the site's own From address when the message has one, else the shared one.
+                    // PRV-018: the site's own From address. MLR-015: to, cc and bcc as address lists, files as base64.
                     new MailerooAddress(email.FromAddress!, ProviderText.SafeName(email.FromName)),
-                    [new MailerooAddress(email.To)],
+                    Addresses(email, RecipientKind.To)!,
                     email.Subject,
                     string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,
                     string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,
                     email.ReplyTo is null ? null : new MailerooAddress(email.ReplyTo),
-                    Tracking: false),
+                    Tracking: false,
+                    Cc: Addresses(email, RecipientKind.Cc),
+                    Bcc: Addresses(email, RecipientKind.Bcc),
+                    Attachments: email.Files.Count == 0 ? null : email.Files.Select(f => new MailerooAttachment(f.FileName, Convert.ToBase64String(f.Content), f.ContentType)).ToArray()),
                 options: Json),
         };
         request.Headers.Add("X-Api-Key", _options.ApiKey);
@@ -143,5 +146,16 @@ public sealed class MailerooProvider : IEmailProvider
         string? Html,
         string? Plain,
         [property: JsonPropertyName("reply_to")] MailerooAddress? ReplyTo,
-        bool Tracking);
+        bool Tracking,
+        MailerooAddress[]? Cc = null,
+        MailerooAddress[]? Bcc = null,
+        MailerooAttachment[]? Attachments = null);
+
+    private sealed record MailerooAttachment(
+        [property: JsonPropertyName("file_name")] string FileName,
+        string Content,
+        [property: JsonPropertyName("content_type")] string ContentType);
+
+    private static MailerooAddress[]? Addresses(OutgoingEmail email, RecipientKind kind) =>
+        email.AddressesOf(kind) is { Count: > 0 } list ? list.Select(a => new MailerooAddress(a)).ToArray() : null;
 }

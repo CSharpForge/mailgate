@@ -65,7 +65,7 @@ public class OpenApiTests : IDisposable
         var doc = await DocAsync();
         var post = Op(doc, "/v1/emails", "post");
 
-        Assert.Equal(["202", "400", "401", "422", "429"], Responses(post));
+        Assert.Equal(["202", "400", "401", "413", "422", "429"], Responses(post));
         var header = post.GetProperty("parameters").EnumerateArray().Single(p => p.GetProperty("name").GetString() == "Idempotency-Key");
         Assert.Equal("header", header.GetProperty("in").GetString());
         Assert.False(header.TryGetProperty("required", out var required) && required.GetBoolean());
@@ -73,7 +73,18 @@ public class OpenApiTests : IDisposable
         var body = post.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema");
         var schema = Resolve(doc, body);
         var properties = schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order().ToArray();
-        Assert.Equal(["htmlBody", "replyTo", "subject", "template", "textBody", "to", "values"], properties);
+        Assert.Equal(["attachments", "bcc", "cc", "htmlBody", "replyTo", "subject", "template", "textBody", "to", "values"], properties);
+
+        // to, cc and bcc: one address or an array of addresses (OAS-003, API-017).
+        foreach (var field in new[] { "to", "cc", "bcc" })
+        {
+            var list = Resolve(doc, NotNull(schema.GetProperty("properties").GetProperty(field)));
+            var kinds = list.GetProperty("oneOf").EnumerateArray().Select(o => o.GetProperty("type").ToString()).Order().ToArray();
+            Assert.Equal(["array", "string"], kinds);
+        }
+
+        var file = Resolve(doc, NotNull(Resolve(doc, NotNull(schema.GetProperty("properties").GetProperty("attachments"))).GetProperty("items")));
+        Assert.Equal(["content", "contentType", "filename"], file.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order().ToArray());
 
         var accepted = Resolve(doc, post.GetProperty("responses").GetProperty("202").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
         Assert.True(accepted.GetProperty("properties").TryGetProperty("id", out _));
@@ -96,7 +107,7 @@ public class OpenApiTests : IDisposable
 
         var ok = Resolve(doc, get.GetProperty("responses").GetProperty("200").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
         var properties = ok.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToHashSet();
-        Assert.Superset(new HashSet<string> { "id", "status", "attempts", "provider", "sentAt", "lastError", "delivery", "deliveryDetail", "deliveryUpdatedAt" }, properties);
+        Assert.Superset(new HashSet<string> { "id", "status", "attempts", "provider", "sentAt", "lastError", "delivery", "deliveryDetail", "deliveryUpdatedAt", "recipients" }, properties);
     }
 
     [Fact]
@@ -161,6 +172,12 @@ public class OpenApiTests : IDisposable
     }
 
     /// <summary>Follows a "$ref" like "#/components/schemas/X" to the schema it names.</summary>
+    /// <summary>A nullable property is <c>oneOf [null, schema]</c>; this returns the schema.</summary>
+    private static JsonElement NotNull(JsonElement property) =>
+        property.TryGetProperty("oneOf", out var options) && options.EnumerateArray().Any(o => o.TryGetProperty("type", out var t) && t.ToString() == "null")
+            ? options.EnumerateArray().First(o => !(o.TryGetProperty("type", out var t) && t.ToString() == "null"))
+            : property;
+
     private static JsonElement Resolve(JsonElement doc, JsonElement schema)
     {
         if (!schema.TryGetProperty("$ref", out var reference))

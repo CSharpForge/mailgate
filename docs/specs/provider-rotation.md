@@ -26,6 +26,8 @@ first when its quota resets.
 - **ROT-014** A provider without a limit MUST stay available however many messages it has sent, until it reports a quota or rate-limit error; it MUST then be skipped until its window ends (ROT-005). Its sends MUST still be counted. — tests: ProviderSelectorTests
 - **ROT-015** A provider with sending domains (provider-setup.md PRV-017) MUST be chosen only for a message whose From address (its site's) is on one of those domains, compared without regard to case; a subdomain is a different domain. A provider without sending domains MAY be chosen for any message. Order and quotas (ROT-001 to ROT-007) apply among the providers that may send. — tests: ProviderRosterTests
 - **ROT-016** When no provider may send for a message's domain, the selector MUST return no provider and no reset time, so the message waits as when no provider is set up (PRV-003). When some may but all are used up, it MUST return the earliest reset among them (ROT-006). — tests: ProviderRosterTests, MessageDispatcherTests
+- **ROT-017** A message counts once per recipient (To, CC and BCC, send-api.md API-017): a provider MUST be chosen only when its used count plus the message's recipients stays within its limit, and sending MUST add that many to its count. A provider whose limit is smaller than the message's recipients MUST be left out for that message without a reset time. — tests: ProviderSelectorTests, ProviderRosterTests, MessageDispatcherTests
+- **ROT-018** Adding several sends at once MUST add them in one step, so concurrent sends lose no count. — tests: SqlUsageStoreTests
 
 Persistence (SQL Server):
 
@@ -68,6 +70,7 @@ usage store is verified by integration tests against a real SQL Server container
 
 ## Change log
 
+- 2026-12-18: New ROT-017 and ROT-018: a message with several recipients counts once per recipient against the free quota.
 - 2026-12-13: ROT-015 reworded: there is no shared From address (provider-setup.md PRV-004 removed).
 - 2026-12-04: Initial spec and implementation (ROT-001 to ROT-010).
 - 2026-12-04: Added SQL Server usage store requirements (ROT-011 to ROT-013).

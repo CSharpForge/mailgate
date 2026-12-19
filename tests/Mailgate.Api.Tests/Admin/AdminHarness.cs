@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Text.RegularExpressions;
 using Mailgate.Api.Tests.Data;
@@ -129,6 +130,10 @@ internal sealed partial class AdminHarness : IDisposable
 
     public MailgateDbContext OpenDatabase() =>
         new(new DbContextOptionsBuilder<MailgateDbContext>().UseSqlServer(ConnectionString).Options);
+
+    /// <summary>The app's own context factory, for writing through the SQL stores.</summary>
+    public IDbContextFactory<MailgateDbContext> OpenDatabaseFactory() =>
+        Factory.Services.GetRequiredService<IDbContextFactory<MailgateDbContext>>();
 
     public static string TokenFrom(string html) =>
         TokenRegex().Match(html) is { Success: true } m ? m.Groups[1].Value : throw new InvalidOperationException("No antiforgery token in the page.");

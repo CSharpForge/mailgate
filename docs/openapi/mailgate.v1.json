@@ -12,7 +12,7 @@
           "Emails"
         ],
         "summary": "Queue an email for sending",
-        "description": "Hands one message to mailgate. A 202 means it was queued, not delivered; follow it with getEmailStatus. Give a subject and an HTML body, a text body or both; or give template (the name of one of the site\u0027s templates in mailgate) and values (an object of text, numbers or true/false for its {{name}} placeholders) instead. Send an Idempotency-Key (1 to 128 visible ASCII characters) so a repeated request returns the original message (answer header Idempotent-Replayed: true) instead of sending twice. 422 means the recipient is on the suppression list. 429 (rate limit) has an empty body.",
+        "description": "Hands one message to mailgate. A 202 means it was queued, not delivered; follow it with getEmailStatus. Give a subject and an HTML body, a text body or both; or give template (the name of one of the site\u0027s templates in mailgate) and values (an object of text, numbers or true/false for its {{name}} placeholders) instead. to is one address or an array; cc and bcc are arrays; at most 50 addresses in all, none twice. attachments is an array of up to 32 files {filename, contentType, content (base64)}, at most 10 MB together once decoded, each with an allowed extension (such as pdf, png, csv, zip); the whole request may be up to 15 MB (413 above that). Suppressed addresses are left out and shown in the status; 422 only when no to address is left. Send an Idempotency-Key (1 to 128 visible ASCII characters) so a repeated request returns the original message (answer header Idempotent-Replayed: true) instead of sending twice. 422 means every to address is on the suppression list. 429 (rate limit) has an empty body.",
         "operationId": "sendEmail",
         "parameters": [
           {
@@ -64,6 +64,9 @@
               }
             }
           },
+          "413": {
+            "description": "Payload Too Large"
+          },
           "422": {
             "description": "Unprocessable Entity",
             "content": {
@@ -91,7 +94,7 @@
           "Emails"
         ],
         "summary": "Read what happened to a message",
-        "description": "Returns the status, attempts, provider and last error of a message this site sent, plus what the provider later reported (delivery, deliveryDetail, deliveryUpdatedAt). It never returns the recipient, subject or body. Another site\u0027s message and an unknown id both answer 404. 429 (rate limit) has an empty body.",
+        "description": "Returns the status, attempts, provider and last error of a message this site sent, plus what the provider later reported (delivery, deliveryDetail, deliveryUpdatedAt), and the same for each recipient in recipients, in request order (to, cc, bcc), with its kind and whether it was left out as suppressed. It never returns an address, the subject or the body. Another site\u0027s message and an unknown id both answer 404. 429 (rate limit) has an empty body.",
         "operationId": "getEmailStatus",
         "parameters": [
           {
@@ -155,6 +158,50 @@
           },
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "AddressList": {
+        "oneOf": [
+          {
+            "type": "string",
+            "format": "email"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        ],
+        "description": "One email address, or an array of them."
+      },
+      "AttachmentRequest": {
+        "required": [
+          "filename",
+          "contentType",
+          "content"
+        ],
+        "type": "object",
+        "properties": {
+          "filename": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contentType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "content": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -243,6 +290,43 @@
           }
         }
       },
+      "RecipientStatusResponse": {
+        "required": [
+          "kind",
+          "suppressed",
+          "delivery",
+          "deliveryDetail",
+          "deliveryUpdatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "suppressed": {
+            "type": "boolean"
+          },
+          "delivery": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deliveryDetail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deliveryUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "SendEmailRequest": {
         "required": [
           "to",
@@ -254,9 +338,13 @@
         "type": "object",
         "properties": {
           "to": {
-            "type": [
-              "null",
-              "string"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AddressList"
+              }
             ]
           },
           "subject": {
@@ -294,6 +382,47 @@
               "null",
               "object"
             ]
+          },
+          "cc": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "email"
+                }
+              }
+            ],
+            "description": "One email address, or an array of them."
+          },
+          "bcc": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "email"
+                }
+              }
+            ],
+            "description": "One email address, or an array of them."
+          },
+          "attachments": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AttachmentRequest"
+            }
           }
         }
       },
@@ -307,7 +436,8 @@
           "lastError",
           "delivery",
           "deliveryDetail",
-          "deliveryUpdatedAt"
+          "deliveryUpdatedAt",
+          "recipients"
         ],
         "type": "object",
         "properties": {
@@ -363,6 +493,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipientStatusResponse"
+            }
           }
         }
       },

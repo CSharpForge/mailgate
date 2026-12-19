@@ -10,10 +10,10 @@ Sends one queued message through AhaSend's API v2 and translates its answer into
 
 ## Requirements
 
-- **AHS-001** The adapter MUST POST to `https://api.ahasend.com/v2/accounts/{account id}/messages` with `Authorization: Bearer <key>` and a JSON body with `from` (`email` the sender address, `name` the site's display name), `recipients` (the single recipient as `{"email": …}`), `subject`, `html_content` and `text_content` (each only when not empty) and `reply_to` (`{"email": …}`) only when set. — tests: AhaSendProviderTests
+- **AHS-001** The adapter MUST POST to `https://api.ahasend.com/v2/accounts/{account id}/messages/conversation` with `Authorization: Bearer <key>` and a JSON body with `from` (`email` the sender address, `name` the site's display name), `to` (the To addresses, each `{"email": …}`), `subject`, `html_content` and `text_content` (each only when not empty) and `reply_to` (`{"email": …}`) only when set. — tests: AhaSendProviderTests
 - **AHS-002** A display name MUST be reduced to letters, digits, spaces and `. - _ ' &`; when nothing is left `name` MUST be left out. — tests: AhaSendProviderTests
 - **AHS-003** A 2xx answer MUST be reported as sent. — tests: AhaSendProviderTests
-- **AHS-004** On success the provider message id MUST be the `id` of the first entry of `data`; when that entry's `status` is `error` the message MUST instead be reported as a permanent failure with its cleaned `error` text. — tests: AhaSendProviderTests
+- **AHS-004** On success the provider message id MUST be the `id` of the first accepted entry of `data`; when every entry's `status` is `error` the message MUST instead be reported as a permanent failure with the first entry's cleaned `error` text. — tests: AhaSendProviderTests
 - **AHS-005** HTTP 402, and any 4xx answer whose `message` names a quota, a credit, or a sending limit that is reached or exceeded, MUST be reported as quota exhausted. — tests: AhaSendProviderTests
 - **AHS-006** Any other HTTP 429 (AhaSend's request rate limit) MUST be reported as a temporary failure. — tests: AhaSendProviderTests
 - **AHS-007** HTTP 401, 403 and 404 (key, scope, account or IP allow list) MUST be reported as a temporary failure saying the key or account needs attention. — tests: AhaSendProviderTests
@@ -25,13 +25,16 @@ Sends one queued message through AhaSend's API v2 and translates its answer into
 - **AHS-013** Domain setup (domains.md) MUST use the account ID and the optional domain setup key (a key with the scopes `domains:read` and `domains:write`, provider-setup.md PRV-020); without the key the provider shows "No domain setup key". A domain MUST be read with `GET /v2/accounts/{account}/domains/{domain}` (404 means not added), added with `POST /v2/accounts/{account}/domains` `{"domain"}` (409 MUST read it instead) and checked with `POST /v2/accounts/{account}/domains/{domain}/check-dns`. The records MUST be the `dns_records` entries marked `required` (type, `host`, `content`); the domain is verified when `dns_valid` is true. — tests: AhaSendDomainSetupTests, ProviderAdaptersTests
 - **AHS-014** In domain setup, HTTP 401 or 403 MUST be reported as "the key was refused or may not manage domains", any other error, a timeout or an unreadable answer as a failure with AhaSend's `message`, never containing a key; cancellation by the caller MUST propagate. — tests: AhaSendDomainSetupTests
 - **AHS-015** The key check (PRV-021) MUST be `GET /v2/ping` with the API key (it works with any scope) and, when the domain setup key is given, `GET /v2/accounts/{account}/domains?limit=1` with it: 200 means it works; 401 means the key is refused; 403 means it is refused as not allowed (missing scope or IP allow list) (fields `ApiKey`, `DomainKey`). — tests: ProviderKeyCheckTests
+- **AHS-016** Every To address MUST go in `to`, CC addresses in `cc` and BCC addresses in `bcc` (each `[{"email": …}]`, each only when not empty), and every file in `attachments` as `{"data": <base64>, "base64": true, "content_type", "file_name"}`. — tests: AhaSendProviderTests
+- **AHS-017** AhaSend answers one `data` entry per recipient copy, each with its own `id` and `recipient.email`. Each accepted copy's id MUST be returned with its address (delivery.md DLV-009); the message MUST be reported as a permanent failure only when every copy has `status` `error`, otherwise it is sent. — tests: AhaSendProviderTests
 
 ## Behaviour and edge cases
 
 - The adapter name is `ahasend`. It is added on the admin interface's Providers page.
 - Free plan: 1,000 emails a month (transactional and campaigns together), 3 sending domains, webhooks, API and SMTP (https://ahasend.com/pricing, https://ahasend.com/docs/facts.md). Every delivery attempt counts, bounces included.
 - The API key needs the `messages:send` scope for the sending domains (AhaSend: Credentials, API Key v2).
-- AhaSend sends a separate message per recipient; mailgate always sends one recipient per message.
+- AhaSend sends a separate copy per recipient, all with one `Message-ID` header; a copy AhaSend refused while others were accepted is
+  not retried (its recipient keeps the message's id and no delivery state).
 - A 401, 403 or 404 is temporary on purpose: a wrong key, scope or account id is fixable by the owner.
 
 ## Security and privacy notes
@@ -57,6 +60,7 @@ account, verified domains and a key.
 
 ## Change log
 
+- 2026-12-19: AHS-001 and AHS-004 now use the conversation endpoint (`/messages/conversation`, the one that takes CC and BCC; documented 2026-12-18: 202 answer, 50 recipients in all, `reply_to` allowed, no substitutions); new AHS-016 and AHS-017 for To, CC, BCC, files and the id AhaSend gives each copy.
 - 2026-12-13: AHS-015: key check on save (PRV-021).
 - 2026-12-13: At the owner's request there is no shared From address (provider-setup.md PRV-004 removed): AHS-011 and AHS-012 no longer mention it.
 - 2026-12-13: Domain setup from the Domains page (domains.md): AHS-013, AHS-014.

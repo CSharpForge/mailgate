@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Mailgate.Core.Queue;
 using Mailgate.Core.Templates;
 
 namespace Mailgate.Core.Submission;
@@ -16,10 +17,8 @@ public static class EmailRequestValidator
     {
         var errors = new Dictionary<string, string>();
 
-        if (!EmailAddressRules.IsPlainAddress(request.To))
-        {
-            errors["to"] = "Must be one email address, with no name, spaces or line breaks.";
-        }
+        CheckRecipients(request, errors);
+        CheckAttachments(request.Attachments, errors);
 
         if (request.Template is not null)
         {
@@ -55,6 +54,103 @@ public static class EmailRequestValidator
         }
 
         return errors;
+    }
+
+    /// <summary>Every recipient in request order: <c>to</c>, then <c>cc</c>, then <c>bcc</c> (API-017, API-021).</summary>
+    public static IReadOnlyList<Recipient> Recipients(SendEmailRequest request) =>
+    [
+        .. (request.To ?? Enumerable.Empty<string?>()).Select(a => new Recipient(a!, RecipientKind.To)),
+        .. (request.Cc ?? Enumerable.Empty<string?>()).Select(a => new Recipient(a!, RecipientKind.Cc)),
+        .. (request.Bcc ?? Enumerable.Empty<string?>()).Select(a => new Recipient(a!, RecipientKind.Bcc)),
+    ];
+
+    /// <summary>The attachments decoded (API-018). Call only for a request <see cref="Validate"/> accepted.</summary>
+    public static IReadOnlyList<EmailAttachment> Attachments(SendEmailRequest request) =>
+        (request.Attachments ?? []).Select(a => new EmailAttachment(
+            a.Filename!,
+            string.IsNullOrEmpty(a.ContentType) ? MessageLimits.DefaultContentType : a.ContentType,
+            Convert.FromBase64String(a.Content!))).ToList();
+
+    private static void CheckRecipients(SendEmailRequest request, Dictionary<string, string> errors)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var total = 0;
+        foreach (var (key, list) in new[] { ("to", request.To), ("cc", request.Cc), ("bcc", request.Bcc) })
+        {
+            if (list is null)
+            {
+                continue;
+            }
+
+            total += list.Count;
+            if (list.Any(a => !EmailAddressRules.IsPlainAddress(a)))
+            {
+                errors[key] = "Each address must be one email address, with no name, spaces or line breaks.";
+            }
+            else if (list.Any(a => !seen.Add(a!.Trim())))
+            {
+                errors[key] = "An address appears more than once in the message.";
+            }
+        }
+
+        if (request.To is null || request.To.Count == 0)
+        {
+            errors["to"] = "Give at least one address: one email address, or an array of them.";
+        }
+
+        if (total > MessageLimits.MaxRecipients)
+        {
+            errors["recipients"] = $"At most {MessageLimits.MaxRecipients} addresses in to, cc and bcc together.";
+        }
+    }
+
+    private static void CheckAttachments(IReadOnlyList<AttachmentRequest>? attachments, Dictionary<string, string> errors)
+    {
+        if (attachments is null)
+        {
+            return;
+        }
+
+        if (attachments.Count > MessageLimits.MaxAttachments)
+        {
+            errors["attachments"] = $"At most {MessageLimits.MaxAttachments} files.";
+            return;
+        }
+
+        long bytes = 0;
+        for (var i = 0; i < attachments.Count; i++)
+        {
+            var file = attachments[i];
+            var problem = file is null ? "is missing"
+                : !MessageLimits.IsFileName(file.Filename) ? "needs a file name of 1 to 255 characters, without / \\ : or a leading dot, ending in an allowed extension (such as .pdf, .png, .csv or .zip)"
+                : file.ContentType is not null && !MessageLimits.IsContentType(file.ContentType) ? "has a content type that is not a type/subtype media type"
+                : DecodedLength(file.Content) is not { } length ? "needs its content in base64, not empty"
+                : null;
+            if (problem is not null)
+            {
+                errors["attachments"] = $"File {i + 1} {problem}.";
+                return;
+            }
+
+            bytes += DecodedLength(file!.Content)!.Value;
+        }
+
+        if (bytes > MessageLimits.MaxAttachmentBytes)
+        {
+            errors["attachments"] = $"The files together must be at most {MessageLimits.MaxAttachmentBytes / (1024 * 1024)} MB.";
+        }
+    }
+
+    /// <summary>The decoded size of standard, padded base64 that is not empty; null when it is not that.</summary>
+    private static int? DecodedLength(string? base64)
+    {
+        if (string.IsNullOrEmpty(base64) || base64.Length % 4 != 0)
+        {
+            return null;
+        }
+
+        var buffer = new byte[base64.Length / 4 * 3];
+        return Convert.TryFromBase64String(base64, buffer, out var written) && written > 0 ? written : null;
     }
 
     /// <summary>

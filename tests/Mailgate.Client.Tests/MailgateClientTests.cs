@@ -78,6 +78,52 @@ public class MailgateClientTests
         Assert.False(body.TryGetProperty("textBody", out _));
     }
 
+    // CLN-018
+    [Fact]
+    public async Task Several_recipients_and_files_are_sent_and_one_to_address_stays_a_string()
+    {
+        var handler = new ScriptedHandler().Respond(HttpStatusCode.Accepted, Accepted()).Respond(HttpStatusCode.Accepted, Accepted());
+        var message = Message() with
+        {
+            MoreTo = ["two@example.test"],
+            Cc = ["copy@example.test"],
+            Bcc = ["hidden@example.test"],
+            Attachments = [new MailgateAttachment("report.pdf", "%PDF"u8.ToArray(), "application/pdf"), new MailgateAttachment("data.csv", [1])],
+        };
+
+        await Create(handler).SendAsync(message);
+        await Create(handler).SendAsync(Message());
+
+        var body = JsonDocument.Parse(handler.Bodies[0]).RootElement;
+        Assert.Equal("""["user@example.test","two@example.test"]""", body.GetProperty("to").GetRawText());
+        Assert.Equal("""["copy@example.test"]""", body.GetProperty("cc").GetRawText());
+        Assert.Equal("""["hidden@example.test"]""", body.GetProperty("bcc").GetRawText());
+        var files = body.GetProperty("attachments").EnumerateArray().ToList();
+        Assert.Equal(("report.pdf", "application/pdf", Convert.ToBase64String("%PDF"u8.ToArray())),
+            (files[0].GetProperty("filename").GetString(), files[0].GetProperty("contentType").GetString(), files[0].GetProperty("content").GetString()));
+        Assert.False(files[1].TryGetProperty("contentType", out _));
+
+        var plain = JsonDocument.Parse(handler.Bodies[1]).RootElement;
+        Assert.Equal(JsonValueKind.String, plain.GetProperty("to").ValueKind);
+        Assert.False(plain.TryGetProperty("cc", out _));
+        Assert.False(plain.TryGetProperty("attachments", out _));
+    }
+
+    [Fact]
+    public async Task The_status_lists_each_recipient()
+    {
+        var handler = new ScriptedHandler().Respond(HttpStatusCode.OK, $$"""
+            {"id":"{{MessageId}}","status":"Sent","attempts":0,"recipients":[
+              {"kind":"To","suppressed":false,"delivery":"Delivered"},{"kind":"Cc","suppressed":true}]}
+            """);
+
+        var status = await Create(handler).GetStatusAsync(MessageId);
+
+        Assert.Equal(
+            [new MailgateRecipientStatus("To", false, "Delivered"), new MailgateRecipientStatus("Cc", true)],
+            status!.Recipients!);
+    }
+
     [Fact]
     public async Task A_202_is_accepted_with_the_message_id_and_a_replay_is_flagged()
     {

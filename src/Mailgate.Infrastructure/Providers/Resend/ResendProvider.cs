@@ -58,11 +58,14 @@ public sealed class ResendProvider : IEmailProvider
             Content = JsonContent.Create(
                 new ResendRequest(
                     From(email),
-                    [email.To],
+                    [.. email.AddressesOf(RecipientKind.To)],
                     email.Subject,
                     string.IsNullOrEmpty(email.HtmlBody) ? null : email.HtmlBody,
                     string.IsNullOrEmpty(email.TextBody) ? null : email.TextBody,
-                    email.ReplyTo),
+                    email.ReplyTo,
+                    email.AddressesOf(RecipientKind.Cc) is { Count: > 0 } cc ? [.. cc] : null,
+                    email.AddressesOf(RecipientKind.Bcc) is { Count: > 0 } bcc ? [.. bcc] : null,
+                    email.Files.Count == 0 ? null : email.Files.Select(f => new ResendAttachment(Convert.ToBase64String(f.Content), f.FileName, f.ContentType)).ToArray()),
                 options: Json),
         };
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _options.ApiKey);
@@ -136,7 +139,15 @@ public sealed class ResendProvider : IEmailProvider
         string Subject,
         string? Html,
         string? Text,
-        [property: JsonPropertyName("reply_to")] string? ReplyTo);
+        [property: JsonPropertyName("reply_to")] string? ReplyTo,
+        string[]? Cc,
+        string[]? Bcc,
+        ResendAttachment[]? Attachments);
+
+    private sealed record ResendAttachment(
+        string Content,
+        string Filename,
+        [property: JsonPropertyName("content_type")] string ContentType);
 
     private sealed record ResendSent(string? Id);
 

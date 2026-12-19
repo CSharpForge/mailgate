@@ -16,6 +16,12 @@ public sealed class SqlMessageRetention(IDbContextFactory<MailgateDbContext> fac
         var sent = nameof(MessageStatus.Sent);
         var failed = nameof(MessageStatus.Failed);
         var suppressed = nameof(MessageStatus.Suppressed);
+        // QUE-034: the files go with the content.
+        await ctx.Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE a FROM MessageAttachments a JOIN Messages m ON m.Id = a.MessageId
+            WHERE m.Status IN ({sent}, {failed}, {suppressed})
+              AND m.FinishedAt IS NOT NULL AND m.FinishedAt <= {finishedAtOrBefore}
+            """, ct);
         return await ctx.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE Messages SET Subject = '', HtmlBody = NULL, TextBody = NULL
             WHERE Status IN ({sent}, {failed}, {suppressed})

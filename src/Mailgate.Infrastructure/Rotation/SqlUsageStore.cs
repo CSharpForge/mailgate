@@ -16,15 +16,20 @@ public sealed class SqlUsageStore(IDbContextFactory<MailgateDbContext> factory) 
             .SingleOrDefaultAsync(ct);
     }
 
-    public async Task IncrementAsync(string provider, DateTimeOffset windowStart, CancellationToken ct = default)
+    public Task IncrementAsync(string provider, DateTimeOffset windowStart, CancellationToken ct = default) =>
+        IncrementByAsync(provider, windowStart, 1, ct);
+
+    /// <summary>One atomic MERGE, so concurrent sends lose no count (ROT-012, ROT-018).</summary>
+    public async Task IncrementByAsync(string provider, DateTimeOffset windowStart, int count, CancellationToken ct = default)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
         await using var ctx = factory.CreateDbContext();
         await ctx.Database.ExecuteSqlInterpolatedAsync($"""
             MERGE ProviderUsage WITH (HOLDLOCK) AS target
             USING (SELECT {provider} AS Provider, {windowStart} AS WindowStart) AS source
                ON target.Provider = source.Provider AND target.WindowStart = source.WindowStart
-            WHEN MATCHED THEN UPDATE SET Used = target.Used + 1
-            WHEN NOT MATCHED THEN INSERT (Provider, WindowStart, Used) VALUES (source.Provider, source.WindowStart, 1);
+            WHEN MATCHED THEN UPDATE SET Used = target.Used + {count}
+            WHEN NOT MATCHED THEN INSERT (Provider, WindowStart, Used) VALUES (source.Provider, source.WindowStart, {count});
             """, ct);
     }
 

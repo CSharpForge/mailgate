@@ -12,7 +12,12 @@ public sealed class QueuedMessage
         Email = new OutgoingEmail(string.Empty, string.Empty, null, string.Empty, null, null);
     }
 
+    private List<MessageRecipient> _recipients = [];
+
     public Guid Id { get; private set; }
+
+    /// <summary>Every recipient in request order, the first To address first (QUE-033). Empty only for a message the store did not load them for.</summary>
+    public IReadOnlyList<MessageRecipient> Recipients => _recipients;
 
     public string SiteId { get; private set; }
 
@@ -71,7 +76,45 @@ public sealed class QueuedMessage
             CreatedAt = now,
             NextAttemptAt = dueAt ?? now,
             IdempotencyKey = idempotencyKey,
+            _recipients = email.AllRecipients.Select((r, i) => new MessageRecipient(i, r.Address, r.Kind)).ToList(),
         };
+    }
+
+    /// <summary>For the store: the recipients and files it keeps apart from the message row (QUE-033).</summary>
+    public void Restore(IEnumerable<MessageRecipient> recipients, IReadOnlyList<EmailAttachment>? attachments)
+    {
+        _recipients = recipients.OrderBy(r => r.Position).ToList();
+        if (_recipients.Count > 0)
+        {
+            Email = Email with
+            {
+                To = _recipients[0].Address,
+                Others = _recipients.Count > 1 ? _recipients.Skip(1).Select(r => new Recipient(r.Address, r.Kind)).ToList() : null,
+            };
+        }
+
+        if (attachments is not null)
+        {
+            Email = Email with { Attachments = attachments.Count > 0 ? attachments : null };
+        }
+    }
+
+    /// <summary>
+    /// What to hand a provider (SUP-008): the message without its suppressed recipients, the first To left as <see cref="OutgoingEmail.To"/>.
+    /// Null when no To address is left.
+    /// </summary>
+    public OutgoingEmail? SendableEmail()
+    {
+        var left = (_recipients.Count > 0 ? _recipients : [new MessageRecipient(0, Email.To, RecipientKind.To)])
+            .Where(r => !r.Suppressed).OrderBy(r => r.Position).ToList();
+        var first = left.FirstOrDefault(r => r.Kind == RecipientKind.To);
+        if (first is null)
+        {
+            return null;
+        }
+
+        var others = left.Where(r => r != first).Select(r => new Recipient(r.Address, r.Kind)).ToList();
+        return Email with { To = first.Address, Others = others.Count > 0 ? others : null };
     }
 
     /// <summary>
@@ -101,6 +144,12 @@ public sealed class QueuedMessage
     public void MarkSending() => Status = MessageStatus.Sending;
 
     public void MarkSent(string provider, DateTimeOffset at, string? providerMessageId = null)
+        => MarkSent(provider, at, providerMessageId, null);
+
+    /// <summary>
+    /// Sent; every recipient that was sent to gets the id the provider gave for its address (DLV-009), else the message's id.
+    /// </summary>
+    public void MarkSent(string provider, DateTimeOffset at, string? providerMessageId, IReadOnlyDictionary<string, string>? recipientIds)
     {
         Status = MessageStatus.Sent;
         Provider = provider;
@@ -108,6 +157,34 @@ public sealed class QueuedMessage
         FinishedAt = at;
         LastError = null;
         ProviderMessageId = ProviderMessageIds.Normalize(providerMessageId);
+        foreach (var recipient in _recipients.Where(r => !r.Suppressed))
+        {
+            recipient.SetProviderMessageId(recipientIds?.GetValueOrDefault(recipient.Address.ToLowerInvariant()) ?? providerMessageId);
+        }
+    }
+
+    /// <summary>
+    /// A report for this message (DLV-009): among the recipients sent to that <paramref name="providerMessageId"/> belongs to (all of them
+    /// when it is the message's own id), applied to those with <paramref name="email"/>, or to all of them when it names none; then to the
+    /// message itself (DLV-003). Returns whether anything changed.
+    /// </summary>
+    public bool ApplyDelivery(DeliveryState state, string? detail, DateTimeOffset at, string? email, string? providerMessageId)
+    {
+        var id = ProviderMessageIds.Normalize(providerMessageId);
+        var sent = _recipients.Where(r => !r.Suppressed).ToList();
+        if (sent.Where(r => id is not null && r.ProviderMessageId == id).ToList() is { Count: > 0 } covered)
+        {
+            sent = covered;
+        }
+
+        var named = string.IsNullOrWhiteSpace(email) ? [] : sent.Where(r => string.Equals(r.Address, email.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        var changed = false;
+        foreach (var recipient in named.Count > 0 ? named : sent)
+        {
+            changed |= recipient.ApplyDelivery(state, detail, at);
+        }
+
+        return ApplyDelivery(state, detail, at) | changed;
     }
 
     /// <summary>Records a provider's delivery report unless it would lower the current state. Returns whether it was applied.</summary>
@@ -151,7 +228,7 @@ public sealed class QueuedMessage
         return true;
     }
 
-    /// <summary>Blanks the subject and both bodies, keeping the recipient and everything else. False when there was nothing left to blank.</summary>
+    /// <summary>Blanks the subject and both bodies and drops the files (QUE-034), keeping the recipients and everything else. False when there was nothing left to blank.</summary>
     public bool EraseContent()
     {
         if (ContentErased)
@@ -159,7 +236,7 @@ public sealed class QueuedMessage
             return false;
         }
 
-        Email = Email with { Subject = string.Empty, HtmlBody = null, TextBody = null };
+        Email = Email with { Subject = string.Empty, HtmlBody = null, TextBody = null, Attachments = null };
         return true;
     }
 

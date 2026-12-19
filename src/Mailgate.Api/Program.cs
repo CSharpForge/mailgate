@@ -6,7 +6,8 @@ var builder = WebApplication.CreateBuilder(args);
 // user-secrets and the command line still override it, because it is placed right after the appsettings files.
 MailgateConfigurationFile.Add(builder.Configuration);
 
-// Defence in depth: the validator caps bodies at 256 KB; this stops oversized requests before they are read.
+// Defence in depth: the validator caps bodies at 256 KB; this stops oversized requests before they are read. Only a site's
+// POST /v1/emails may be larger, for its attachments (send-api.md API-019; LargeSendBodyMiddleware).
 builder.WebHost.ConfigureKestrel(kestrel =>
 {
     kestrel.Limits.MaxRequestBodySize = 1024 * 1024;
@@ -46,6 +47,7 @@ app.UseExceptionHandler();
 app.UseMiddleware<AccessControlMiddleware>();
 app.UseMiddleware<SiteResolutionMiddleware>();
 app.UseRateLimiter();
+app.UseMiddleware<LargeSendBodyMiddleware>();
 if (app.Configuration.GetValue<bool>("Mailgate:OpenApi:Enabled"))
 {
     app.MapOpenApi(); // /openapi/v1.json; off unless enabled, and then only for allowed networks

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Mailgate.Core.Delivery;
 using Mailgate.Core.Queue;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -24,6 +25,12 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
     public DbSet<ProviderRow> Providers => Set<ProviderRow>();
 
     public DbSet<SettingRow> Settings => Set<SettingRow>();
+
+    /// <summary>Every recipient of a message, with its own delivery state (queue.md QUE-033, delivery.md DLV-009).</summary>
+    public DbSet<RecipientRow> MessageRecipients => Set<RecipientRow>();
+
+    /// <summary>The files sent with a message, deleted when its content is erased (QUE-034).</summary>
+    public DbSet<AttachmentRow> MessageAttachments => Set<AttachmentRow>();
 
     /// <summary>The sites' templates (templates.md TPL-001).</summary>
     public DbSet<TemplateRow> Templates => Set<TemplateRow>();
@@ -63,8 +70,13 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             message.HasIndex(m => new { m.Status, m.NextAttemptAt });
             message.HasIndex(m => m.FinishedAt);
 
+            message.Ignore(m => m.Recipients);
             message.OwnsOne(m => m.Email, email =>
             {
+                email.Ignore(e => e.Others);
+                email.Ignore(e => e.Attachments);
+                email.Ignore(e => e.AllRecipients);
+                email.Ignore(e => e.Files);
                 email.Property(e => e.To).HasColumnName("To").HasMaxLength(320).IsRequired();
                 email.Property(e => e.FromName).HasColumnName("FromName").HasMaxLength(200).IsRequired();
                 email.Property(e => e.ReplyTo).HasColumnName("ReplyTo").HasMaxLength(320);
@@ -74,6 +86,30 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
                 email.Property(e => e.TextBody).HasColumnName("TextBody");
             });
             message.Navigation(m => m.Email).IsRequired();
+        });
+
+        modelBuilder.Entity<RecipientRow>(recipient =>
+        {
+            recipient.ToTable("MessageRecipients");
+            recipient.HasKey(r => new { r.MessageId, r.Position });
+            recipient.Property(r => r.Address).HasMaxLength(320).IsRequired();
+            recipient.Property(r => r.Kind).HasConversion<string>().HasMaxLength(8).IsRequired();
+            recipient.Property(r => r.ProviderMessageId).HasMaxLength(200);
+            recipient.Property(r => r.Delivery).HasConversion<string>().HasMaxLength(16);
+            recipient.Property(r => r.DeliveryDetail).HasMaxLength(QueuedMessage.MaxDeliveryDetail);
+            recipient.HasIndex(r => r.ProviderMessageId);
+            recipient.HasIndex(r => r.Address);
+            recipient.HasOne<QueuedMessage>().WithMany().HasForeignKey(r => r.MessageId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AttachmentRow>(attachment =>
+        {
+            attachment.ToTable("MessageAttachments");
+            attachment.HasKey(a => new { a.MessageId, a.Position });
+            attachment.Property(a => a.FileName).HasMaxLength(255).IsRequired();
+            attachment.Property(a => a.ContentType).HasMaxLength(127).IsRequired();
+            attachment.Property(a => a.Content).IsRequired();
+            attachment.HasOne<QueuedMessage>().WithMany().HasForeignKey(a => a.MessageId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ProviderUsage>(usage =>
@@ -275,6 +311,42 @@ public sealed class SettingRow
     public string Name { get; set; } = string.Empty;
 
     public string Value { get; set; } = string.Empty;
+}
+
+/// <summary>One recipient of a message (QUE-033) with its own provider id and delivery state (DLV-009).</summary>
+public sealed class RecipientRow
+{
+    public Guid MessageId { get; set; }
+
+    public int Position { get; set; }
+
+    public string Address { get; set; } = string.Empty;
+
+    public RecipientKind Kind { get; set; }
+
+    public bool Suppressed { get; set; }
+
+    public string? ProviderMessageId { get; set; }
+
+    public DeliveryState? Delivery { get; set; }
+
+    public string? DeliveryDetail { get; set; }
+
+    public DateTimeOffset? DeliveryUpdatedAt { get; set; }
+}
+
+/// <summary>One file of a message (QUE-033), deleted with its content (QUE-034).</summary>
+public sealed class AttachmentRow
+{
+    public Guid MessageId { get; set; }
+
+    public int Position { get; set; }
+
+    public string FileName { get; set; } = string.Empty;
+
+    public string ContentType { get; set; } = string.Empty;
+
+    public byte[] Content { get; set; } = [];
 }
 
 /// <summary>A site's template; the subject and bodies hold {{name}} placeholders.</summary>

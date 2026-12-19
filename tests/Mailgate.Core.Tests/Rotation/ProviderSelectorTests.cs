@@ -5,6 +5,7 @@ namespace Mailgate.Core.Tests.Rotation;
 public class ProviderSelectorTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Day = new(2026, 12, 4, 0, 0, 0, TimeSpan.Zero);
 
     private readonly FakeTime _time = new(Start);
     private readonly InMemoryUsageStore _store = new();
@@ -188,5 +189,41 @@ public class ProviderSelectorTests
         Assert.Null(new QuotaPolicy(null, QuotaWindow.Monthly).Limit);
         Assert.False(new QuotaPolicy(null, QuotaWindow.Monthly).HasLimit);
         Assert.True(new QuotaPolicy(1, QuotaWindow.Monthly).HasLimit);
+    }
+
+    // ROT-017: a message counts once per recipient.
+    [Fact]
+    public async Task A_provider_is_chosen_only_when_all_recipients_fit_its_budget_and_each_one_is_counted()
+    {
+        var selector = Create(Daily("brevo", 10), Daily("mailjet", 100));
+
+        await selector.RecordSentAsync("brevo", 7);
+
+        Assert.Equal(7, await _store.GetCountAsync("brevo", Day));
+        Assert.Equal("brevo", (await selector.SelectAsync(3)).Provider?.Name);
+        Assert.Equal("mailjet", (await selector.SelectAsync(4)).Provider?.Name);
+    }
+
+    [Fact]
+    public async Task A_provider_whose_limit_is_below_the_recipients_is_left_out_without_a_reset_time()
+    {
+        var selector = Create(Daily("brevo", 5));
+
+        var choice = await selector.SelectAsync(6);
+
+        Assert.Null(choice.Provider);
+        Assert.Null(choice.NextAvailableAt);
+    }
+
+    [Fact]
+    public async Task A_provider_that_is_full_for_now_still_names_its_reset_time()
+    {
+        var selector = Create(Daily("brevo", 5));
+        await selector.RecordSentAsync("brevo", 3);
+
+        var choice = await selector.SelectAsync(3);
+
+        Assert.Null(choice.Provider);
+        Assert.Equal(Day.AddDays(1), choice.NextAvailableAt);
     }
 }

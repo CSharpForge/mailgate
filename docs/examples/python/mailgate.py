@@ -2,13 +2,14 @@
 
 See docs/specs/send-api.md for the API and docs/openapi/mailgate.v1.json for the full description.
 """
+import base64
 import json
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from typing import Optional
+from typing import List, Optional, Union
 
 
 class MailgateError(Exception):
@@ -72,17 +73,24 @@ class Mailgate:
             return status, response_headers, parsed
         raise last  # type: ignore[misc]
 
-    def send(self, to: str, subject: Optional[str] = None, html_body: Optional[str] = None, text_body: Optional[str] = None,
-             reply_to: Optional[str] = None, idempotency_key: Optional[str] = None,
-             template: Optional[str] = None, values: Optional[dict] = None) -> dict:
+    def send(self, to: Union[str, List[str]], subject: Optional[str] = None, html_body: Optional[str] = None,
+             text_body: Optional[str] = None, reply_to: Optional[str] = None, idempotency_key: Optional[str] = None,
+             template: Optional[str] = None, values: Optional[dict] = None, cc: Optional[List[str]] = None,
+             bcc: Optional[List[str]] = None, attachments: Optional[List[dict]] = None) -> dict:
         """Returns {'kind': 'accepted', 'id', 'replayed'} | {'kind': 'invalid', 'errors'} | {'kind': 'suppressed', 'reason'}.
 
         With template (one of the site's templates in mailgate) and values, leave out subject and the bodies.
+        to is one address or a list; cc and bcc are lists (at most 50 addresses in all). attachments is a list of
+        {'filename': 'report.pdf', 'content': b'...', 'content_type': 'application/pdf'} (content_type optional; at most 32 files
+        and 10 MB together, with extensions such as pdf, png, jpg, csv, txt, docx, xlsx and zip).
 
         Raises MailgateError for a rejected key or when mailgate stays unreachable.
         """
         body = {"to": to, "subject": subject, "htmlBody": html_body, "textBody": text_body, "replyTo": reply_to,
-                "template": template, "values": values}
+                "template": template, "values": values, "cc": cc, "bcc": bcc,
+                "attachments": None if not attachments else [
+                    {"filename": a["filename"], "contentType": a.get("content_type"),
+                     "content": base64.b64encode(a["content"]).decode("ascii")} for a in attachments]}
         status, headers, parsed = self._call("POST", "v1/emails", body, idempotency_key or str(uuid.uuid4()))
         if status == 202 and parsed:
             return {"kind": "accepted", "id": parsed["id"], "replayed": headers.get("Idempotent-Replayed") == "true"}

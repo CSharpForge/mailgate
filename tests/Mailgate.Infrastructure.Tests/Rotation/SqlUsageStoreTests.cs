@@ -50,6 +50,18 @@ public class SqlUsageStoreTests(SqlServerFixture fixture)
         Assert.Equal(1, await store.GetCountAsync("brevo", Day2));
     }
 
+    // ROT-018: several sends added in one step.
+    [Fact]
+    public async Task Several_sends_are_added_at_once_and_concurrent_ones_are_not_lost()
+    {
+        var (_, store) = await CreateAsync();
+
+        await store.IncrementByAsync("brevo", Day1, 5);
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => store.IncrementByAsync("brevo", Day1, 3))));
+
+        Assert.Equal(65, await store.GetCountAsync("brevo", Day1));
+    }
+
     [Fact]
     public async Task Increments_made_at_the_same_time_are_not_lost()
     {

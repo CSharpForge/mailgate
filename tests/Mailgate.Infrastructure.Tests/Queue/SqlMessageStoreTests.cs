@@ -339,4 +339,55 @@ public class SqlMessageStoreTests(SqlServerFixture fixture)
         Assert.Equal(ordinary.Id, (await store.ClaimNextAsync(Now.AddDays(1)))?.Id);
         Assert.Null(await store.ClaimNextAsync(Now.AddDays(1)));
     }
+
+    private static QueuedMessage ManyRecipients(DateTimeOffset now) => QueuedMessage.Create(
+        "site-a",
+        new OutgoingEmail(
+            "user@example.test",
+            "Site A",
+            null,
+            "Hi",
+            null,
+            "Hi",
+            "from@site-a.test",
+            [new Recipient("two@example.test", RecipientKind.To), new Recipient("copy@example.test", RecipientKind.Cc), new Recipient("hidden@example.test", RecipientKind.Bcc)],
+            [new EmailAttachment("a.pdf", "application/pdf", [1, 2, 3]), new EmailAttachment("b.csv", "text/csv", [4])]),
+        now);
+
+    // QUE-033
+    [Fact]
+    public async Task Every_recipient_and_file_is_stored_and_comes_back_when_claimed()
+    {
+        var (_, store) = await CreateAsync();
+        var message = ManyRecipients(Now);
+        message.Recipients[2].MarkSuppressed();
+
+        await store.EnqueueAsync(message);
+        var claimed = await store.ClaimNextAsync(Now);
+
+        Assert.NotNull(claimed);
+        Assert.Equal(
+            ["0:To:user@example.test:False", "1:To:two@example.test:False", "2:Cc:copy@example.test:True", "3:Bcc:hidden@example.test:False"],
+            claimed!.Recipients.Select(r => $"{r.Position}:{r.Kind}:{r.Address}:{r.Suppressed}"));
+        Assert.Equal(["a.pdf:application/pdf:3", "b.csv:text/csv:1"], claimed.Email.Files.Select(f => $"{f.FileName}:{f.ContentType}:{f.Content.Length}"));
+        Assert.Equal(["user@example.test", "two@example.test", "hidden@example.test"], claimed.SendableEmail()!.AllRecipients.Select(r => r.Address));
+        Assert.Equal(4, (await store.GetAsync(message.Id))!.Recipients.Count);
+    }
+
+    // SUP-008, DLV-009
+    [Fact]
+    public async Task Marking_sent_saves_each_recipients_id_and_late_suppression_is_kept()
+    {
+        var (_, store) = await CreateAsync();
+        var message = ManyRecipients(Now);
+        await store.EnqueueAsync(message);
+
+        await store.MarkRecipientsSuppressedAsync(message.Id, [3]);
+        await store.MarkSentAsync(message.Id, "mailjet", Now, "<10>", new Dictionary<string, string> { ["two@example.test"] = "20" });
+
+        var read = (await store.GetAsync(message.Id))!;
+        Assert.Equal(["10", "20", "10", null], read.Recipients.Select(r => r.ProviderMessageId));
+        Assert.True(read.Recipients[3].Suppressed);
+        Assert.Equal(MessageStatus.Sent, read.Status);
+    }
 }

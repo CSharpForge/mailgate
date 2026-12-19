@@ -20,7 +20,7 @@ public sealed class DeliveryEventProcessor(IDeliveryStore deliveries, ISuppressi
             var id = ProviderMessageIds.Normalize(item.ProviderMessageId);
             if (id is not null)
             {
-                var result = await deliveries.ApplyAsync(item.Provider, id, item.Kind.ToState(), Scrub(item.Detail, item.Email), at, ct);
+                var result = await deliveries.ApplyAsync(item.Provider, id, item.Email, item.Kind.ToState(), Scrub(item.Detail, item.Email), at, ct);
                 if (result != DeliveryApplyResult.NotFound)
                 {
                     matched++;

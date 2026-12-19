@@ -67,9 +67,14 @@ export function createMailgate({ baseUrl, apiKey, maxRetries = 2, retryDelayMs =
      * @returns {Promise<{kind:'accepted', id:string, replayed:boolean} | {kind:'invalid', errors:object} | {kind:'suppressed', reason:string}>}
      * Throws MailgateError for a rejected key or when mailgate stays unreachable.
      */
-    async send({ to, subject, htmlBody, textBody, replyTo, template, values, idempotencyKey }) {
+    async send({ to, cc, bcc, subject, htmlBody, textBody, replyTo, template, values, attachments, idempotencyKey }) {
       // With template (one of the site's templates in mailgate) and values, leave out subject and the bodies.
-      const response = await call('POST', 'v1/emails', { to, subject, htmlBody, textBody, replyTo, template, values }, idempotencyKey ?? randomUUID());
+      // to is one address or an array; cc and bcc are arrays (at most 50 addresses in all). attachments is an array of
+      // { filename: 'report.pdf', content: <Buffer or Uint8Array>, contentType: 'application/pdf' } (contentType optional;
+      // at most 32 files and 10 MB together, with extensions such as pdf, png, jpg, csv, txt, docx, xlsx and zip).
+      const files = attachments?.map(({ filename, content, contentType }) =>
+        ({ filename, contentType, content: Buffer.from(content).toString('base64') }));
+      const response = await call('POST', 'v1/emails', { to, cc, bcc, subject, htmlBody, textBody, replyTo, template, values, attachments: files }, idempotencyKey ?? randomUUID());
       if (response.status === 202) {
         const { id } = await response.json();
         return { kind: 'accepted', id, replayed: response.headers.get('Idempotent-Replayed') === 'true' };

@@ -173,4 +173,147 @@ public class EmailRequestValidatorTests
         Assert.Contains("values", errors.Keys);
         Assert.Contains("subject", Check(Valid() with { Subject = null }).Keys);
     }
+
+    // API-017: several To, CC and BCC addresses.
+    private static AddressList List(params string?[] addresses) => new(addresses);
+
+    private static string Base64(int bytes) => Convert.ToBase64String(new byte[bytes]);
+
+    [Fact]
+    public void Several_to_cc_and_bcc_addresses_are_accepted()
+    {
+        var request = Valid() with { To = List("a@example.test", "b@example.test"), Cc = List("c@example.test"), Bcc = List("d@example.test") };
+
+        Assert.Empty(Check(request));
+        Assert.Equal(
+            ["To:a@example.test", "To:b@example.test", "Cc:c@example.test", "Bcc:d@example.test"],
+            EmailRequestValidator.Recipients(request).Select(r => $"{r.Kind}:{r.Address}"));
+    }
+
+    [Fact]
+    public void An_empty_to_list_is_refused()
+    {
+        Assert.Contains("to", Check(Valid() with { To = List() }).Keys);
+    }
+
+    [Theory]
+    [InlineData("cc")]
+    [InlineData("bcc")]
+    public void A_cc_or_bcc_entry_that_is_not_a_plain_address_is_refused(string key)
+    {
+        var bad = List("ok@example.test", "Name <x@example.test>");
+        var request = key == "cc" ? Valid() with { Cc = bad } : Valid() with { Bcc = bad };
+
+        Assert.Contains(key, Check(request).Keys);
+        Assert.Contains(key, Check(key == "cc" ? Valid() with { Cc = List((string?)null) } : Valid() with { Bcc = List((string?)null) }).Keys);
+    }
+
+    [Fact]
+    public void An_address_given_twice_in_the_message_is_refused_ignoring_case()
+    {
+        Assert.Contains("cc", Check(Valid() with { Cc = List("USER@example.test") }).Keys);
+        Assert.Contains("to", Check(Valid() with { To = List("a@example.test", "a@example.test") }).Keys);
+    }
+
+    [Fact]
+    public void At_most_fifty_addresses_in_all()
+    {
+        var to = List([.. Enumerable.Range(0, 30).Select(i => $"to{i}@example.test")]);
+        var fits = Valid() with { To = to, Bcc = List([.. Enumerable.Range(0, 20).Select(i => $"bcc{i}@example.test")]) };
+        var tooMany = Valid() with { To = to, Bcc = List([.. Enumerable.Range(0, 21).Select(i => $"bcc{i}@example.test")]) };
+
+        Assert.Empty(Check(fits));
+        Assert.Contains("recipients", Check(tooMany).Keys);
+    }
+
+    // API-018: attachments.
+    [Fact]
+    public void Attachments_are_decoded_and_a_missing_content_type_becomes_octet_stream()
+    {
+        var request = Valid() with
+        {
+            Attachments = [new("report.PDF", "application/pdf", Convert.ToBase64String("%PDF"u8.ToArray())), new("data.csv", null, Base64(3))],
+        };
+
+        Assert.Empty(Check(request));
+        var files = EmailRequestValidator.Attachments(request);
+        Assert.Equal("%PDF"u8.ToArray(), files[0].Content);
+        Assert.Equal("application/pdf", files[0].ContentType);
+        Assert.Equal("application/octet-stream", files[1].ContentType);
+    }
+
+    [Theory]
+    [InlineData("run.exe")]
+    [InlineData("script.js")]
+    [InlineData("noextension")]
+    [InlineData(".pdf")]
+    [InlineData("../secret.pdf")]
+    [InlineData("dir\\file.pdf")]
+    [InlineData("c:file.pdf")]
+    [InlineData("a\nb.pdf")]
+    [InlineData(" spaced.pdf")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void A_file_name_that_is_unsafe_or_not_on_the_allowed_list_is_refused(string? name)
+    {
+        var errors = Check(Valid() with { Attachments = [new(name, null, Base64(3))] });
+
+        Assert.Contains("attachments", errors.Keys);
+        Assert.Contains("File 1", errors["attachments"]);
+    }
+
+    [Fact]
+    public void A_name_of_more_than_255_characters_is_refused()
+    {
+        Assert.Contains("attachments", Check(Valid() with { Attachments = [new(new string('a', 252) + ".pdf", null, Base64(3))] }).Keys);
+        Assert.Empty(Check(Valid() with { Attachments = [new(new string('a', 251) + ".pdf", null, Base64(3))] }));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not base64!")]
+    [InlineData("QUJ")]
+    [InlineData(null)]
+    public void Content_must_be_padded_base64_that_is_not_empty(string? content)
+    {
+        var errors = Check(Valid() with { Attachments = [new("a.txt", null, content)] });
+
+        Assert.Contains("attachments", errors.Keys);
+        Assert.Empty(Check(Valid() with { Attachments = [new("a.txt", null, "QUJD")] }));
+    }
+
+    [Theory]
+    [InlineData("pdf")]
+    [InlineData("text/plain; charset=utf-8")]
+    [InlineData("text/plain\r\nX: y")]
+    public void A_content_type_that_is_not_a_plain_media_type_is_refused(string type)
+    {
+        Assert.Contains("attachments", Check(Valid() with { Attachments = [new("a.txt", type, "QUJD")] }).Keys);
+    }
+
+    [Fact]
+    public void At_most_32_files_and_10_mb_together()
+    {
+        var files = Enumerable.Range(0, 33).Select(i => new AttachmentRequest($"f{i}.txt", null, "QUJD")).ToList();
+        Assert.Contains("attachments", Check(Valid() with { Attachments = files }).Keys);
+        Assert.Empty(Check(Valid() with { Attachments = files.Take(32).ToList() }));
+
+        var half = MessageLimits.MaxAttachmentBytes / 2;
+        Assert.Empty(Check(Valid() with { Attachments = [new("a.zip", null, Base64(half)), new("b.zip", null, Base64(half))] }));
+        Assert.Contains("attachments", Check(Valid() with { Attachments = [new("a.zip", null, Base64(half)), new("b.zip", null, Base64(half + 1))] }).Keys);
+    }
+
+    [Fact]
+    public void To_reads_one_address_or_an_array_from_json()
+    {
+        var one = JsonSerializer.Deserialize<SendEmailRequest>("""{"to":"a@example.test"}""", JsonSerializerOptions.Web)!;
+        var many = JsonSerializer.Deserialize<SendEmailRequest>("""{"to":["a@example.test","b@example.test"],"cc":"c@example.test","bcc":[]}""", JsonSerializerOptions.Web)!;
+
+        Assert.Equal(["a@example.test"], one.To!);
+        Assert.Equal(["a@example.test", "b@example.test"], many.To!);
+        Assert.Equal(["c@example.test"], many.Cc!);
+        Assert.Empty(many.Bcc!);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SendEmailRequest>("""{"to":[1]}""", JsonSerializerOptions.Web));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SendEmailRequest>("""{"to":{"a":1}}""", JsonSerializerOptions.Web));
+    }
 }

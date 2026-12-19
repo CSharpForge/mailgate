@@ -183,4 +183,30 @@ public class SqlMessageLogTests(SqlServerFixture fixture)
         Assert.Equal([test.Id], only.Entries.Select(e => e.Id));
         Assert.Equal([ordinary.Id], hidden.Entries.Select(e => e.Id));
     }
+
+    // ADM-077, ADM-078
+    [Fact]
+    public async Task Counts_recipients_and_files_and_finds_a_message_by_any_recipient()
+    {
+        var (db, log) = await CreateAsync();
+        var store = new Mailgate.Infrastructure.Queue.SqlMessageStore(db, TimeSpan.FromMinutes(5));
+        var many = QueuedMessage.Create(
+            "site-a",
+            new OutgoingEmail("first@example.test", "N", null, "S", null, "t", null,
+                [new Recipient("Copy@example.test", RecipientKind.Cc), new Recipient("hidden@example.test", RecipientKind.Bcc)],
+                [new EmailAttachment("a.pdf", "application/pdf", [1])]),
+            T0);
+        var single = Message("site-a", "other@example.test", T0.AddMinutes(1));
+        await store.EnqueueAsync(many);
+        await store.EnqueueAsync(single);
+
+        var page = await log.QueryAsync(new MessageLogQuery(), 0, 10);
+        var entry = page.Entries.Single(e => e.Id == many.Id);
+        Assert.Equal((3, 1, "f***@example.test"), (entry.Recipients, entry.Attachments, entry.MaskedRecipient));
+        Assert.Equal((1, 0), (page.Entries.Single(e => e.Id == single.Id).Recipients, page.Entries.Single(e => e.Id == single.Id).Attachments));
+
+        Assert.Equal(many.Id, Assert.Single((await log.QueryAsync(new MessageLogQuery(Recipient: " COPY@example.test "), 0, 10)).Entries).Id);
+        Assert.Equal(many.Id, Assert.Single((await log.QueryAsync(new MessageLogQuery(Recipient: "hidden@example.test"), 0, 10)).Entries).Id);
+        Assert.Empty((await log.QueryAsync(new MessageLogQuery(Recipient: "copy@example"), 0, 10)).Entries);
+    }
 }

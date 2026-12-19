@@ -40,4 +40,17 @@ public interface IDeliveryStore
         string? detail,
         DateTimeOffset at,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// A report that names <paramref name="email"/> (DLV-009): applied to that recipient of the messages the id matches. A store that
+    /// does not keep recipients applies it to the message.
+    /// </summary>
+    Task<DeliveryApplyResult> ApplyAsync(
+        string provider,
+        string providerMessageId,
+        string? email,
+        DeliveryState state,
+        string? detail,
+        DateTimeOffset at,
+        CancellationToken ct = default) => ApplyAsync(provider, providerMessageId, state, detail, at, ct);
 }

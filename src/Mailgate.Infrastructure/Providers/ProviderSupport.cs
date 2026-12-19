@@ -55,6 +55,8 @@ internal static class ProviderSupport
 
         var text = message;
         var secrets = new[] { email.HtmlBody, email.TextBody, email.Subject, email.To, email.ReplyTo }
+            .Concat(email.AllRecipients.Select(r => r.Address))
+            .Concat(email.Files.Select(f => f.FileName))
             .Concat(credentials)
             .Where(s => !string.IsNullOrEmpty(s))
             .OrderByDescending(s => s!.Length);
