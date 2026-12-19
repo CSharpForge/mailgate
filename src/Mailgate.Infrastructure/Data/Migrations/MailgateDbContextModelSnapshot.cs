@@ -169,6 +169,24 @@ namespace Mailgate.Infrastructure.Data.Migrations
                     b.ToTable("AuditEntries", (string)null);
                 });
 
+            modelBuilder.Entity("Mailgate.Infrastructure.Data.DomainHealthRow", b =>
+                {
+                    b.Property<string>("Domain")
+                        .HasMaxLength(253)
+                        .HasColumnType("nvarchar(253)");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Findings")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Domain");
+
+                    b.ToTable("DomainHealthReports", (string)null);
+                });
+
             modelBuilder.Entity("Mailgate.Infrastructure.Data.ProviderExhaustion", b =>
                 {
                     b.Property<string>("Provider")

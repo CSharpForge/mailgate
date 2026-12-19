@@ -20,6 +20,12 @@
             _ => ("Not added", "badge"),
         },
     };
+    static (string Text, string Css) Severity(FindingSeverity s) => s switch
+    {
+        FindingSeverity.Error => ("Error", "badge badge-bad"),
+        FindingSeverity.Warning => ("Warning", "badge badge-warn"),
+        _ => ("Note", "badge"),
+    };
     static (string Text, string Css) Act(DnsAction a) => a switch
     {
         DnsAction.Present => ("Present", "badge badge-ok"),
@@ -38,6 +44,7 @@
     <div class="actions">
         <form method="post" action="@action&amp;handler=Add" asp-antiforgery="true"><button type="submit" class="btn-primary" disabled="@(!canAdd)">Add at every provider</button></form>
         <form method="post" action="@action&amp;handler=Verify" asp-antiforgery="true"><button type="submit" disabled="@(!canCheck)">Check verification</button></form>
+        <form method="post" action="@action&amp;handler=Check" asp-antiforgery="true"><button type="submit">Check health now</button></form>
     </div>
 </header>
 @if (Model.Notes.Count > 0)
@@ -45,6 +52,35 @@
     <div class="notice" role="status"><ul>@foreach (var note in Model.Notes) { <li>@note</li> }</ul></div>
 }
 <partial name="_Errors" model="Model.Errors" />
+<section class="panel" data-section="health">
+    <header class="panel-head"><h2>Health</h2><p>Checked in public DNS every day: the SPF and DMARC records, the records each provider asks for, and whether every provider that sends for this domain has verified it.@(Model.Health is null ? "" : " Last checked " + Model.Health.CheckedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture) + ".")</p></header>
+@if (Model.Health is null)
+{
+    <div class="empty"><strong>Not checked yet</strong>Use Check health now, or wait for the daily check.</div>
+}
+else if (Model.Health.Findings.Count == 0)
+{
+    <div class="empty" data-health="ok"><strong>No problems found</strong>SPF, DMARC and every provider's records are in place.</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Severity</th><th>Finding</th></tr></thead>
+            <tbody>
+            @foreach (var finding in Model.Health.Findings.OrderByDescending(f => f.Severity))
+            {
+                var (text, css) = Severity(finding.Severity);
+                <tr data-finding="@finding.Code" data-severity="@finding.Severity">
+                    <td class="nowrap"><span class="@css">@text</span></td>
+                    <td class="wrap">@finding.Text</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+</section>
 <section class="panel">
     <header class="panel-head"><h2>Providers</h2></header>
 @if (view.Providers.Count == 0)

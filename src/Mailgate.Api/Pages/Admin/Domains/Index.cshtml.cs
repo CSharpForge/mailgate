@@ -4,10 +4,15 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Mailgate.Api.Pages.Admin.Domains;
 
-/// <summary>The Domains page (domains.md DOM-001, DOM-013): the domains to set up, a form to open any domain, and the Cloudflare token.</summary>
-public class DomainsModel(DomainAdmin admin) : PageModel
+/// <summary>
+/// The Domains page (domains.md DOM-001, DOM-013, DOM-025): the domains to set up with their last health check, a form to open any domain,
+/// and the Cloudflare token.
+/// </summary>
+public class DomainsModel(DomainAdmin admin, IDomainHealthStore reports) : PageModel
 {
     public IReadOnlyList<string> Domains { get; private set; } = [];
+
+    public IReadOnlyDictionary<string, DomainHealthReport> Health { get; private set; } = new Dictionary<string, DomainHealthReport>();
 
     public bool HasToken { get; private set; }
 
@@ -49,6 +54,7 @@ public class DomainsModel(DomainAdmin admin) : PageModel
     private async Task LoadAsync(CancellationToken ct)
     {
         Domains = await admin.KnownDomainsAsync(ct);
+        Health = (await reports.ListAsync(ct)).ToDictionary(r => r.Domain, StringComparer.OrdinalIgnoreCase);
         HasToken = await admin.HasTokenAsync(ct);
     }
 }

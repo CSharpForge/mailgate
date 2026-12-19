@@ -9,6 +9,9 @@ public enum AlertKind
     QuotaExhausted,
     ProviderLeftOut,
     Test,
+
+    /// <summary>The domain health check found a new problem (domains.md DOM-024, ALR-015).</summary>
+    DomainProblem,
 }
 
 /// <summary>

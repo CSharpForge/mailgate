@@ -32,6 +32,17 @@ provider as able to send for the domain once it reports the domain verified.
 - **DOM-016** Mailgate MUST NOT delete a domain at a provider, delete or replace a DNS record other than the SPF update, or proxy a record. — tests: DomainAdminTests, CloudflareZonesTests
 - **DOM-017** Every Domains page and form MUST be behind the owner's sign-in and the admin network rules, and every form MUST carry the antiforgery token, as the other admin pages. — tests: AdminDomainsTests
 
+### Domain health
+
+- **DOM-018** Public DNS MUST be read through Cloudflare's DNS-over-HTTPS JSON API (`GET https://cloudflare-dns.com/dns-query?name=…&type=…` with `accept: application/dns-json`), taking only the `Answer` entries of the type asked for. Status 0 with no such entry means no records, status 3 (NXDOMAIN) means the name does not exist, and any other status, an HTTP error, a timeout or an unreadable answer means the lookup failed. TXT values MUST be read as DOM-005 says, and an MX answer as its target. — tests: CloudflareDohResolverTests
+- **DOM-019** SPF: the domain MUST have exactly one `v=spf1` TXT record; none is a Warning and more than one an Error. The terms that make DNS lookups (`include`, `a`, `mx`, `ptr`, `exists` and the `redirect` modifier) MUST be counted in that record and, followed recursively, in the SPF record of every `include` and `redirect` target, each target read once. More than 10 is an Error and 9 or 10 a Warning (RFC 7208 section 4.6.4). An `include` or `redirect` target without an SPF record is an Error, and more than 2 targets that do not exist or have no records (void lookups) is an Error. A target written with a macro (`%{`) is counted but not followed. — tests: SpfCheckTests
+- **DOM-020** DMARC: `_dmarc.<domain>` MUST have exactly one `v=DMARC1` TXT record; none is a Warning and more than one an Error. A policy of `p=none` is Information: receivers report on the domain's mail but do not act on it. — tests: DomainHealthCheckTests
+- **DOM-021** Provider records: for every provider that has the domain (Waiting for DNS or Verified, DOM-002), every record it asks for MUST be found in public DNS, compared as DOM-005 says (TXT values also without spaces, which DKIM ignores); a missing one is an Error naming the provider, the record type and its full name. An SPF value is found when the domain's SPF record holds every `include` it asks for, and a DMARC record when the domain has any DMARC record (DOM-007, DOM-020). — tests: DomainHealthCheckTests
+- **DOM-022** A provider that lists the domain among its sending domains (PRV-017) but does not report it Verified MUST be an Error naming the provider, because rotation hands it mail it may refuse. A provider whose answer failed (DOM-015) and a DNS lookup that failed (DOM-018) MUST each be a Warning saying what could not be checked, never an Error about a missing record. — tests: DomainHealthCheckTests
+- **DOM-023** The check MUST run for every domain of DOM-001 two minutes after start and then every `Mailgate:DomainHealth:IntervalHours` hours (default 24, at least 1); a run that fails MUST be logged with its error type and reason and tried again an hour later. `Mailgate:DomainHealth:Enabled` false MUST switch the timed check off (Check now still works). Each domain's last result (its time and findings) MUST be stored in the database in place of the previous one. — tests: DomainHealthMonitorTests, SqlDomainHealthStoreTests, AdminDomainsTests, DomainHealthSettingsTests
+- **DOM-024** A Warning or Error that was not in the domain's previous stored result MUST raise an alert (alerts.md ALR-015); one that is still there MUST NOT raise it again, and Information MUST NOT raise one. — tests: DomainHealthMonitorTests
+- **DOM-025** The Domains page MUST show for each domain the time of its last check and its worst finding (OK, Information, Warning or Error). The page for one domain MUST list every finding of its last check with its severity, and MUST offer "Check now", which checks that domain at once, stores the result and raises alerts as DOM-023 and DOM-024 say, and is recorded in the audit log as `domain.checked` with the domain as target. — tests: DomainHealthMonitorTests, AdminDomainsTests
+
 ## Behaviour and edge cases
 
 - Which adapters can set up domains, and which credential each uses, is in each adapter's spec: Brevo (BRV), Mailjet (MLJ), Resend
@@ -56,13 +67,21 @@ provider as able to send for the domain once it reports the domain verified.
 
 ## Configuration
 
-Nothing in configuration. The Cloudflare token is entered on the Domains page; domain setup keys on each provider's page.
+The Cloudflare token is entered on the Domains page; domain setup keys on each provider's page. The domain health check (DOM-023) has two settings:
+
+- `Mailgate:DomainHealth:Enabled` (default `true`): run the check on a timer. Check now works either way.
+- `Mailgate:DomainHealth:IntervalHours` (default `24`, at least `1`): hours between timed checks.
+
+The health check sends each domain name it checks, and the names in its SPF includes, to Cloudflare's public resolver (1.1.1.1). They are
+public DNS names, and the zones are at Cloudflare already.
 
 ## Verification
 
 Unit tests drive `DnsPlanner` and `DomainAdmin` with doubles, each provider's domain setup and the Cloudflare client through a fake
 HTTP handler, and the pages through the test host. No test calls Cloudflare or a provider. With real accounts the owner checks that
-each provider moves from Waiting for DNS to Verified and that Cloudflare shows the records as DNS only.
+each provider moves from Waiting for DNS to Verified and that Cloudflare shows the records as DNS only. The health check's DNS client is tested
+against recorded answers of the DNS-over-HTTPS JSON API; its format was checked against a live answer on 2026-12-18 (TXT data is quoted,
+record types are numeric).
 
 ## Known limitations
 
@@ -72,6 +91,7 @@ each provider moves from Waiting for DNS to Verified and that Cloudflare shows t
 
 ## Change log
 
+- 2026-12-18: New DOM-018 to DOM-025, at the owner's request: a daily domain health check (SPF lookups, DMARC, the providers' records in public DNS, verification) through Cloudflare's DNS-over-HTTPS JSON API, with alerts for new problems and a Check now button.
 - 2026-12-13: Postmark removed from mailgate (provider-setup.md PRV-019); no requirement changed.
 - 2026-12-13: Sweego removed from mailgate (provider-setup.md PRV-019); no requirement changed.
 - 2026-12-13: DOM-001 no longer lists a shared From address (there is none, provider-setup.md PRV-004 removed).

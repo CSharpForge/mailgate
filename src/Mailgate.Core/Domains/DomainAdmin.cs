@@ -85,14 +85,15 @@ public sealed class DomainAdmin(
     public async Task<bool> HasTokenAsync(CancellationToken ct = default) => await dns.GetTokenAsync(ct) is not null;
 
     /// <summary>Each provider's state for the domain (DOM-002) and the DNS plan (DOM-004).</summary>
-    public async Task<DomainView> ViewAsync(string domain, CancellationToken ct = default)
-    {
-        var rows = await Task.WhenAll((await Setups(ct)).Select(async s => s.Row with
+    public async Task<DomainView> ViewAsync(string domain, CancellationToken ct = default) =>
+        await PlanAsync(domain, await StatusesAsync(domain, ct), ct);
+
+    /// <summary>Each stored provider's state for the domain (DOM-002), read from the providers; nothing is changed.</summary>
+    public async Task<IReadOnlyList<ProviderDomainRow>> StatusesAsync(string domain, CancellationToken ct = default) =>
+        await Task.WhenAll((await Setups(ct)).Select(async s => s.Row with
         {
             Status = s.Setup is null ? null : await Guard(() => s.Setup.GetAsync(domain, ct), ct),
         }));
-        return await PlanAsync(domain, rows, ct);
-    }
 
     /// <summary>Adds the domain at every provider that can set it up and does not have it yet (DOM-003).</summary>
     public async Task<(DomainView View, DomainChange Change)> AddAsync(string domain, string caller, CancellationToken ct = default)

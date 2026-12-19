@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Mailgate.Api.Tests.Admin;
 
-/// <summary>DOM-001 to DOM-004, DOM-010, DOM-013, DOM-014, DOM-017: the Domains pages, through the real pipeline and a real database.</summary>
+/// <summary>DOM-001 to DOM-004, DOM-010, DOM-013, DOM-014, DOM-017, DOM-023, DOM-025: the Domains pages, through the real pipeline and a real database.</summary>
 [Collection(SqlServerCollection.Name)]
 public class AdminDomainsTests(SqlServerFixture sql)
 {
@@ -161,5 +161,53 @@ public class AdminDomainsTests(SqlServerFixture sql)
         Assert.Equal(
             ["domain.added alpha: " + Domain, "dns.record.updated TXT mail.example.test", "dns.record.added TXT alpha._domainkey.mail.example.test", "domain.verified alpha: " + Domain],
             (await AuditAsync(admin)).Where(a => a.StartsWith("domain.", StringComparison.Ordinal) || a.StartsWith("dns.record", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Check_now_stores_the_result_shows_every_finding_and_the_list_shows_the_worst()
+    {
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+        admin.Factory.PublicDns.Txt(Domain, "v=spf1 -all");
+        admin.Factory.PublicDns.Txt("_dmarc." + Domain, "v=DMARC1; p=none");
+
+        var (_, before) = await admin.GetAsync(browser, "/admin/domains");
+        Assert.Contains("data-health=\"unchecked\"", before);
+
+        var (response, checkedPage) = await admin.SubmitAsync(browser, DomainPage, DomainPage + "&handler=Check", new Dictionary<string, string>());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("data-finding=\"dmarc-none\" data-severity=\"Info\"", checkedPage);
+        Assert.Contains("p=none", checkedPage);
+        await using (var ctx = admin.OpenDatabase())
+        {
+            Assert.Equal(Domain, (await ctx.DomainHealthReports.SingleAsync()).Domain);
+        }
+
+        Assert.Contains("domain.checked " + Domain, await AuditAsync(admin));
+        var (_, list) = await admin.GetAsync(browser, "/admin/domains");
+        Assert.Contains($"data-domain=\"{Domain}\" data-health=\"Info\"", list);
+
+        admin.Factory.PublicDns.Txt("_dmarc." + Domain);
+        var (_, again) = await admin.SubmitAsync(browser, DomainPage, DomainPage + "&handler=Check", new Dictionary<string, string>());
+        Assert.Contains("data-finding=\"dmarc-missing\" data-severity=\"Warning\"", again);
+        var (_, worse) = await admin.GetAsync(browser, "/admin/domains");
+        Assert.Contains($"data-domain=\"{Domain}\" data-health=\"Warning\"", worse);
+    }
+
+    [Fact]
+    public async Task Check_now_needs_the_form_token_and_a_valid_domain()
+    {
+        var (admin, browser) = await StartAsync();
+        using var _ = admin;
+
+        var (_, page) = await admin.GetAsync(browser, DomainPage);
+        var (forged, _) = await admin.PostAsync(browser, DomainPage + "&handler=Check", new Dictionary<string, string>(), page, withToken: false);
+        var (bad, _) = await admin.PostAsync(browser, "/admin/domains/domain?name=a%20b&handler=Check", new Dictionary<string, string>(), page);
+
+        Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, bad.StatusCode);
+        Assert.Empty(admin.Factory.PublicDns.Asked);
+        Assert.DoesNotContain(await AuditAsync(admin), a => a.StartsWith("domain.checked", StringComparison.Ordinal));
     }
 }

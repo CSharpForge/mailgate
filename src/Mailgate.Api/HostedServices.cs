@@ -22,6 +22,7 @@ public sealed class StartupChecks(IConfiguration configuration, IOptions<Mailgat
     public Task StartAsync(CancellationToken cancellationToken)
     {
         options.Value.Retention.Validate();
+        options.Value.DomainHealth.Validate();
 
         if (access.Allowed.OpensToEveryone)
         {
@@ -200,6 +201,43 @@ public sealed class RetentionHostedService(
             result => logger.LogInformation("Retention: erased the content of {Blanked} messages and deleted {Deleted} messages", result.Blanked, result.Deleted),
             // Type and message only: never log message content.
             ex => logger.LogError("Retention failed: {ExceptionType}: {Reason}", ex.GetType().Name, ex.Message));
+
+        await loop.RunAsync(stoppingToken);
+    }
+}
+
+/// <summary>
+/// Checks every sending domain two minutes after start and then every Mailgate:DomainHealth:IntervalHours (DOM-023); a failed run is
+/// logged by type and reason and tried again an hour later. Off when Mailgate:DomainHealth:Enabled is false.
+/// </summary>
+public sealed class DomainHealthHostedService(
+    Mailgate.Core.Domains.DomainHealthMonitor monitor,
+    IOptions<MailgateOptions> options,
+    ILogger<DomainHealthHostedService> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var settings = options.Value.DomainHealth;
+        if (!settings.Enabled)
+        {
+            logger.LogInformation("The timed domain health check is off (Mailgate:DomainHealth:Enabled is false).");
+            return;
+        }
+
+        var loop = new PeriodicLoop(
+            async ct =>
+            {
+                var reports = await monitor.RunAllAsync(ct);
+                logger.LogInformation(
+                    "Domain health: checked {Domains} domains, {Problems} with a warning or error",
+                    reports.Count,
+                    reports.Count(r => r.Worst >= Mailgate.Core.Domains.FindingSeverity.Warning));
+            },
+            TimeSpan.FromMinutes(2),
+            TimeSpan.FromHours(settings.IntervalHours),
+            TimeSpan.FromHours(1),
+            new TaskDelayer(),
+            ex => logger.LogError("Domain health check failed: {ExceptionType}: {Reason}", ex.GetType().Name, ex.Message));
 
         await loop.RunAsync(stoppingToken);
     }

@@ -20,6 +20,8 @@ public sealed class MailgateOptions
 
     public RetentionOptions Retention { get; set; } = new();
 
+    public DomainHealthOptions DomainHealth { get; set; } = new();
+
     public List<SiteOptions> Sites { get; set; } = [];
 }
 
@@ -65,6 +67,25 @@ public sealed class AdminOptions
         if (value < 1)
         {
             throw new InvalidOperationException($"Mailgate:Admin:{name} must be at least 1.");
+        }
+    }
+}
+
+/// <summary>The timed domain health check (docs/specs/domains.md DOM-023).</summary>
+public sealed class DomainHealthOptions
+{
+    /// <summary>Run the check on a timer. Check now on a domain's page works either way.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Hours between timed checks.</summary>
+    public int IntervalHours { get; set; } = 24;
+
+    /// <summary>Stops the start, naming the setting, when the interval is below 1 hour.</summary>
+    public void Validate()
+    {
+        if (IntervalHours < 1)
+        {
+            throw new InvalidOperationException("Mailgate:DomainHealth:IntervalHours must be at least 1.");
         }
     }
 }

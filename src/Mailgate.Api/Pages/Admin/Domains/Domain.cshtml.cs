@@ -5,11 +5,14 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace Mailgate.Api.Pages.Admin.Domains;
 
 /// <summary>
-/// One domain (domains.md DOM-002 to DOM-004, DOM-010, DOM-014): each provider's state, the DNS plan, and the three actions. A name that is
+/// One domain (domains.md DOM-002 to DOM-004, DOM-010, DOM-014, DOM-025): each provider's state, the DNS plan, the last health check,
+/// and the four actions. A name that is
 /// not one domain sends the owner back to the Domains page.
 /// </summary>
-public class DomainModel(DomainAdmin admin) : PageModel
+public class DomainModel(DomainAdmin admin, DomainHealthMonitor health, IDomainHealthStore reports) : PageModel
 {
+    public DomainHealthReport? Health { get; private set; }
+
     public DomainView View { get; private set; } = null!;
 
     public IReadOnlyList<string> Notes { get; private set; } = [];
@@ -28,6 +31,31 @@ public class DomainModel(DomainAdmin admin) : PageModel
     public Task<IActionResult> OnPostVerifyAsync(string? name, CancellationToken ct) =>
         Run(name, domain => admin.VerifyAsync(domain, Caller.Address(HttpContext), ct));
 
+    public Task<IActionResult> OnPostCheckAsync(string? name, CancellationToken ct) =>
+        Run(name, async domain =>
+        {
+            var report = await health.CheckNowAsync(domain, Caller.Address(HttpContext), ct);
+            return (await admin.ViewAsync(domain, ct), DomainChange.Ok($"Checked {report.Domain}: {Summary(report)}."));
+        });
+
+    public static string Summary(DomainHealthReport report) => report.Worst switch
+    {
+        null => "no problems found",
+        FindingSeverity.Info => "no problems, " + Count(report, FindingSeverity.Info, "note"),
+        _ => string.Join(", ", new[]
+        {
+            Count(report, FindingSeverity.Error, "error"),
+            Count(report, FindingSeverity.Warning, "warning"),
+            Count(report, FindingSeverity.Info, "note"),
+        }.Where(s => s.Length > 0)),
+    };
+
+    private static string Count(DomainHealthReport report, FindingSeverity severity, string noun)
+    {
+        var n = report.Findings.Count(f => f.Severity == severity);
+        return n == 0 ? "" : $"{n} {noun}{(n == 1 ? "" : "s")}";
+    }
+
     private async Task<IActionResult> Run(string? name, Func<string, Task<(DomainView View, DomainChange Change)>> action)
     {
         var domain = DomainAdmin.ParseDomain(name);
@@ -38,6 +66,7 @@ public class DomainModel(DomainAdmin admin) : PageModel
 
         var (view, change) = await action(domain);
         View = view;
+        Health = await reports.GetAsync(domain, HttpContext.RequestAborted);
         Notes = change.Notes;
         Errors = change.Error is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["Dns"] = change.Error };
         return Page();

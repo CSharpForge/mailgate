@@ -28,6 +28,7 @@ never carry a recipient, a subject, a body or a key.
 - **ALR-012** A channel's target MUST be stored only encrypted with AES-256-GCM under `Mailgate:Secrets:Key`, MUST NOT be shown again (on edit an empty target keeps the stored one), and MUST NOT be logged or audited. A stored target that cannot be decrypted MUST leave the channel out of posting and show it as a problem on the Alerts page. — tests: SqlAlertChannelStoreTests, AlertAdminTests, AdminAlertsTests
 - **ALR-013** Editing a channel MUST let the owner change its name, target and whether it is enabled; removing one MUST need a ticked confirmation naming it. Adding, editing and removing MUST be recorded in the audit log as `alerts.channel.added`, `alerts.channel.updated` and `alerts.channel.removed` with the channel name. — tests: AlertAdminTests, AdminAlertsTests
 - **ALR-014** The admin navigation MUST have an Alerts section and the Overview page MUST link to it; every Alerts page and form MUST be behind the owner's sign-in, the admin network rules and the antiforgery token, as the other admin pages. — tests: AdminAlertsTests
+- **ALR-015** A new domain problem (domains.md DOM-024) MUST raise an alert naming the domain and the problem, grouped for ALR-006 by the domain and the problem's code. — tests: DomainHealthMonitorTests
 
 ## Behaviour and edge cases
 
@@ -62,5 +63,6 @@ server the owner presses a channel's Test button on the Alerts page and sees the
 
 ## Change log
 
+- 2026-12-18: New ALR-015: alerts for new domain problems found by the domain health check (domains.md DOM-024).
 - 2026-12-13: At the owner's request alerts are their own admin section and channels are set up there without a restart: ALR-001, ALR-007 to ALR-010 reworded; new ALR-011 to ALR-014. The webhook setting is now a one-time import.
 - 2026-12-13: New spec, at the owner's request: failures are posted to a Discord channel (ALR-001 to ALR-010).

@@ -123,6 +123,26 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<Mailgate.Core.Admin.IAuditLog>(),
             sp.GetRequiredService<TimeProvider>()));
 
+        // Domain health (DOM-018 to DOM-025): public DNS through Cloudflare's DNS-over-HTTPS JSON API, each domain's last result in the database.
+        services.AddSingleton<Mailgate.Core.Domains.IPublicDns>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            return new Mailgate.Infrastructure.Dns.CloudflareDohResolver(() => factory.CreateClient(ProviderHttpClient));
+        });
+        services.AddSingleton<Mailgate.Core.Domains.IDomainHealthStore, Mailgate.Infrastructure.Dns.SqlDomainHealthStore>();
+        services.AddSingleton(sp => new Mailgate.Core.Domains.DomainHealthCheck(
+            sp.GetRequiredService<Mailgate.Core.Domains.DomainAdmin>(),
+            sp.GetRequiredService<ProviderRoster>(),
+            sp.GetRequiredService<Mailgate.Core.Domains.IPublicDns>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new Mailgate.Core.Domains.DomainHealthMonitor(
+            sp.GetRequiredService<Mailgate.Core.Domains.DomainHealthCheck>(),
+            sp.GetRequiredService<Mailgate.Core.Domains.IDomainHealthStore>(),
+            sp.GetRequiredService<Mailgate.Core.Domains.DomainAdmin>(),
+            sp.GetRequiredService<Mailgate.Core.Alerts.IAlertSink>(),
+            sp.GetRequiredService<Mailgate.Core.Admin.IAuditLog>(),
+            sp.GetRequiredService<TimeProvider>()));
+
         // One instance, so its one-test-per-provider-per-minute limit holds across requests (PRV-026).
         services.AddSingleton(sp => new ProviderTester(
             sp.GetRequiredService<ProviderRoster>(),
@@ -154,6 +174,7 @@ public static class MailgateServiceCollectionExtensions
         services.AddHostedService<SitesStartup>();
         services.AddHostedService<DispatchHostedService>();
         services.AddHostedService<RetentionHostedService>();
+        services.AddHostedService<DomainHealthHostedService>();
         services.AddHostedService<AlertsHostedService>();
 
         return services;

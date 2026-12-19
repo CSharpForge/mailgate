@@ -25,6 +25,9 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
 
     public DbSet<SettingRow> Settings => Set<SettingRow>();
 
+    /// <summary>Each domain's last health check (domains.md DOM-023).</summary>
+    public DbSet<DomainHealthRow> DomainHealthReports => Set<DomainHealthRow>();
+
     /// <summary>Where alerts are posted, each target stored encrypted (alerts.md ALR-012).</summary>
     public DbSet<AlertChannelRow> AlertChannels => Set<AlertChannelRow>();
 
@@ -123,6 +126,14 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             setting.HasKey(s => s.Name);
             setting.Property(s => s.Name).HasMaxLength(100);
             setting.Property(s => s.Value).HasMaxLength(1000).IsRequired();
+        });
+
+        modelBuilder.Entity<DomainHealthRow>(health =>
+        {
+            health.ToTable("DomainHealthReports");
+            health.HasKey(h => h.Domain);
+            health.Property(h => h.Domain).HasMaxLength(253);
+            health.Property(h => h.Findings).IsRequired();
         });
 
         modelBuilder.Entity<AlertChannelRow>(channel =>
@@ -251,6 +262,16 @@ public sealed class SettingRow
     public string Name { get; set; } = string.Empty;
 
     public string Value { get; set; } = string.Empty;
+}
+
+/// <summary>A domain's last health check; <see cref="Findings"/> is a JSON array of code, severity and text.</summary>
+public sealed class DomainHealthRow
+{
+    public string Domain { get; set; } = string.Empty;
+
+    public DateTimeOffset CheckedAt { get; set; }
+
+    public string Findings { get; set; } = "[]";
 }
 
 /// <summary>One alert channel. <see cref="Target"/> (for Discord the webhook URL) is stored only encrypted.</summary>

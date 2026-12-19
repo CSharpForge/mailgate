@@ -65,6 +65,12 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>Cloudflare as the tests see it: no test ever calls the real API.</summary>
     public FakeDnsZones DnsZones { get; } = new();
 
+    /// <summary>Public DNS as the tests see it: no test ever asks Cloudflare's resolver.</summary>
+    public FakePublicDns PublicDns { get; } = new();
+
+    /// <summary>Where domain health results live with UseInMemoryStores.</summary>
+    public InMemoryDomainHealthStore DomainHealth { get; } = new();
+
     /// <summary>The only alert channel type in tests (named "discord"): it records posts, so no test ever posts to Discord.</summary>
     public FakeAlertChannelType AlertTypes { get; } = new();
 
@@ -174,6 +180,7 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<IProviderStore>(ProviderStore);
                 services.AddSingleton<IReadinessCheck>(new FakeReadinessCheck(DatabaseHealthy));
                 services.AddSingleton<Mailgate.Core.Domains.IDnsSettings>(new InMemoryDnsSettings());
+                services.AddSingleton<Mailgate.Core.Domains.IDomainHealthStore>(DomainHealth);
 
                 // No database here, so the sign-in keys stay in memory (with a database they are stored, ADM-074).
                 Microsoft.AspNetCore.DataProtection.DataProtectionBuilderExtensions.UseEphemeralDataProtectionProvider(
@@ -181,6 +188,7 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
             }
 
             services.AddSingleton<Mailgate.Core.Domains.IDnsZonesFactory>(DnsZones);
+            services.AddSingleton<Mailgate.Core.Domains.IPublicDns>(PublicDns);
             Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.RemoveAll<Mailgate.Core.Alerts.IAlertChannelType>(services);
             services.AddSingleton<Mailgate.Core.Alerts.IAlertChannelType>(AlertTypes);
             if (UseInMemoryStores)

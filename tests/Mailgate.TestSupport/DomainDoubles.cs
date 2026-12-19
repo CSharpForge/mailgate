@@ -193,3 +193,79 @@ public sealed class FakeDnsZones : IDnsZones, IDnsZonesFactory
         }
     }
 }
+
+/// <summary>Public DNS from a table. A name and type not in it has no records; every lookup is recorded.</summary>
+public sealed class FakePublicDns : IPublicDns
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<(string Name, string Type), DnsLookup> _answers = [];
+    private readonly List<(string Name, string Type)> _asked = [];
+
+    public IReadOnlyList<(string Name, string Type)> Asked
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _asked.ToList();
+            }
+        }
+    }
+
+    public void Set(string name, string type, DnsLookup answer)
+    {
+        lock (_gate)
+        {
+            _answers[(name.ToLowerInvariant(), type.ToUpperInvariant())] = answer;
+        }
+    }
+
+    public void Txt(string name, params string[] values) => Set(name, "TXT", DnsLookup.Of(values));
+
+    public void Cname(string name, string target) => Set(name, "CNAME", DnsLookup.Of(target));
+
+    public void Mx(string name, params string[] targets) => Set(name, "MX", DnsLookup.Of(targets));
+
+    public Task<DnsLookup> LookupAsync(string name, string type, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            var key = (name.ToLowerInvariant(), type.ToUpperInvariant());
+            _asked.Add(key);
+            return Task.FromResult(_answers.GetValueOrDefault(key) ?? DnsLookup.None);
+        }
+    }
+}
+
+/// <summary>The last health result per domain, in memory.</summary>
+public sealed class InMemoryDomainHealthStore : IDomainHealthStore
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<string, DomainHealthReport> _reports = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<DomainHealthReport?> GetAsync(string domain, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(_reports.GetValueOrDefault(domain));
+        }
+    }
+
+    public Task<IReadOnlyList<DomainHealthReport>> ListAsync(CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlyList<DomainHealthReport>>(_reports.Values.OrderBy(r => r.Domain, StringComparer.Ordinal).ToList());
+        }
+    }
+
+    public Task SaveAsync(DomainHealthReport report, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            _reports[report.Domain] = report;
+        }
+
+        return Task.CompletedTask;
+    }
+}

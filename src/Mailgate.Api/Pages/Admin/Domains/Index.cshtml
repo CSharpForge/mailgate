@@ -1,7 +1,15 @@
 @page
 @model DomainsModel
+@using Mailgate.Core.Domains
 @{
     ViewData["Title"] = "Domains";
+    static (string Text, string Css) Health(DomainHealthReport? report) => report?.Worst switch
+    {
+        _ when report is null => ("Not checked", "badge"),
+        FindingSeverity.Error => ("Error", "badge badge-bad"),
+        FindingSeverity.Warning => ("Warning", "badge badge-warn"),
+        _ => ("OK", "badge badge-ok"),
+    };
 }
 <header class="page-head">
     <div>
@@ -24,11 +32,17 @@ else
 {
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Domain</th></tr></thead>
+            <thead><tr><th>Domain</th><th>Health</th><th>Last checked</th></tr></thead>
             <tbody>
             @foreach (var domain in Model.Domains)
             {
-                <tr data-domain="@domain"><td><a href="/admin/domains/domain?name=@Uri.EscapeDataString(domain)"><strong>@domain</strong></a></td></tr>
+                var report = Model.Health.GetValueOrDefault(domain);
+                var (text, css) = Health(report);
+                <tr data-domain="@domain" data-health="@(report is null ? "unchecked" : report.Worst?.ToString() ?? "ok")">
+                    <td><a href="/admin/domains/domain?name=@Uri.EscapeDataString(domain)"><strong>@domain</strong></a></td>
+                    <td class="nowrap"><span class="@css">@text</span>@(report?.Worst == FindingSeverity.Info ? " (with notes)" : "")</td>
+                    <td class="nowrap">@(report?.CheckedAt.ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture) ?? "")</td>
+                </tr>
             }
             </tbody>
         </table>
