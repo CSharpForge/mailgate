@@ -96,16 +96,12 @@ public sealed class DomainHealthCheck(DomainAdmin admin, ProviderRoster roster, 
             return null;
         }
 
-        // SPF: found when the domain's one SPF record has every include the provider asks for. Without one record, the SPF check reports.
-        if (record.Type == "TXT" && SpfCheck.IsSpf(record.Value))
+        // SPF at the domain itself: found when the domain's one SPF record has every include the provider asks for. Without one record,
+        // the SPF check reports.
+        var isSpf = record.Type == "TXT" && SpfCheck.IsSpf(record.Value);
+        if (isSpf && record.Name == domain)
         {
-            if (spfRecord is null)
-            {
-                return null;
-            }
-
-            var have = SpfCheck.Terms(spfRecord).ToHashSet(StringComparer.Ordinal);
-            return SpfCheck.Terms(record.Value).Where(t => t.StartsWith("include:", StringComparison.Ordinal)).All(have.Contains) ? null : missing;
+            return spfRecord is null || HasIncludes(spfRecord, record.Value) ? null : missing;
         }
 
         var lookup = await dns.LookupAsync(record.Name, record.Type, ct);
@@ -115,10 +111,24 @@ public sealed class DomainHealthCheck(DomainAdmin admin, ProviderRoster roster, 
                 $"The {record.Type} record at {record.Name} could not be checked: the DNS lookup failed ({lookup.Error}).");
         }
 
+        // SPF at another name (such as a provider's bounce subdomain): found when that name has one SPF record with every include asked for.
+        if (isSpf)
+        {
+            var records = lookup.Values.Where(SpfCheck.IsSpf).ToList();
+            return records.Count == 1 && HasIncludes(records[0], record.Value) ? null : missing;
+        }
+
         var found = record.Type == "TXT"
             ? lookup.Values.Any(v => WithoutSpaces(v) == WithoutSpaces(record.Value))
             : lookup.Values.Any(v => DnsNames.Target(v) == record.Value);
         return found ? null : missing;
+    }
+
+    /// <summary>Whether an SPF record has every <c>include</c> of the SPF value a provider asks for.</summary>
+    private static bool HasIncludes(string spfRecord, string asked)
+    {
+        var have = SpfCheck.Terms(spfRecord).ToHashSet(StringComparer.Ordinal);
+        return SpfCheck.Terms(asked).Where(t => t.StartsWith("include:", StringComparison.Ordinal)).All(have.Contains);
     }
 
     private static string WithoutSpaces(string value) => string.Concat(value.Where(c => !char.IsWhiteSpace(c)));

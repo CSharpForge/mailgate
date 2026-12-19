@@ -15,11 +15,12 @@ public class DomainHealthCheckTests
     private static readonly RequiredRecord Dmarc = new(new DnsRecord("TXT", "_dmarc", "v=DMARC1; p=none"), "DMARC");
     private static readonly RequiredRecord ReturnPath = new(new DnsRecord("CNAME", "bounce", "Return.Beta.test."), "Return path");
     private static readonly RequiredRecord Inbound = new(new DnsRecord("MX", "bounce", "mx.beta.test", 10), "Bounces");
+    private static readonly RequiredRecord SendSpf = new(new DnsRecord("TXT", "send", "v=spf1 include:spf.beta.test ~all"), "SPF");
 
     private readonly InMemoryProviderStore _store = new();
     private readonly FakePublicDns _dns = new();
     private readonly FakeDomainAdapter _alpha = new("alpha", new FakeDomainSetup(Dkim, Spf, Dmarc));
-    private readonly FakeDomainAdapter _beta = new("beta", new FakeDomainSetup(ReturnPath, Inbound));
+    private readonly FakeDomainAdapter _beta = new("beta", new FakeDomainSetup(ReturnPath, Inbound, SendSpf));
     private readonly FakeDomainAdapter _dashboard = new("dash", canSetUp: false);
     private readonly ProviderRoster _roster;
     private readonly DomainHealthCheck _check;
@@ -38,6 +39,7 @@ public class DomainHealthCheckTests
         _dns.Txt("a._domainkey." + Domain, "v=DKIM1;k=rsa;p=ALPHA");
         _dns.Cname("bounce." + Domain, "return.beta.test");
         _dns.Mx("bounce." + Domain, "mx.beta.test");
+        _dns.Txt("send." + Domain, "v=spf1 include:spf.beta.test ~all");
     }
 
     private async Task StoreAsync(string name, IReadOnlyList<string>? domains = null)
@@ -116,6 +118,42 @@ public class DomainHealthCheckTests
         var report = await _check.CheckAsync(Domain);
 
         Assert.Equal(["record-missing-alpha-TXT-example.test"], Codes(report));
+    }
+
+    [Fact]
+    public async Task An_SPF_record_asked_for_at_a_subdomain_is_looked_for_at_that_subdomain_not_the_domain()
+    {
+        await StoreAsync("beta");
+        _beta.Setup.Have(Domain, DomainState.Verified);
+        _dns.Txt(Domain, "v=spf1 include:spf.alpha.test ~all");
+
+        var report = await _check.CheckAsync(Domain);
+
+        Assert.Empty(report.Findings);
+    }
+
+    [Fact]
+    public async Task A_providers_SPF_include_missing_at_the_subdomain_it_asks_for_is_an_error_naming_that_subdomain()
+    {
+        await StoreAsync("beta");
+        _beta.Setup.Have(Domain, DomainState.Verified);
+        _dns.Txt("send." + Domain, "v=spf1 include:spf.other.test ~all");
+
+        var report = await _check.CheckAsync(Domain);
+
+        Assert.Equal(["record-missing-beta-TXT-send.example.test"], Codes(report));
+    }
+
+    [Fact]
+    public async Task A_failed_lookup_of_an_SPF_record_at_a_subdomain_is_a_warning()
+    {
+        await StoreAsync("beta");
+        _beta.Setup.Have(Domain, DomainState.Verified);
+        _dns.Set("send." + Domain, "TXT", DnsLookup.Fail("timeout"));
+
+        var report = await _check.CheckAsync(Domain);
+
+        Assert.Equal(["dns-unchecked-TXT-send.example.test"], Codes(report));
     }
 
     [Fact]
