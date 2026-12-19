@@ -1,0 +1,13 @@
+# Builds ghcr.io/csharpforge/mailgate:<sha> and :latest on every push to main
+# (shared workflow: CSharpForge/app-deploy). ./deploy.sh runs the image on the server.
+name: Build image
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", "tests/**", "graphify-out/**"]
+  workflow_dispatch:
+concurrency: { group: image, cancel-in-progress: true }
+jobs:
+  image:
+    permissions: { contents: read, packages: write }
+    uses: CSharpForge/app-deploy/.github/workflows/build-image.yml@main
