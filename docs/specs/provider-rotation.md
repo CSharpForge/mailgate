@@ -25,11 +25,11 @@ quota of the widely shared ones for the domains that have fewer providers.
 - **ROT-009** Recording a send or a quota error for an unknown provider MUST fail. — tests: ProviderSelectorTests
 - **ROT-010** A quota limit, when set, MUST be at least 1. A provider MAY have no limit. — tests: ProviderSelectorTests
 - **ROT-014** A provider without a limit MUST stay available however many messages it has sent, until it reports a quota or rate-limit error; it MUST then be skipped until its window ends (ROT-005). Its sends MUST still be counted. — tests: ProviderSelectorTests
-- **ROT-015** A provider with sending domains (provider-setup.md PRV-017) MUST be chosen only for a message whose From address (its site's) is on one of those domains, compared without regard to case; a subdomain is a different domain. A provider without sending domains MAY be chosen for any message. Order and quotas (ROT-001 to ROT-007) apply among the providers that may send. — tests: ProviderRosterTests
+- **ROT-015** A provider with sending domains (provider-setup.md PRV-017) MUST be chosen only for a message whose From address (its site's) is on one of those domains, compared without regard to case; a subdomain is a different domain. A provider without sending domains MUST NOT be chosen for any message (it is kept for later use). Order and quotas (ROT-001 to ROT-007) apply among the providers that may send. — tests: ProviderRosterTests
 - **ROT-016** When no provider may send for a message's domain, the selector MUST return no provider and no reset time, so the message waits as when no provider is set up (PRV-003). When some may but all are used up, it MUST return the earliest reset among them (ROT-006). — tests: ProviderRosterTests, MessageDispatcherTests
 - **ROT-017** A message counts once per recipient (To, CC and BCC, send-api.md API-017): a provider MUST be chosen only when its used count plus the message's recipients stays within its limit, and sending MUST add that many to its count. A provider whose limit is smaller than the message's recipients MUST be left out for that message without a reset time. — tests: ProviderSelectorTests, ProviderRosterTests, MessageDispatcherTests
 - **ROT-018** Adding several sends at once MUST add them in one step, so concurrent sends lose no count. — tests: SqlUsageStoreTests
-- **ROT-019** Among the providers that may send for a message (ROT-015), the one with the fewest sending domains MUST be tried first, then the others by their number of sending domains, ascending. A provider without sending domains serves every domain, so it MUST come after every provider that has some. Providers with the same number MUST keep the configured order. — tests: ProviderRosterTests
+- **ROT-019** Among the providers that may send for a message (ROT-015), the one with the fewest sending domains MUST be tried first, then the others by their number of sending domains, ascending. Providers with the same number MUST keep the configured order. — tests: ProviderRosterTests
 - **ROT-020** An hourly quota MUST reset at the start of every UTC hour, and a provider with an hourly window that reports a quota error MUST be skipped until that hour ends (ROT-005). — tests: ProviderSelectorTests
 
 Persistence (SQL Server):
@@ -74,6 +74,7 @@ usage store is verified by integration tests against a real SQL Server container
 
 ## Change log
 
+- 2026-12-19: At the owner's request: a provider without sending domains is no longer chosen for any message (ROT-015, ROT-019 reworded); each domain has at most 2 providers (provider-setup.md PRV-028).
 - 2026-12-19: At the owner's request: new ROT-019 (providers with the fewest sending domains are tried first; the configured order breaks ties; ROT-001 reworded) and ROT-020 (an hourly window, for SendPulse's 50 an hour).
 - 2026-12-18: New ROT-017 and ROT-018: a message with several recipients counts once per recipient against the free quota.
 - 2026-12-13: ROT-015 reworded: there is no shared From address (provider-setup.md PRV-004 removed).

@@ -95,21 +95,51 @@ public sealed class DomainAdmin(
             Status = s.Setup is null ? null : await Guard(() => s.Setup.GetAsync(domain, ct), ct),
         }));
 
-    /// <summary>Adds the domain at every provider that can set it up and does not have it yet (DOM-003).</summary>
-    public async Task<(DomainView View, DomainChange Change)> AddAsync(string domain, string caller, CancellationToken ct = default)
+    /// <summary>
+    /// Adds the domain at the ticked providers that can set it up and do not have it yet, as long as the domain then has at most
+    /// <see cref="SendingDomains.MaxProvidersPerDomain"/> providers (DOM-003, PRV-028). Refused, changing nothing, otherwise.
+    /// </summary>
+    public async Task<(DomainView View, DomainChange Change)> AddAsync(
+        string domain, IReadOnlyCollection<string> chosen, string caller, CancellationToken ct = default)
     {
-        var notes = new List<string>();
-        var rows = new List<ProviderDomainRow>();
+        var picked = new HashSet<string>(chosen.Select(c => c.Trim()), StringComparer.OrdinalIgnoreCase);
+        if (picked.Count == 0)
+        {
+            return (await ViewAsync(domain, ct), DomainChange.Refused("Tick the providers to add the domain at."));
+        }
+
+        var stored = await store.ListAsync(ct);
+        var current = new List<(ProviderDomainRow Row, IDomainSetup? Setup, DomainStatus? Status)>();
         foreach (var (row, setup) in await Setups(ct))
         {
-            if (setup is null)
-            {
-                rows.Add(row);
-                continue;
-            }
+            current.Add((row, setup, setup is null ? null : await Guard(() => setup.GetAsync(domain, ct), ct)));
+        }
 
-            var status = await Guard(() => setup.GetAsync(domain, ct), ct);
-            if (status.State == DomainState.NotAdded)
+        // The domain's providers: those that list it (PRV-017) or have it at their side; then the ones this request would add.
+        var has = current
+            .Where(c => c.Status?.State is DomainState.Pending or DomainState.Verified
+                || (stored.FirstOrDefault(p => string.Equals(p.Name, c.Row.Provider, StringComparison.OrdinalIgnoreCase))?.Domains ?? [])
+                    .Contains(domain, StringComparer.OrdinalIgnoreCase))
+            .Select(c => c.Row.Provider)
+            .ToList();
+        var adding = current
+            .Where(c => c.Setup is not null && c.Status?.State == DomainState.NotAdded && picked.Contains(c.Row.Provider))
+            .Select(c => c.Row.Provider)
+            .Where(p => !has.Contains(p, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+        if (has.Count + adding.Count > SendingDomains.MaxProvidersPerDomain)
+        {
+            var already = has.Count == 0 ? "" : $" It already has {string.Join(", ", has)}.";
+            return (await PlanAsync(domain, [.. current.Select(c => c.Row with { Status = c.Status })], ct),
+                DomainChange.Refused($"A domain may have at most {SendingDomains.MaxProvidersPerDomain} providers.{already}"));
+        }
+
+        var notes = new List<string>();
+        var rows = new List<ProviderDomainRow>();
+        foreach (var (row, setup, known) in current)
+        {
+            var status = known;
+            if (setup is not null && adding.Contains(row.Provider, StringComparer.OrdinalIgnoreCase))
             {
                 status = await Guard(() => setup.AddAsync(domain, ct), ct);
                 if (status.State is DomainState.Pending or DomainState.Verified)
@@ -198,11 +228,20 @@ public sealed class DomainAdmin(
                 status = await Guard(() => setup.VerifyAsync(domain, ct), ct);
             }
 
-            if (status.State == DomainState.Verified && await ListDomainAsync(row.Provider, domain, ct))
+            if (status.State == DomainState.Verified)
             {
-                changed = true;
-                await Record("domain.verified", $"{row.Provider}: {domain}", caller, ct);
-                notes.Add($"{row.DisplayName} has verified {domain} and may now send for it.");
+                switch (await ListDomainAsync(row.Provider, domain, ct))
+                {
+                    case Listing.Added:
+                        changed = true;
+                        await Record("domain.verified", $"{row.Provider}: {domain}", caller, ct);
+                        notes.Add($"{row.DisplayName} has verified {domain} and may now send for it.");
+                        break;
+                    case Listing.Full:
+                        notes.Add($"{row.DisplayName} has verified {domain} but was not given it: "
+                            + $"{SendingDomains.MaxProvidersPerDomain} providers send for it already.");
+                        break;
+                }
             }
 
             rows.Add(row with { Status = status });
@@ -312,23 +351,34 @@ public sealed class DomainAdmin(
         }
     }
 
-    /// <summary>Adds the domain to a provider's sending domains when it is not listed. True when it was added.</summary>
-    private async Task<bool> ListDomainAsync(string provider, string domain, CancellationToken ct)
+    private enum Listing { Unchanged, Added, Full }
+
+    /// <summary>
+    /// Adds the domain to a provider's sending domains when it is not listed and fewer than
+    /// <see cref="SendingDomains.MaxProvidersPerDomain"/> providers list it (DOM-014, PRV-028).
+    /// </summary>
+    private async Task<Listing> ListDomainAsync(string provider, string domain, CancellationToken ct)
     {
-        var stored = (await store.ListAsync(ct)).FirstOrDefault(p => string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase));
+        var all = await store.ListAsync(ct);
+        var stored = all.FirstOrDefault(p => string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase));
         if (stored is not { Readable: true, Values: not null })
         {
-            return false;
+            return Listing.Unchanged;
         }
 
         var domains = stored.Domains ?? [];
         if (domains.Contains(domain, StringComparer.OrdinalIgnoreCase))
         {
-            return false;
+            return Listing.Unchanged;
+        }
+
+        if (all.Count(p => (p.Domains ?? []).Contains(domain, StringComparer.OrdinalIgnoreCase)) >= SendingDomains.MaxProvidersPerDomain)
+        {
+            return Listing.Full;
         }
 
         await store.UpdateAsync(new ProviderSettings(stored.Name, stored.Quota, stored.Values, stored.WebhookSecret, [.. domains, domain]), ct);
-        return true;
+        return Listing.Added;
     }
 
     /// <summary>A provider's answer, or Failed when its setup broke its promise not to throw (DOM-015). Cancellation propagates.</summary>

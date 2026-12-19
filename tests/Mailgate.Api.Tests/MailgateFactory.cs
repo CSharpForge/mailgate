@@ -50,6 +50,8 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>The From address of the configured sites (each site has its own; there is no shared one, SIT-010).</summary>
     public const string SenderAddress = "no-reply@mail.example.test";
 
+    public const string SenderDomain = "mail.example.test";
+
     /// <summary>A valid secrets key for tests (Mailgate:Secrets:Key).</summary>
     public const string SecretsKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
@@ -238,7 +240,8 @@ internal sealed class ProviderSeeder(IProviderStore store, string[] names) : Mic
                     name,
                     new QuotaPolicy(1000, QuotaWindow.Daily),
                     new Dictionary<string, string> { ["ApiKey"] = "key-" + name, ["Region"] = "US" },
-                    "ok"),
+                    "ok",
+                    [MailgateFactory.SenderDomain]), // ROT-015: a provider sends only for the domains it lists
                 cancellationToken);
         }
     }

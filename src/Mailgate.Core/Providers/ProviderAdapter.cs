@@ -62,7 +62,7 @@ public interface IProviderAdapter
 
 /// <summary>
 /// What is stored for a provider to be added or changed (plain values; the store encrypts them). <see cref="Domains"/> are the sending
-/// domains it may send for (PRV-017, not secret); null or empty means any domain.
+/// domains it may send for (PRV-017, not secret); null or empty means none: the provider is kept for later use.
 /// </summary>
 public sealed record ProviderSettings(
     string Name,

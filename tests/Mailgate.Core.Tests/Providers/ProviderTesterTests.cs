@@ -26,8 +26,9 @@ public class ProviderTesterTests
 
     private async Task<ProviderTester> TesterAsync(IReadOnlyList<string>? alphaDomains = null)
     {
-        await _store.AddAsync(new ProviderSettings("alpha", new QuotaPolicy(100, QuotaWindow.Daily), new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" }, null, alphaDomains));
-        await _store.AddAsync(new ProviderSettings("beta", new QuotaPolicy(100, QuotaWindow.Daily), new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" }, null));
+        // ROT-015: a provider sends only for the domains it lists.
+        await _store.AddAsync(new ProviderSettings("alpha", new QuotaPolicy(100, QuotaWindow.Daily), new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" }, null, alphaDomains ?? ["shop.example", "blog.example"]));
+        await _store.AddAsync(new ProviderSettings("beta", new QuotaPolicy(100, QuotaWindow.Daily), new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" }, null, ["shop.example", "blog.example"]));
         var roster = new ProviderRoster(_store, [_alpha, _beta], _alerts);
         await roster.RefreshAsync();
         _sites.Put(Site("shop", "Shop", "hello@shop.example"));
@@ -54,6 +55,14 @@ public class ProviderTesterTests
         Assert.Equal("Fake alpha", page.DisplayName);
         Assert.Equal(["shop"], page.Sites.Select(s => s.Id));
         Assert.Equal(["blog", "shop"], (await tester.PageAsync("beta"))!.Sites.Select(s => s.Id).Order());
+    }
+
+    [Fact]
+    public async Task A_provider_without_sending_domains_offers_no_site()
+    {
+        var tester = await TesterAsync(alphaDomains: []);
+
+        Assert.Empty((await tester.PageAsync("alpha"))!.Sites);
     }
 
     [Fact]
@@ -134,7 +143,7 @@ public class ProviderTesterTests
     public async Task An_adapter_that_throws_is_a_temporary_failure_not_a_crash()
     {
         var store = new InMemoryProviderStore();
-        await store.AddAsync(new ProviderSettings("boom", new QuotaPolicy(1, QuotaWindow.Daily), new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" }, null));
+        await store.AddAsync(new ProviderSettings("boom", new QuotaPolicy(1, QuotaWindow.Daily), new Dictionary<string, string> { ["ApiKey"] = "k", ["Region"] = "US" }, null, ["shop.example"]));
         var adapter = new FakeProviderAdapter("boom", sender: new ScriptedProvider("boom") { ThrowInstead = new HttpRequestException("down") });
         var roster = new ProviderRoster(store, [adapter]);
         await roster.RefreshAsync();

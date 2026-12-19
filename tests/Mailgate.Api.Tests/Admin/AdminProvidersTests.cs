@@ -272,7 +272,7 @@ public class AdminProvidersTests(SqlServerFixture sql)
         using var _ = admin;
 
         var (_, list) = await admin.GetAsync(browser, "/admin/providers");
-        Assert.Contains("<td data-column=\"domains\">Any domain</td>", list);
+        Assert.Contains("<td data-column=\"domains\">mail.example.test</td>", list);
 
         var refusedFields = Fields();
         refusedFields["Domains"] = "alpha-site.test not_a_domain";
@@ -290,6 +290,28 @@ public class AdminProvidersTests(SqlServerFixture sql)
         Assert.Equal("alpha-site.test,beta-site.test", (await ctx.Providers.SingleAsync(p => p.Name == "beta")).Domains);
         var (_, form) = await admin.GetAsync(browser, "/admin/providers/edit?name=beta");
         Assert.Contains("alpha-site.test", form);
+    }
+
+    // PRV-028, PRV-017: at most 2 providers per domain; a provider without domains is shown as not used.
+    [Fact]
+    public async Task A_third_provider_for_a_domain_is_refused_naming_the_domain_and_the_two_that_have_it()
+    {
+        using var admin = await AdminHarness.StartAsync(sql, extraProviders: ["beta", "gamma"]);
+        var browser = await admin.SignInAsync(await admin.CompleteSetupAsync(), Caller);
+
+        var fields = Fields();
+        fields["Domains"] = "";
+        var emptied = await admin.SubmitAsync(browser, "/admin/providers/edit?name=beta", "/admin/providers/edit?name=beta", fields);
+        Assert.Equal(HttpStatusCode.Redirect, emptied.Response.StatusCode);
+        var (_, list) = await admin.GetAsync(browser, "/admin/providers");
+        Assert.Contains("<td data-column=\"domains\">None (not used)</td>", list);
+
+        fields["Domains"] = "mail.example.test";
+        var refused = await admin.SubmitAsync(browser, "/admin/providers/edit?name=beta", "/admin/providers/edit?name=beta", fields);
+        Assert.Contains("data-field=\"Domains\"", refused.Html);
+        Assert.Contains("mail.example.test already has 2 providers (test, gamma)", refused.Html);
+        await using var ctx = admin.OpenDatabase();
+        Assert.True(string.IsNullOrEmpty((await ctx.Providers.SingleAsync(p => p.Name == "beta")).Domains));
     }
 
     [Fact]

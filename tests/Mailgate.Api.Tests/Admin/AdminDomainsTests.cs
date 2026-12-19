@@ -136,7 +136,11 @@ public class AdminDomainsTests(SqlServerFixture sql)
         admin.Factory.DnsZones.Hold("example.test", "TXT", "mail.example.test", "\"v=spf1 include:_spf.ionos.test ~all\"");
         await admin.Factory.Services.GetRequiredService<IDnsSettings>().SetTokenAsync(Token);
 
-        var (_, added) = await admin.SubmitAsync(browser, DomainPage, DomainPage + "&handler=Add", new Dictionary<string, string>());
+        var (_, page) = await admin.GetAsync(browser, DomainPage);
+        Assert.Contains("name=\"Providers\" value=\"alpha\" form=\"add-form\"", page);
+        var (_, none) = await admin.SubmitAsync(browser, DomainPage, DomainPage + "&handler=Add", new Dictionary<string, string>());
+        Assert.Contains("Tick the providers", none);
+        var (_, added) = await admin.SubmitAsync(browser, DomainPage, DomainPage + "&handler=Add", new Dictionary<string, string> { ["Providers"] = "alpha" });
         Assert.Contains("data-provider=\"alpha\" data-support=\"Automatic\" data-state=\"Pending\"", added);
         Assert.Contains("data-record=\"TXT alpha._domainkey.mail.example.test\" data-action=\"Add\"", added);
         Assert.Contains("data-record=\"TXT mail.example.test\" data-action=\"Update\"", added);

@@ -23,13 +23,14 @@ public class DomainAdminTests
     private readonly FakeDnsZones _zones = new();
     private readonly FakeDomainAdapter _alpha = new("alpha", new FakeDomainSetup(Dkim, Spf));
     private readonly FakeDomainAdapter _beta = new("beta", new FakeDomainSetup(ReturnPath));
+    private readonly FakeDomainAdapter _gamma = new("gamma", new FakeDomainSetup(ReturnPath));
     private readonly FakeDomainAdapter _dashboard = new("dash", canSetUp: false);
     private readonly ProviderRoster _roster;
     private readonly DomainAdmin _admin;
 
     public DomainAdminTests()
     {
-        IProviderAdapter[] adapters = [_alpha, _beta, _dashboard];
+        IProviderAdapter[] adapters = [_alpha, _beta, _gamma, _dashboard];
         _roster = new ProviderRoster(_store, adapters);
         _admin = new DomainAdmin(_store, _roster, adapters, _sites, _dns, _zones, _audit, new FakeTime(new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero)));
         _zones.Hold(Domain, "TXT", Domain, "\"v=spf1 include:_spf.mail.test ~all\"");
@@ -86,21 +87,81 @@ public class DomainAdminTests
         Assert.Empty(view.Plan.Items);
     }
 
+    // DOM-003
     [Fact]
-    public async Task Adding_adds_at_every_provider_that_lacks_the_domain_and_audits_each()
+    public async Task Adding_adds_only_at_the_ticked_providers_and_audits_each()
     {
         await StoreAsync("alpha");
         await StoreAsync("beta");
-        _beta.Setup.Have(Domain, DomainState.Pending);
+        await StoreAsync("gamma");
 
-        var (view, change) = await _admin.AddAsync(Domain, Caller);
+        var (view, change) = await _admin.AddAsync(Domain, ["alpha", "gamma"], Caller);
 
         Assert.True(change.Succeeded);
         Assert.Contains("add " + Domain, _alpha.Setup.Calls);
+        Assert.Contains("add " + Domain, _gamma.Setup.Calls);
         Assert.DoesNotContain("add " + Domain, _beta.Setup.Calls);
-        Assert.All(view.Providers, p => Assert.Equal(DomainState.Pending, p.Status!.State));
-        var entry = Assert.Single(_audit.Entries);
-        Assert.Equal(("domain.added", "alpha: " + Domain, Caller), (entry.Action, entry.Target, entry.Address));
+        Assert.Equal([DomainState.Pending, DomainState.NotAdded, DomainState.Pending], view.Providers.Select(p => p.Status!.State));
+        Assert.Equal(["alpha: " + Domain, "gamma: " + Domain], _audit.Entries.Select(e => e.Target));
+        Assert.All(_audit.Entries, e => Assert.Equal(("domain.added", Caller), (e.Action, e.Address)));
+    }
+
+    [Fact]
+    public async Task Adding_with_no_provider_ticked_is_refused()
+    {
+        await StoreAsync("alpha");
+
+        var (_, change) = await _admin.AddAsync(Domain, [], Caller);
+
+        Assert.False(change.Succeeded);
+        Assert.Contains("Tick", change.Error);
+        Assert.DoesNotContain("add " + Domain, _alpha.Setup.Calls);
+    }
+
+    [Fact]
+    public async Task Adding_a_third_provider_for_a_domain_is_refused_and_changes_nothing()
+    {
+        await StoreAsync("alpha", domains: [Domain]);
+        await StoreAsync("beta");
+        await StoreAsync("gamma");
+        _beta.Setup.Have(Domain, DomainState.Verified);
+
+        var (_, change) = await _admin.AddAsync(Domain, ["gamma"], Caller);
+
+        Assert.False(change.Succeeded);
+        Assert.Contains("at most 2 providers", change.Error);
+        Assert.Contains("alpha", change.Error);
+        Assert.Contains("beta", change.Error);
+        Assert.DoesNotContain("add " + Domain, _gamma.Setup.Calls);
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task Ticking_two_providers_when_one_already_has_the_domain_is_refused()
+    {
+        await StoreAsync("alpha");
+        await StoreAsync("beta");
+        await StoreAsync("gamma");
+        _alpha.Setup.Have(Domain, DomainState.Pending);
+
+        var (_, change) = await _admin.AddAsync(Domain, ["beta", "gamma"], Caller);
+
+        Assert.False(change.Succeeded);
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task A_ticked_provider_that_has_the_domain_already_or_cannot_set_it_up_is_left_alone()
+    {
+        await StoreAsync("alpha");
+        await StoreAsync("dash");
+        _alpha.Setup.Have(Domain, DomainState.Pending);
+
+        var (_, change) = await _admin.AddAsync(Domain, ["alpha", "dash", "nobody"], Caller);
+
+        Assert.True(change.Succeeded);
+        Assert.DoesNotContain("add " + Domain, _alpha.Setup.Calls);
+        Assert.Empty(_audit.Entries);
     }
 
     [Fact]
@@ -262,6 +323,25 @@ public class DomainAdminTests
         Assert.Equal(("domain.verified", "alpha: " + Domain), (entry.Action, entry.Target));
         Assert.Single(change.Notes);
         Assert.Contains(Domain, _roster.Current.Domains["alpha"]);
+    }
+
+    // DOM-014, PRV-028
+    [Fact]
+    public async Task Checking_does_not_list_a_verified_domain_on_a_third_provider()
+    {
+        await StoreAsync("alpha", domains: [Domain]);
+        await StoreAsync("beta", domains: [Domain]);
+        await StoreAsync("gamma");
+        _gamma.Setup.Have(Domain, DomainState.Pending);
+        _gamma.Setup.VerifiesOnCheck = true;
+
+        var (view, change) = await _admin.VerifyAsync(Domain, Caller);
+
+        Assert.Equal(DomainState.Verified, view.Providers.Single(p => p.Provider == "gamma").Status!.State);
+        Assert.Null(_store.Providers.Single(p => p.Name == "gamma").Domains);
+        Assert.Empty(_audit.Entries);
+        var note = Assert.Single(change.Notes);
+        Assert.Contains("not given", note);
     }
 
     [Fact]

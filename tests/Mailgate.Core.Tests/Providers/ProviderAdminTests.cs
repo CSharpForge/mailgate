@@ -275,6 +275,44 @@ public class ProviderAdminTests
         Assert.Equal(["beta-site.test"], _roster.Current.Domains["alpha"]);
     }
 
+    // PRV-028: at most 2 providers per sending domain.
+    [Fact]
+    public async Task A_domain_listed_by_two_providers_is_refused_on_a_third_and_nothing_changes()
+    {
+        var gamma = new FakeProviderAdapter("gamma");
+        var admin = new ProviderAdmin(_store, new ProviderRoster(_store, [_alpha, _beta, gamma]), [_alpha, _beta, gamma], _audit, TimeProvider.System);
+        Assert.True((await admin.AddAsync("alpha", WithDomains("shared.test one.test"), Caller)).Succeeded);
+        Assert.True((await admin.AddAsync("beta", WithDomains("shared.test"), Caller)).Succeeded);
+        var audited = _audit.Entries.Count;
+
+        var added = await admin.AddAsync("gamma", WithDomains("other.test Shared.test"), Caller);
+
+        Assert.False(added.Succeeded);
+        var error = added.Errors["Domains"];
+        Assert.Contains("shared.test", error);
+        Assert.Contains("alpha", error);
+        Assert.Contains("beta", error);
+        Assert.Equal(["alpha", "beta"], _store.Providers.Select(p => p.Name));
+        Assert.Equal(audited, _audit.Entries.Count);
+
+        Assert.True((await admin.AddAsync("gamma", WithDomains("one.test"), Caller)).Succeeded);
+        var edited = await admin.UpdateAsync("gamma", WithDomains("one.test shared.test"), Caller);
+        Assert.False(edited.Succeeded);
+        Assert.Contains("Domains", edited.Errors.Keys);
+        Assert.Equal(["one.test"], _store.Providers.Single(p => p.Name == "gamma").Domains);
+    }
+
+    [Fact]
+    public async Task A_provider_may_keep_a_domain_it_shares_with_one_other_when_it_is_edited()
+    {
+        await _admin.AddAsync("alpha", WithDomains("shared.test"), Caller);
+        await _admin.AddAsync("beta", WithDomains("shared.test"), Caller);
+
+        var result = await _admin.UpdateAsync("alpha", WithDomains("shared.test extra.test") with { Limit = "50" }, Caller);
+
+        Assert.True(result.Succeeded);
+    }
+
     [Fact]
     public async Task An_optional_field_may_be_left_empty_is_not_stored_then_and_is_kept_on_an_edit()
     {

@@ -149,9 +149,9 @@ public sealed class RosterProviderSelector(ProviderRoster roster, IUsageStore us
 
     private ProviderSelector Selector() => new(roster.Current.Rotation, usage, time);
 
-    /// <summary>ROT-019: how many domains a provider serves; one without sending domains serves every domain.</summary>
+    /// <summary>ROT-019: how many domains a provider serves.</summary>
     private static int DomainsServed(ProviderSnapshot snapshot, string provider) =>
-        snapshot.Domains.GetValueOrDefault(provider) is { Count: > 0 } domains ? domains.Count : int.MaxValue;
+        snapshot.Domains.GetValueOrDefault(provider)?.Count ?? 0;
 
     private bool Known(string provider) =>
         roster.Current.Rotation.Any(p => string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase));

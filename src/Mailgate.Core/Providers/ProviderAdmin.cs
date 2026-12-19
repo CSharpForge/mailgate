@@ -75,7 +75,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             return ProviderChange.Refused("Type", $"{adapter.DisplayName} is already set up. Edit it instead.");
         }
 
-        var checkedForm = Check(adapter, form, stored: null);
+        var checkedForm = await CheckSharedDomainsAsync(Check(adapter, form, stored: null), adapter.Name, ct);
         if (checkedForm.Errors.Count > 0)
         {
             return ProviderChange.Refused(checkedForm.Errors);
@@ -107,7 +107,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             return ProviderChange.Missing();
         }
 
-        var checkedForm = Check(adapter, form, stored);
+        var checkedForm = await CheckSharedDomainsAsync(Check(adapter, form, stored), stored.Name, ct);
         if (checkedForm.Errors.Count > 0)
         {
             return ProviderChange.Refused(checkedForm.Errors);
@@ -129,6 +129,35 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
         await roster.RefreshAsync(ct);
         await Record("provider.updated", stored.Name, caller, ct);
         return ProviderChange.Ok(keys);
+    }
+
+    /// <summary>
+    /// PRV-028: refuses a list of sending domains that would make a domain listed by more providers than
+    /// <see cref="SendingDomains.MaxProvidersPerDomain"/>, naming the domain and the providers that list it.
+    /// </summary>
+    private async Task<CheckedForm> CheckSharedDomainsAsync(CheckedForm form, string provider, CancellationToken ct)
+    {
+        if (form.Errors.ContainsKey("Domains") || form.Domains.Count == 0)
+        {
+            return form;
+        }
+
+        var others = (await store.ListAsync(ct)).Where(p => !string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var domain in form.Domains)
+        {
+            var listing = others.Where(p => (p.Domains ?? []).Contains(domain, StringComparer.OrdinalIgnoreCase)).Select(p => p.Name).ToList();
+            if (listing.Count >= SendingDomains.MaxProvidersPerDomain)
+            {
+                var errors = new Dictionary<string, string>(form.Errors)
+                {
+                    ["Domains"] = $"{domain} already has {SendingDomains.MaxProvidersPerDomain} providers ({string.Join(", ", listing)}): "
+                        + $"a domain may have at most {SendingDomains.MaxProvidersPerDomain}. Remove it from one of them first.",
+                };
+                return form with { Errors = errors };
+            }
+        }
+
+        return form;
     }
 
     /// <summary>Moves a provider one place earlier (<paramref name="up"/>) or later in the rotation. At either end it does nothing.</summary>
@@ -284,7 +313,7 @@ public sealed class ProviderAdmin(IProviderStore store, ProviderRoster roster, I
             }
         }
 
-        // PRV-017: sending domains, not secret, empty for any domain.
+        // PRV-017: sending domains, not secret; empty means the provider sends for no domain.
         var domains = SendingDomains.Parse(form.Domains);
         if (domains.Error is not null)
         {

@@ -39,10 +39,10 @@
 <header class="page-head">
     <div>
         <h1>@view.Domain</h1>
-        <p class="lede">Add the domain at your providers, put the records they ask for in DNS, then check verification. A provider sends for this domain once it has verified it.</p>
+        <p class="lede">Tick at most two providers and add the domain there, put the records they ask for in DNS, then check verification. A provider sends for this domain once it has verified it.</p>
     </div>
     <div class="actions">
-        <form method="post" action="@action&amp;handler=Add" asp-antiforgery="true"><button type="submit" class="btn-primary" disabled="@(!canAdd)">Add at every provider</button></form>
+        <form id="add-form" method="post" action="@action&amp;handler=Add" asp-antiforgery="true"><button type="submit" class="btn-primary" disabled="@(!canAdd)">Add at the chosen providers</button></form>
         <form method="post" action="@action&amp;handler=Verify" asp-antiforgery="true"><button type="submit" disabled="@(!canCheck)">Check verification</button></form>
         <form method="post" action="@action&amp;handler=Check" asp-antiforgery="true"><button type="submit">Check health now</button></form>
     </div>
@@ -91,12 +91,16 @@ else
 {
     <div class="table-wrap">
         <table>
-            <thead><tr><th>Provider</th><th>State</th><th>Detail</th></tr></thead>
+            <thead><tr><th><span class="visually-hidden">Choose</span></th><th>Provider</th><th>State</th><th>Detail</th></tr></thead>
             <tbody>
             @foreach (var row in view.Providers)
             {
                 var (text, css) = State(row);
                 <tr data-provider="@row.Provider" data-support="@row.Support" data-state="@(row.Status?.State.ToString() ?? "")">
+                    <td>@if (row.Support == DomainSupport.Automatic && row.Status?.State == DomainState.NotAdded)
+                        {
+                            <input type="checkbox" name="Providers" value="@row.Provider" form="add-form" aria-label="Add at @row.DisplayName" />
+                        }</td>
                     <td><a href="/admin/providers/edit?name=@Uri.EscapeDataString(row.Provider)"><strong>@row.DisplayName</strong></a></td>
                     <td class="nowrap"><span class="@css">@text</span></td>
                     <td class="wrap">@(row.Status?.Detail ?? (row.Support == DomainSupport.NoKey ? "Add the domain setup key on the provider's page." : ""))</td>

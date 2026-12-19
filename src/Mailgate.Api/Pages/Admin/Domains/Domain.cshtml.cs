@@ -22,8 +22,9 @@ public class DomainModel(DomainAdmin admin, DomainHealthMonitor health, IDomainH
     public async Task<IActionResult> OnGetAsync(string? name, CancellationToken ct) =>
         await Run(name, async domain => (await admin.ViewAsync(domain, ct), DomainChange.Ok()));
 
-    public Task<IActionResult> OnPostAddAsync(string? name, CancellationToken ct) =>
-        Run(name, domain => admin.AddAsync(domain, Caller.Address(HttpContext), ct));
+    /// <summary>DOM-003: adds the domain at the ticked providers only (<c>Providers</c>, one value per tick box).</summary>
+    public Task<IActionResult> OnPostAddAsync(string? name, string[]? providers, CancellationToken ct) =>
+        Run(name, domain => admin.AddAsync(domain, providers ?? [], Caller.Address(HttpContext), ct));
 
     public Task<IActionResult> OnPostApplyAsync(string? name, string? confirm, CancellationToken ct) =>
         Run(name, domain => admin.ApplyAsync(domain, confirm == "yes", Caller.Address(HttpContext), ct));

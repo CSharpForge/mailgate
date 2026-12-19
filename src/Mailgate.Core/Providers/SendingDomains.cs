@@ -5,11 +5,14 @@ public sealed record SendingDomainsResult(IReadOnlyList<string> Domains, string?
 
 /// <summary>
 /// The domains a provider has verified and may send for (provider-setup.md PRV-017), and the check rotation makes with them
-/// (provider-rotation.md ROT-015). An empty list means the provider may send for any domain.
+/// (provider-rotation.md ROT-015). An empty list means the provider sends for no domain: it is kept for later use.
 /// </summary>
 public static class SendingDomains
 {
     public const int MaxDomains = 50;
+
+    /// <summary>PRV-028: how many providers may list one domain (the owner's choice).</summary>
+    public const int MaxProvidersPerDomain = 2;
     public const int MaxDomainLength = 253;
     public const int MaxLabelLength = 63;
 
@@ -43,12 +46,12 @@ public static class SendingDomains
         return at < 0 || at == address!.Length - 1 ? null : address[(at + 1)..].ToLowerInvariant();
     }
 
-    /// <summary>True when a provider with these domains may send from <paramref name="fromAddress"/>: it lists none, or lists that exact domain.</summary>
+    /// <summary>True when a provider with these domains may send from <paramref name="fromAddress"/>: it lists that exact domain.</summary>
     public static bool Allows(IReadOnlyList<string>? domains, string? fromAddress)
     {
         if (domains is null || domains.Count == 0)
         {
-            return true;
+            return false;
         }
 
         var domain = DomainOf(fromAddress);

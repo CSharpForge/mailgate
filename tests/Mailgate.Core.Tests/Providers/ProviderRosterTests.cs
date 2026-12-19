@@ -147,16 +147,18 @@ public class ProviderRosterTests
         Assert.Null((await selector.SelectForAsync(null)).Provider);
     }
 
+    // ROT-015: a provider without sending domains is kept for later and sends for nothing.
     [Fact]
-    public async Task A_provider_without_sending_domains_may_send_for_any_domain_but_goes_after_those_with_domains()
+    public async Task A_provider_without_sending_domains_is_never_chosen()
     {
         await _store.AddAsync(Settings("alpha"));
         await _store.AddAsync(ForDomains("beta", 100, "beta-site.test"));
         var selector = await DomainSelectorAsync(new InMemoryUsageStore(), new FakeTime(DateTimeOffset.UnixEpoch));
 
-        // ROT-019: alpha serves every domain, so beta (one domain) goes first for its own domain.
         Assert.Equal("beta", (await selector.SelectForAsync("no-reply@beta-site.test")).Provider?.Name);
-        Assert.Equal("alpha", (await selector.SelectForAsync("someone@anywhere.test")).Provider?.Name);
+        var none = await selector.SelectForAsync("someone@anywhere.test");
+        Assert.Null(none.Provider);
+        Assert.Null(none.NextAvailableAt);
     }
 
     // ROT-019: the providers serving the fewest domains go first; the configured order breaks ties.

@@ -64,7 +64,7 @@ else
                     </td>
                     <td data-column="used">@provider.Used</td>
                     <td data-column="limit">@(provider.Limit?.ToString() ?? "No limit")</td>
-                    <td data-column="domains">@(Model.Domains.GetValueOrDefault(provider.Name) is { Count: > 0 } domains ? string.Join(", ", domains) : "Any domain")</td>
+                    <td data-column="domains">@(Model.Domains.GetValueOrDefault(provider.Name) is { Count: > 0 } domains ? string.Join(", ", domains) : "None (not used)")</td>
                     <td class="nowrap">@provider.WindowEnd.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
                     <td class="nowrap">
                         @if (provider.ExhaustedUntil is { } until)
