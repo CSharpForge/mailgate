@@ -150,6 +150,20 @@ public class DomainAdminTests
         Assert.Empty(_audit.Entries);
     }
 
+    // DOM-003: a provider that lists the domain but no longer has it at its side (a new account) may add it again.
+    [Fact]
+    public async Task A_ticked_provider_that_lists_the_domain_but_lacks_it_is_added_without_counting_twice()
+    {
+        await StoreAsync("alpha", domains: [Domain]);
+        await StoreAsync("beta", domains: [Domain]);
+
+        var (_, change) = await _admin.AddAsync(Domain, ["alpha"], Caller);
+
+        Assert.True(change.Succeeded);
+        Assert.Contains("add " + Domain, _alpha.Setup.Calls);
+        Assert.Equal("alpha: " + Domain, Assert.Single(_audit.Entries).Target);
+    }
+
     [Fact]
     public async Task A_ticked_provider_that_has_the_domain_already_or_cannot_set_it_up_is_left_alone()
     {

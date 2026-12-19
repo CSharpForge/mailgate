@@ -125,9 +125,8 @@ public sealed class DomainAdmin(
         var adding = current
             .Where(c => c.Setup is not null && c.Status?.State == DomainState.NotAdded && picked.Contains(c.Row.Provider))
             .Select(c => c.Row.Provider)
-            .Where(p => !has.Contains(p, StringComparer.OrdinalIgnoreCase))
             .ToList();
-        if (has.Count + adding.Count > SendingDomains.MaxProvidersPerDomain)
+        if (has.Union(adding, StringComparer.OrdinalIgnoreCase).Count() > SendingDomains.MaxProvidersPerDomain)
         {
             var already = has.Count == 0 ? "" : $" It already has {string.Join(", ", has)}.";
             return (await PlanAsync(domain, [.. current.Select(c => c.Row with { Status = c.Status })], ct),
