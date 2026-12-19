@@ -72,13 +72,17 @@ class Mailgate:
             return status, response_headers, parsed
         raise last  # type: ignore[misc]
 
-    def send(self, to: str, subject: str, html_body: Optional[str] = None, text_body: Optional[str] = None,
-             reply_to: Optional[str] = None, idempotency_key: Optional[str] = None) -> dict:
+    def send(self, to: str, subject: Optional[str] = None, html_body: Optional[str] = None, text_body: Optional[str] = None,
+             reply_to: Optional[str] = None, idempotency_key: Optional[str] = None,
+             template: Optional[str] = None, values: Optional[dict] = None) -> dict:
         """Returns {'kind': 'accepted', 'id', 'replayed'} | {'kind': 'invalid', 'errors'} | {'kind': 'suppressed', 'reason'}.
+
+        With template (one of the site's templates in mailgate) and values, leave out subject and the bodies.
 
         Raises MailgateError for a rejected key or when mailgate stays unreachable.
         """
-        body = {"to": to, "subject": subject, "htmlBody": html_body, "textBody": text_body, "replyTo": reply_to}
+        body = {"to": to, "subject": subject, "htmlBody": html_body, "textBody": text_body, "replyTo": reply_to,
+                "template": template, "values": values}
         status, headers, parsed = self._call("POST", "v1/emails", body, idempotency_key or str(uuid.uuid4()))
         if status == 202 and parsed:
             return {"kind": "accepted", "id": parsed["id"], "replayed": headers.get("Idempotent-Replayed") == "true"}

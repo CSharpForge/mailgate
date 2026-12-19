@@ -41,7 +41,9 @@ public sealed class MailgateClient : IMailgateClient
 
         // One key per call, reused by every retry: if mailgate got the message but the answer was lost, the retry returns the original.
         var key = message.IdempotencyKey ?? Guid.NewGuid().ToString("N");
-        var body = new SendBody(message.To, message.Subject, message.HtmlBody, message.TextBody, message.ReplyTo);
+        var body = message.Template is null
+            ? new SendBody(message.To, message.Subject, message.HtmlBody, message.TextBody, message.ReplyTo)
+            : new SendBody(message.To, null, null, null, message.ReplyTo, message.Template, message.Values);
 
         using var response = await ExecuteAsync(
             () =>
@@ -168,7 +170,14 @@ public sealed class MailgateClient : IMailgateClient
     private static async Task<IReadOnlyDictionary<string, string[]>> ReadErrorsAsync(HttpResponseMessage response, CancellationToken ct) =>
         (await TryReadAsync<ProblemBody>(response, ct))?.Errors ?? new Dictionary<string, string[]>();
 
-    private sealed record SendBody(string To, string Subject, string? HtmlBody, string? TextBody, string? ReplyTo);
+    private sealed record SendBody(
+        string To,
+        string? Subject,
+        string? HtmlBody,
+        string? TextBody,
+        string? ReplyTo,
+        string? Template = null,
+        IReadOnlyDictionary<string, object?>? Values = null);
 
     private sealed record AcceptedBody(Guid? Id);
 

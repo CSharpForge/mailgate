@@ -73,7 +73,7 @@ public class OpenApiTests : IDisposable
         var body = post.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema");
         var schema = Resolve(doc, body);
         var properties = schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order().ToArray();
-        Assert.Equal(["htmlBody", "replyTo", "subject", "textBody", "to"], properties);
+        Assert.Equal(["htmlBody", "replyTo", "subject", "template", "textBody", "to", "values"], properties);
 
         var accepted = Resolve(doc, post.GetProperty("responses").GetProperty("202").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
         Assert.True(accepted.GetProperty("properties").TryGetProperty("id", out _));

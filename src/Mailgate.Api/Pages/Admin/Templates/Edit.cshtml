@@ -1,0 +1,102 @@
+@page
+@model EditTemplateModel
+@{
+    var isNew = Model.Id is null;
+    var action = isNew ? "/admin/templates/edit" : "/admin/templates/edit?id=" + Model.Id;
+    var handler = isNew ? "/admin/templates/edit?" : action + "&";
+    ViewData["Title"] = isNew ? "New template" : Model.Template!.Name;
+}
+<a class="back" href="/admin/templates">Templates</a>
+<header class="page-head">
+    <div>
+        <h1>@(isNew ? "New template" : Model.Template!.SiteId + " / " + Model.Template.Name)</h1>
+        <p class="lede">Write placeholders as <code>{{name}}</code>: a letter or _ first, then letters, digits or _. The site sends this template's name with a value for each placeholder.</p>
+    </div>
+</header>
+@if (Model.Saved)
+{
+    <p class="notice" role="status" data-result="saved">Saved. Sites use the new wording from their next request; queued mail keeps what it had.</p>
+}
+<partial name="_Errors" model="Model.Errors" />
+<section class="panel">
+    <form class="panel-body" method="post" action="@action" asp-antiforgery="true">
+        @if (isNew)
+        {
+            <div class="field">
+                <label for="SiteId">Site</label>
+                <select id="SiteId" name="SiteId" required>
+                    <option value="">Choose a site</option>
+                    @foreach (var site in Model.Sites)
+                    {
+                        <option value="@site.Id" selected="@(string.Equals(site.Id, Model.Form.SiteId, StringComparison.OrdinalIgnoreCase))">@site.Id (@site.DisplayName)@(site.Enabled ? "" : ", disabled")</option>
+                    }
+                </select>
+                <span class="hint">Only this site can send with the template. It cannot be changed later.</span>
+            </div>
+        }
+        <div class="field">
+            <label for="Name">Name</label>
+            <input id="Name" name="Name" type="text" value="@Model.Form.Name" required spellcheck="false" maxlength="64" aria-describedby="name-hint" />
+            <span class="hint" id="name-hint">What the site sends as <code>template</code>: lower-case letters, digits and dashes, such as password-reset.</span>
+        </div>
+        <div class="field">
+            <label for="Subject">Subject</label>
+            <input id="Subject" name="Subject" type="text" value="@Model.Form.Subject" required maxlength="255" />
+        </div>
+        <div class="field">
+            <label for="HtmlBody">HTML body</label>
+            <textarea id="HtmlBody" name="HtmlBody" rows="12" spellcheck="false" aria-describedby="html-hint">@Model.Form.HtmlBody</textarea>
+            <span class="hint" id="html-hint">Values are HTML-encoded here, so they cannot add markup.</span>
+        </div>
+        <div class="field">
+            <label for="TextBody">Text body</label>
+            <textarea id="TextBody" name="TextBody" rows="8" aria-describedby="text-hint">@Model.Form.TextBody</textarea>
+            <span class="hint" id="text-hint">Give an HTML body, a text body or both.</span>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn-primary">@(isNew ? "Create template" : "Save changes")</button></div>
+    </form>
+</section>
+@if (!isNew)
+{
+    <section class="panel" data-section="preview">
+        <header class="panel-head"><h2>Preview</h2><p>Fill in sample values to see what a site's email would say. Nothing is sent or stored.</p></header>
+        <form class="panel-body" method="post" action="@(handler)handler=Preview" asp-antiforgery="true">
+            @if (Model.Placeholders.Count == 0)
+            {
+                <p class="hint">This template has no placeholders.</p>
+            }
+            @foreach (var placeholder in Model.Placeholders)
+            {
+                <div class="field">
+                    <label for="sample-@placeholder"><code>{{@placeholder}}</code></label>
+                    <input id="sample-@placeholder" name="sample[@placeholder]" type="text" value="@Model.Samples.GetValueOrDefault(placeholder)" />
+                </div>
+            }
+            <div class="form-actions"><button type="submit">Preview</button></div>
+        </form>
+        @if (Model.Preview is { Errors.Count: 0 } preview)
+        {
+            <div class="panel-body" data-preview="rendered">
+                <h3>Subject</h3>
+                <p data-preview-part="subject">@preview.Subject</p>
+                @if (preview.TextBody is not null)
+                {
+                    <h3>Text body</h3>
+                    <pre class="wrap" data-preview-part="text">@preview.TextBody</pre>
+                }
+                @if (preview.HtmlBody is not null)
+                {
+                    <h3>HTML body (source)</h3>
+                    <pre class="wrap" data-preview-part="html">@preview.HtmlBody</pre>
+                }
+            </div>
+        }
+    </section>
+    <section class="panel">
+        <header class="panel-head"><h2>Remove</h2><p>A site that still sends with this template will be refused (400, naming <code>template</code>).</p></header>
+        <form class="panel-body" method="post" action="@(handler)handler=Remove" asp-antiforgery="true">
+            <label class="check"><input name="Confirm" type="checkbox" value="yes" /> Yes, remove @Model.Template!.Name</label>
+            <div class="form-actions"><button type="submit" class="btn-danger">Remove template</button></div>
+        </form>
+    </section>
+}

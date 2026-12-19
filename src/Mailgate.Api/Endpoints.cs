@@ -118,6 +118,8 @@ public static class Endpoints
         .WithSummary("Queue an email for sending")
         .WithDescription(
             "Hands one message to mailgate. A 202 means it was queued, not delivered; follow it with getEmailStatus. " +
+            "Give a subject and an HTML body, a text body or both; or give template (the name of one of the site's templates in mailgate) " +
+            "and values (an object of text, numbers or true/false for its {{name}} placeholders) instead. " +
             "Send an Idempotency-Key (1 to 128 visible ASCII characters) so a repeated request returns the original message " +
             "(answer header Idempotent-Replayed: true) instead of sending twice. 422 means the recipient is on the suppression list. " +
             "429 (rate limit) has an empty body.")

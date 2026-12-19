@@ -2,6 +2,7 @@ using Mailgate.Core.Delivery;
 using Mailgate.Core.Queue;
 using Mailgate.Core.Sites;
 using Mailgate.Core.Suppression;
+using Mailgate.Core.Templates;
 
 namespace Mailgate.Core.Submission;
 
@@ -34,7 +35,8 @@ public sealed class EmailSubmissionService(
     IMessageEnqueuer enqueuer,
     IMessageReader reader,
     TimeProvider time,
-    ISuppressionList suppression)
+    ISuppressionList suppression,
+    ITemplateStore? templates = null)
 {
     public async Task<SubmissionResult> SubmitAsync(
         Site site,
@@ -63,6 +65,40 @@ public sealed class EmailSubmissionService(
             }
         }
 
+        var subject = request.Subject;
+        var htmlBody = request.HtmlBody;
+        var textBody = request.TextBody;
+        if (request.Template is not null && errors.Count == 0)
+        {
+            // TPL-005 to TPL-007: rendered now, so later changes to the template never touch queued mail.
+            var template = templates is null ? null : await templates.FindAsync(site.Id, request.Template, ct);
+            if (template is null)
+            {
+                errors["template"] = $"No template named {request.Template} for this site. Create it on the admin Templates page.";
+            }
+            else
+            {
+                var values = EmailRequestValidator.ReadValues(request.Values, out _)!;
+                var missing = TemplateRenderer.Missing(TemplateAdmin.Placeholders(template), values);
+                if (missing.Count > 0)
+                {
+                    errors["values"] = $"The template needs a value for: {string.Join(", ", missing)}.";
+                }
+                else
+                {
+                    subject = TemplateRenderer.Render(template.Subject, values, html: false);
+                    htmlBody = template.HtmlBody is null ? null : TemplateRenderer.Render(template.HtmlBody, values, html: true);
+                    textBody = template.TextBody is null ? null : TemplateRenderer.Render(template.TextBody, values, html: false);
+                    var rendered = new Dictionary<string, string>();
+                    EmailRequestValidator.CheckSubjectAndBodies(subject, htmlBody, textBody, rendered, "values", "values");
+                    if (rendered.TryGetValue("values", out var problem))
+                    {
+                        errors["values"] = "With these values " + char.ToLowerInvariant(problem[0]) + problem[1..];
+                    }
+                }
+            }
+        }
+
         if (errors.Count > 0)
         {
             return new SubmissionResult.Rejected(errors);
@@ -79,9 +115,9 @@ public sealed class EmailSubmissionService(
             request.To!,
             site.DisplayName,
             request.ReplyTo ?? site.ReplyTo,
-            request.Subject!,
-            request.HtmlBody,
-            request.TextBody,
+            subject!,
+            htmlBody,
+            textBody,
             site.FromAddress);
 
         var message = QueuedMessage.Create(site.Id, email, time.GetUtcNow(), idempotencyKey: idempotencyKey);

@@ -28,6 +28,7 @@ happened.
 - **CLN-014** Against a real mailgate API the client MUST send, report status, and surface invalid, suppressed and wrongly keyed requests as specified above. — tests: ClientEndToEndTests
 - **CLN-015** Pushing a tag `client-v<major>.<minor>.<patch>` MUST run the client tests, then pack `Mailgate.Client` and `Mailgate.Client.Identity` at that version and publish both to the repository owner's GitHub Packages NuGet feed (`.github/workflows/publish-client.yml`). No other push or event MUST publish, and a tag that is not a version MUST fail without publishing. — tests: PackagePublishingTests
 - **CLN-016** The publishing workflow MUST use only the workflow's own `GITHUB_TOKEN`, with read access to the code and write access to packages; no stored token publishes. — tests: PackagePublishingTests
+- **CLN-017** `MailgateMessage.FromTemplate` MUST make a message that sends `template` and `values` (templates.md TPL-004) and no `subject`, `htmlBody` or `textBody`; the rest of `SendAsync` (key, retries, results) is unchanged. — tests: MailgateClientTests
 
 ## Behaviour and edge cases
 
@@ -67,5 +68,6 @@ lost answer that forces a retry.
 
 ## Change log
 
+- 2026-12-18: New CLN-017: messages that use a site's template (templates.md).
 - 2026-12-04: Initial spec and implementation (CLN-001 to CLN-014).
 - 2026-12-13: CLN-015 and CLN-016 added at the owner's request: the packages are published to GitHub Packages by a GitHub Actions workflow, so sites built in Docker on other machines can restore them.

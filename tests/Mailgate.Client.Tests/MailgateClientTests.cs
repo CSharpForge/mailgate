@@ -61,6 +61,23 @@ public class MailgateClientTests
         Assert.Equal("order-42", KeyOf(handler.Requests.Single()));
     }
 
+    // CLN-017: a template instead of a subject and bodies.
+    [Fact]
+    public async Task A_template_message_sends_the_template_and_values_and_no_subject_or_bodies()
+    {
+        var handler = new ScriptedHandler().Respond(HttpStatusCode.Accepted, Accepted());
+        var message = MailgateMessage.FromTemplate("user@example.test", "welcome", new Dictionary<string, object?> { ["name"] = "Ada", ["count"] = 3, ["vip"] = true });
+
+        await Create(handler).SendAsync(message);
+
+        var body = JsonDocument.Parse(handler.Bodies.Single()).RootElement;
+        Assert.Equal("welcome", body.GetProperty("template").GetString());
+        Assert.Equal("""{"name":"Ada","count":3,"vip":true}""", body.GetProperty("values").GetRawText());
+        Assert.False(body.TryGetProperty("subject", out _));
+        Assert.False(body.TryGetProperty("htmlBody", out _));
+        Assert.False(body.TryGetProperty("textBody", out _));
+    }
+
     [Fact]
     public async Task A_202_is_accepted_with_the_message_id_and_a_replay_is_flagged()
     {

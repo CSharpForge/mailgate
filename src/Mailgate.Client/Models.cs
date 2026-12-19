@@ -1,6 +1,9 @@
 namespace Mailgate.Client;
 
-/// <summary>An email to send. Give an HTML body, a text body or both.</summary>
+/// <summary>
+/// An email to send. Give an HTML body, a text body or both, or make it with <see cref="FromTemplate"/> to use one of the site's
+/// templates in mailgate instead.
+/// </summary>
 /// <param name="To">One recipient address.</param>
 /// <param name="Subject">The subject line.</param>
 /// <param name="HtmlBody">The HTML version of the body.</param>
@@ -16,7 +19,23 @@ public sealed record MailgateMessage(
     string? HtmlBody = null,
     string? TextBody = null,
     string? ReplyTo = null,
-    string? IdempotencyKey = null);
+    string? IdempotencyKey = null)
+{
+    /// <summary>The name of one of the site's templates (set by <see cref="FromTemplate"/>); the subject and bodies then come from it.</summary>
+    public string? Template { get; init; }
+
+    /// <summary>The values for the template's placeholders: text, numbers or true/false.</summary>
+    public IReadOnlyDictionary<string, object?>? Values { get; init; }
+
+    /// <summary>An email that uses the site's template <paramref name="template"/>, filled in with <paramref name="values"/>.</summary>
+    public static MailgateMessage FromTemplate(
+        string to,
+        string template,
+        IReadOnlyDictionary<string, object?>? values = null,
+        string? replyTo = null,
+        string? idempotencyKey = null) =>
+        new(to, string.Empty, ReplyTo: replyTo, IdempotencyKey: idempotencyKey) { Template = template, Values = values };
+}
 
 /// <summary>What mailgate answered to a send. Misconfiguration and outages are exceptions instead (<see cref="MailgateException"/>).</summary>
 public abstract record MailgateSendResult

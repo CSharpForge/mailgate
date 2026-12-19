@@ -71,6 +71,9 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
     /// <summary>Where domain health results live with UseInMemoryStores.</summary>
     public InMemoryDomainHealthStore DomainHealth { get; } = new();
 
+    /// <summary>Where templates live with UseInMemoryStores.</summary>
+    public InMemoryTemplateStore Templates { get; } = new();
+
     /// <summary>The only alert channel type in tests (named "discord"): it records posts, so no test ever posts to Discord.</summary>
     public FakeAlertChannelType AlertTypes { get; } = new();
 
@@ -181,6 +184,7 @@ public sealed class MailgateFactory : WebApplicationFactory<Program>
                 services.AddSingleton<IReadinessCheck>(new FakeReadinessCheck(DatabaseHealthy));
                 services.AddSingleton<Mailgate.Core.Domains.IDnsSettings>(new InMemoryDnsSettings());
                 services.AddSingleton<Mailgate.Core.Domains.IDomainHealthStore>(DomainHealth);
+                services.AddSingleton<Mailgate.Core.Templates.ITemplateStore>(Templates);
 
                 // No database here, so the sign-in keys stay in memory (with a database they are stored, ADM-074).
                 Microsoft.AspNetCore.DataProtection.DataProtectionBuilderExtensions.UseEphemeralDataProtectionProvider(

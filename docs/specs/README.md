@@ -50,10 +50,6 @@ or the code is out of date.
 | [alerts.md](alerts.md) | ALR | Failure alerts posted to a Discord channel |
 | [domains.md](domains.md) | DOM | Sending domains set up at the providers through their APIs and in Cloudflare, from the admin Domains page |
 | [provider-setup.md](provider-setup.md) | PRV | The From address and the providers (order, quotas, keys, webhook secrets) stored encrypted in the database and set up in the admin interface |
+| [templates.md](templates.md) | TPL | Templates kept per site and filled in with `{{name}}` values when a site sends |
 | [admin.md](admin.md) | ADM | **Implemented.** Private admin interface: sites and keys, message log, provider usage, suppression list, audit log and the clean-up of old messages (server-rendered Razor Pages) |
 
-## Planned specs (written before their code)
-
-| Prefix | Covers |
-|---|---|
-| TPL | Templates and variables |

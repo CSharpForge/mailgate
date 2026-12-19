@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Mailgate.Core.Submission;
 
 namespace Mailgate.Core.Tests.Submission;
@@ -103,5 +104,73 @@ public class EmailRequestValidatorTests
         var errors = Check(new SendEmailRequest("bad", "", null, null, "bad"));
 
         Assert.Equal(["body", "replyTo", "subject", "to"], errors.Keys.Order().ToArray());
+    }
+
+    // TPL-004: a template instead of a subject and bodies.
+    private static SendEmailRequest WithTemplate(string json = """{"name":"Ada","count":3,"vip":true,"price":1.50}""") =>
+        new("user@example.test", null, null, null, null, "welcome", JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json));
+
+    [Fact]
+    public void A_template_with_string_number_and_boolean_values_is_valid_without_subject_or_body()
+    {
+        Assert.Empty(Check(WithTemplate()));
+        Assert.Empty(Check(WithTemplate() with { Values = null }));
+    }
+
+    [Fact]
+    public void Values_are_read_as_text_numbers_as_written()
+    {
+        var values = EmailRequestValidator.ReadValues(WithTemplate().Values, out var error);
+
+        Assert.Null(error);
+        Assert.Equal(new Dictionary<string, string> { ["name"] = "Ada", ["count"] = "3", ["vip"] = "true", ["price"] = "1.50" }, values);
+    }
+
+    [Theory]
+    [InlineData("Hello", null, null)]
+    [InlineData(null, "<p>x</p>", null)]
+    [InlineData(null, null, "x")]
+    public void A_template_with_a_subject_or_body_is_refused_naming_template(string? subject, string? html, string? text)
+    {
+        Assert.Contains("template", Check(WithTemplate() with { Subject = subject, HtmlBody = html, TextBody = text }).Keys);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Welcome")]
+    [InlineData("a b")]
+    public void A_template_name_that_cannot_exist_is_refused(string name)
+    {
+        Assert.Contains("template", Check(WithTemplate() with { Template = name }).Keys);
+    }
+
+    [Theory]
+    [InlineData("""{"name":null}""")]
+    [InlineData("""{"name":{"first":"Ada"}}""")]
+    [InlineData("""{"name":["Ada"]}""")]
+    [InlineData("""{"first name":"Ada"}""")]
+    [InlineData("""{"1st":"Ada"}""")]
+    public void A_value_that_is_not_text_a_number_or_a_boolean_or_a_bad_name_is_refused_naming_values(string json)
+    {
+        Assert.Contains("values", Check(WithTemplate(json)).Keys);
+    }
+
+    [Fact]
+    public void At_most_50_values()
+    {
+        var fifty = "{" + string.Join(',', Enumerable.Range(1, 50).Select(i => $"\"v{i}\":\"x\"")) + "}";
+        var many = "{" + string.Join(',', Enumerable.Range(1, 51).Select(i => $"\"v{i}\":\"x\"")) + "}";
+
+        Assert.Empty(Check(WithTemplate(fifty)));
+        Assert.Contains("values", Check(WithTemplate(many)).Keys);
+    }
+
+    [Fact]
+    public void Values_without_a_template_are_refused_and_the_usual_rules_still_apply()
+    {
+        var errors = Check(Valid() with { Values = new Dictionary<string, JsonElement>() });
+
+        Assert.Contains("values", errors.Keys);
+        Assert.Contains("subject", Check(Valid() with { Subject = null }).Keys);
     }
 }

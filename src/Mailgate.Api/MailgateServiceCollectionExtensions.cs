@@ -123,6 +123,10 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<Mailgate.Core.Admin.IAuditLog>(),
             sp.GetRequiredService<TimeProvider>()));
 
+        // Templates (docs/specs/templates.md).
+        services.AddSingleton<Mailgate.Core.Templates.ITemplateStore, Mailgate.Infrastructure.Templates.SqlTemplateStore>();
+        services.AddSingleton<Mailgate.Core.Templates.TemplateAdmin>();
+
         // Domain health (DOM-018 to DOM-025): public DNS through Cloudflare's DNS-over-HTTPS JSON API, each domain's last result in the database.
         services.AddSingleton<Mailgate.Core.Domains.IPublicDns>(sp =>
         {
@@ -162,7 +166,8 @@ public static class MailgateServiceCollectionExtensions
             sp.GetRequiredService<IMessageEnqueuer>(),
             sp.GetRequiredService<IMessageReader>(),
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ISuppressionList>()));
+            sp.GetRequiredService<ISuppressionList>(),
+            sp.GetRequiredService<Mailgate.Core.Templates.ITemplateStore>()));
 
         services.AddSingleton<DeliveryEventProcessor>();
 

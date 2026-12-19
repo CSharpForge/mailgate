@@ -67,8 +67,9 @@ export function createMailgate({ baseUrl, apiKey, maxRetries = 2, retryDelayMs =
      * @returns {Promise<{kind:'accepted', id:string, replayed:boolean} | {kind:'invalid', errors:object} | {kind:'suppressed', reason:string}>}
      * Throws MailgateError for a rejected key or when mailgate stays unreachable.
      */
-    async send({ to, subject, htmlBody, textBody, replyTo, idempotencyKey }) {
-      const response = await call('POST', 'v1/emails', { to, subject, htmlBody, textBody, replyTo }, idempotencyKey ?? randomUUID());
+    async send({ to, subject, htmlBody, textBody, replyTo, template, values, idempotencyKey }) {
+      // With template (one of the site's templates in mailgate) and values, leave out subject and the bodies.
+      const response = await call('POST', 'v1/emails', { to, subject, htmlBody, textBody, replyTo, template, values }, idempotencyKey ?? randomUUID());
       if (response.status === 202) {
         const { id } = await response.json();
         return { kind: 'accepted', id, replayed: response.headers.get('Idempotent-Replayed') === 'true' };

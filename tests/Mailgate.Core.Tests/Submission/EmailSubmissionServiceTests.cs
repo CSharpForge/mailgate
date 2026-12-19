@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Mailgate.Core.Queue;
+using Mailgate.Core.Templates;
 using Mailgate.Core.Sites;
 using Mailgate.Core.Submission;
 using Mailgate.Core.Tests.Queue;
@@ -12,12 +14,13 @@ public class EmailSubmissionServiceTests
 
     private readonly InMemoryWorkQueue _queue = new();
     private readonly InMemorySuppressionList _suppressed = new();
+    private readonly InMemoryTemplateStore _templates = new();
     private readonly EmailSubmissionService _service;
 
     private static readonly Site SiteA = new("site-a", "Site A", "default-reply@example.test", ApiKeyAuthenticator.Hash("a"), 60, FromAddress: "support@site-a.test");
     private static readonly Site SiteB = new("site-b", "Site B", null, ApiKeyAuthenticator.Hash("b"), 60, FromAddress: "support@site-b.test");
 
-    public EmailSubmissionServiceTests() => _service = new EmailSubmissionService(_queue, _queue, new FakeTime(Now), _suppressed);
+    public EmailSubmissionServiceTests() => _service = new EmailSubmissionService(_queue, _queue, new FakeTime(Now), _suppressed, _templates);
 
     private static SendEmailRequest Request() => new("user@example.test", "Hello", "<p>Hi</p>", "Hi", null);
 
@@ -227,5 +230,86 @@ public class EmailSubmissionServiceTests
 
         Assert.Equal("support@site-a.test", _queue.Messages[0].Email.FromAddress);
         Assert.Equal("support@site-b.test", _queue.Messages[1].Email.FromAddress);
+    }
+
+    // TPL-005 to TPL-007: sending with a template.
+    private async Task<MessageTemplate> TemplateAsync(string site = "site-a", string subject = "Welcome, {{name}}", string? html = "<p>Hi {{name}}, {{link}}</p>", string? text = "Hi {{name}}")
+    {
+        var template = new MessageTemplate(Guid.NewGuid(), site, "welcome", subject, html, text, Now);
+        await _templates.AddAsync(template);
+        return template;
+    }
+
+    private static SendEmailRequest Templated(string json = """{"name":"<Ada>","link":"https://example.test/?a=1&b=2","unused":1}""") =>
+        new("user@example.test", null, null, null, null, "welcome", JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json));
+
+    [Fact]
+    public async Task A_template_is_rendered_when_accepted_and_the_message_keeps_the_rendered_text()
+    {
+        var template = await TemplateAsync();
+
+        var result = await _service.SubmitAsync(SiteA, Templated());
+
+        Assert.IsType<SubmissionResult.Accepted>(result);
+        var message = Assert.Single(_queue.Messages);
+        Assert.Equal("Welcome, <Ada>", message.Email.Subject);
+        Assert.Equal("<p>Hi &lt;Ada&gt;, https://example.test/?a=1&amp;b=2</p>", message.Email.HtmlBody);
+        Assert.Equal("Hi <Ada>", message.Email.TextBody);
+
+        await _templates.UpdateAsync(template with { Subject = "Changed" });
+        await _templates.RemoveAsync(template.Id);
+        Assert.Equal("Welcome, <Ada>", Assert.Single(_queue.Messages).Email.Subject);
+    }
+
+    [Fact]
+    public async Task A_template_of_another_site_or_none_at_all_is_refused_naming_template()
+    {
+        await TemplateAsync(site: "site-b");
+
+        var other = await _service.SubmitAsync(SiteA, Templated());
+        var none = await _service.SubmitAsync(SiteA, Templated() with { Template = "reset" });
+
+        Assert.Contains("template", Assert.IsType<SubmissionResult.Rejected>(other).Errors.Keys);
+        Assert.Contains("No template named reset", Assert.IsType<SubmissionResult.Rejected>(none).Errors["template"]);
+        Assert.Empty(_queue.Messages);
+    }
+
+    [Fact]
+    public async Task Missing_values_are_refused_naming_values_and_listing_each_name()
+    {
+        await TemplateAsync();
+
+        var result = await _service.SubmitAsync(SiteA, Templated("""{"other":"x"}"""));
+
+        var error = Assert.IsType<SubmissionResult.Rejected>(result).Errors["values"];
+        Assert.Contains("name, link", error);
+        Assert.Empty(_queue.Messages);
+    }
+
+    [Theory]
+    [InlineData("{{name}}", """{"name":"Line\nbreak","link":"x"}""")]
+    [InlineData("{{name}}", """{"name":"  ","link":"x"}""")]
+    [InlineData("Hi {{name}}", null)]
+    public async Task A_rendered_subject_that_breaks_the_rules_is_refused_naming_values(string subject, string? json)
+    {
+        await TemplateAsync(subject: subject);
+        json ??= "{\"name\":\"" + new string('n', 255) + "\",\"link\":\"x\"}";
+
+        var result = await _service.SubmitAsync(SiteA, Templated(json));
+
+        Assert.Contains("subject", Assert.IsType<SubmissionResult.Rejected>(result).Errors["values"]);
+    }
+
+    [Fact]
+    public async Task A_rendered_body_that_is_blank_or_too_big_is_refused_naming_values()
+    {
+        await TemplateAsync(html: "{{link}}", text: "{{name}}");
+
+        var blank = await _service.SubmitAsync(SiteA, Templated("""{"name":" ","link":""}"""));
+        var big = await _service.SubmitAsync(SiteA, Templated("{\"name\":\"x\",\"link\":\"" + new string('l', 257 * 1024) + "\"}"));
+
+        Assert.Contains("body", Assert.IsType<SubmissionResult.Rejected>(blank).Errors["values"]);
+        Assert.Contains("256 KB", Assert.IsType<SubmissionResult.Rejected>(big).Errors["values"]);
+        Assert.Empty(_queue.Messages);
     }
 }

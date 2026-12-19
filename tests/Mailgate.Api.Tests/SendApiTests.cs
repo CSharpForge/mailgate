@@ -282,4 +282,45 @@ public class SendApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    // TPL-004, TPL-005: a template instead of a subject and bodies.
+    private async Task TemplateAsync(string site = "site-a")
+    {
+        await _factory.Templates.AddAsync(new Mailgate.Core.Templates.MessageTemplate(
+            Guid.NewGuid(), site, "welcome", "Welcome, {{name}}", "<p>Hi {{name}}, you have {{count}} new</p>", null, DateTimeOffset.UnixEpoch));
+    }
+
+    [Fact]
+    public async Task A_template_with_values_is_rendered_and_queued()
+    {
+        await TemplateAsync();
+
+        var response = await PostAsync(new { to = "user@example.test", template = "welcome", values = new { name = "<Ada>", count = 3, extra = true } });
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var message = Assert.Single(_factory.Queue.Messages);
+        Assert.Equal("Welcome, <Ada>", message.Email.Subject);
+        Assert.Equal("<p>Hi &lt;Ada&gt;, you have 3 new</p>", message.Email.HtmlBody);
+    }
+
+    [Fact]
+    public async Task Template_mistakes_answer_400_naming_the_field()
+    {
+        await TemplateAsync("site-b");
+        await TemplateAsync();
+
+        var both = await PostAsync(new { to = "user@example.test", template = "welcome", subject = "Hi", values = new { name = "A", count = 1 } });
+        var unknown = await PostAsync(new { to = "user@example.test", template = "reset", values = new { name = "A" } });
+        var missing = await PostAsync(new { to = "user@example.test", template = "welcome", values = new { name = "A" } });
+        var nested = await PostAsync(new { to = "user@example.test", template = "welcome", values = new { name = new { first = "A" }, count = 1 } });
+        var loose = await PostAsync(new { to = "user@example.test", subject = "Hi", textBody = "Hi", values = new { name = "A" } });
+
+        foreach (var (response, field) in new[] { (both, "template"), (unknown, "template"), (missing, "values"), (nested, "values"), (loose, "values") })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.True((await JsonAsync(response)).GetProperty("errors").TryGetProperty(field, out _), field);
+        }
+
+        Assert.Empty(_factory.Queue.Messages);
+    }
 }

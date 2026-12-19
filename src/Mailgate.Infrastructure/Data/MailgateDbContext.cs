@@ -25,6 +25,9 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
 
     public DbSet<SettingRow> Settings => Set<SettingRow>();
 
+    /// <summary>The sites' templates (templates.md TPL-001).</summary>
+    public DbSet<TemplateRow> Templates => Set<TemplateRow>();
+
     /// <summary>Each domain's last health check (domains.md DOM-023).</summary>
     public DbSet<DomainHealthRow> DomainHealthReports => Set<DomainHealthRow>();
 
@@ -126,6 +129,16 @@ public sealed class MailgateDbContext(DbContextOptions<MailgateDbContext> option
             setting.HasKey(s => s.Name);
             setting.Property(s => s.Name).HasMaxLength(100);
             setting.Property(s => s.Value).HasMaxLength(1000).IsRequired();
+        });
+
+        modelBuilder.Entity<TemplateRow>(template =>
+        {
+            template.ToTable("Templates");
+            template.HasKey(t => t.Id);
+            template.Property(t => t.SiteId).HasMaxLength(100).IsRequired();
+            template.Property(t => t.Name).HasMaxLength(64).IsRequired();
+            template.Property(t => t.Subject).HasMaxLength(255).IsRequired();
+            template.HasIndex(t => new { t.SiteId, t.Name }).IsUnique();
         });
 
         modelBuilder.Entity<DomainHealthRow>(health =>
@@ -262,6 +275,24 @@ public sealed class SettingRow
     public string Name { get; set; } = string.Empty;
 
     public string Value { get; set; } = string.Empty;
+}
+
+/// <summary>A site's template; the subject and bodies hold {{name}} placeholders.</summary>
+public sealed class TemplateRow
+{
+    public Guid Id { get; set; }
+
+    public string SiteId { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Subject { get; set; } = string.Empty;
+
+    public string? HtmlBody { get; set; }
+
+    public string? TextBody { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 /// <summary>A domain's last health check; <see cref="Findings"/> is a JSON array of code, severity and text.</summary>

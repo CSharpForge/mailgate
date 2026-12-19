@@ -13,7 +13,7 @@ The HTTP interface that sites use to hand mailgate a message and to check what h
 - **API-001** `POST /v1/emails` with a valid key and request MUST answer 202 with the message id and status Queued, and the message MUST be queued for that site. — tests: SendApiTests, EmailSubmissionServiceTests
 - **API-002** A request without a valid `X-Api-Key` MUST get 401 and queue nothing. — tests: SendApiTests
 - **API-003** An invalid request MUST get 400 listing each invalid field, and queue nothing. — tests: SendApiTests, EmailRequestValidatorTests
-- **API-004** `to` MUST be one plain address (no display name, no whitespace or control characters, at most 320 characters). `subject` MUST be 1 to 255 characters with no control characters. At least one of `htmlBody` and `textBody` MUST be present. The bodies together MUST NOT exceed 256 KB as UTF-8. `replyTo`, when given, MUST be a valid address. — tests: EmailRequestValidatorTests
+- **API-004** `to` MUST be one plain address (no display name, no whitespace or control characters, at most 320 characters). Unless the request uses a template (templates.md TPL-004), `subject` MUST be 1 to 255 characters with no control characters and at least one of `htmlBody` and `textBody` MUST be present. The bodies together MUST NOT exceed 256 KB as UTF-8. `replyTo`, when given, MUST be a valid address. — tests: EmailRequestValidatorTests
 - **API-005** The From name MUST be the site's display name. A request MUST NOT be able to set it. — tests: EmailSubmissionServiceTests
 - **API-006** `GET /v1/emails/{id}` MUST return the status, attempts, provider, sent time and last error of the calling site's own message, and MUST NOT return the recipient, subject or body. — tests: SendApiTests, EmailSubmissionServiceTests
 - **API-007** `GET /v1/emails/{id}` for an unknown message or another site's message MUST answer 404. — tests: SendApiTests, EmailSubmissionServiceTests
@@ -50,10 +50,11 @@ Unit tests for validation and submission. `SendApiTests` run the real pipeline t
 
 ## Known limitations
 
-- No templates, attachments, CC/BCC or multiple recipients yet.
+- No attachments, CC/BCC or multiple recipients yet. Templates are in templates.md.
 
 ## Change log
 
+- 2026-12-18: API-004 reworded: a request may name a template instead of giving a subject and bodies (templates.md TPL-004).
 - 2026-12-13: API-015 reworded and API-016 added at the owner's request: there is no shared From address, so a site without its own cannot send.
 - 2026-12-04: Initial draft (API-001 to API-009).
 - 2026-12-04: Added API-012 to API-014 (idempotency key, so clients can retry safely).
