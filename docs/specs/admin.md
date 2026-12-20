@@ -68,6 +68,7 @@ written and the line is changed to name that test class (the spec consistency te
 - **ADM-075** The message log MUST offer "Send again" on each Failed message that is not a test and whose content is still stored, and MUST say "Content erased" on a Failed message whose content was erased. Sending again MUST put the message back in the queue (queue.md QUE-031), MUST be recorded in the audit log as `message.requeued` with the message id as target, and MUST return to the same filtered list saying it was done. A message that cannot be sent again (unknown, not Failed, a test, content erased) MUST change nothing, MUST make no audit entry and MUST say so. — tests: MessageRequeueAdminTests, AdminMessagesTests
 - **ADM-076** When the log is filtered to Failed messages, it MUST offer to send again every failed message that matches the filters, at most 500 at a time (QUE-032), and only with a ticked confirmation; without it nothing MUST change. It MUST be recorded once in the audit log as `message.requeued-bulk`, with the number put back as target, and MUST say how many were put back. A plain POST to the log, with no action, MUST still answer 405. — tests: MessageRequeueAdminTests, AdminMessagesTests
 - **ADM-077** For a message with several recipients or with files, the log MUST show the first recipient masked as ADM-022 says, how many more recipients there are, and how many files; it MUST NOT show the other addresses or any file name. — tests: SqlMessageLogTests, AdminMessagesTests
+- **ADM-079** The admin interface MUST serve its mark (an `m` whose strokes form an envelope, under a gate bar, on a teal tile) at `/admin/favicon.svg` as `image/svg+xml` without signing in, from a file embedded in the build, with no script and nothing from another host; the network check and the admin switch apply to it as to every admin path (ADM-001, ADM-002). Every admin page MUST link it as its icon, and the brand on every page MUST show it beside the name. — tests: AdminAccessTests
 - **ADM-078** The recipient search of ADM-024 MUST also find a message by any of its other recipients, CC and BCC included, with the same exact match. — tests: SqlMessageLogTests
 - **ADM-023** A providers page MUST show, per provider in priority order, the messages sent in the current quota window, its limit, its window end, and whether it is marked exhausted and until when. Viewing it MUST change nothing; setting providers up on it is specified in provider-setup.md (PRV). — tests: ProviderOverviewTests, AdminProvidersTests
 
@@ -221,6 +222,7 @@ None. Every decision this spec needed is made (see Decisions). The next step is 
 
 ## Change log
 
+- 2026-12-19: New ADM-079, at the owner's request: a favicon and brand mark (the owner chose the `m` monogram among three drawn options), served by mailgate itself.
 - 2026-12-18: New ADM-077 and ADM-078: the message log counts recipients and files and finds a message by any recipient.
 - 2026-12-18: New ADM-075 and ADM-076, at the owner's request: failed messages can be sent again from the message log, one at a time or all that match the filters.
 - 2026-12-18: ADM-021 also filters test messages (provider-setup.md PRV-025).

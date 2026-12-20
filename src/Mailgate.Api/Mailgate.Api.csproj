@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Admin\admin.css" LogicalName="Mailgate.Api.admin.css" />
+    <EmbeddedResource Include="Admin\favicon.svg" LogicalName="Mailgate.Api.favicon.svg" />
   </ItemGroup>
 
   <PropertyGroup>

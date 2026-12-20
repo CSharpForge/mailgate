@@ -11,6 +11,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>@ViewData["Title"] · mailgate</title>
+    <link rel="icon" href="/admin/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/admin/admin.css" />
 </head>
 <body>
@@ -19,7 +20,7 @@
 {
     <div class="shell">
         <aside class="sidebar">
-            <a class="brand" href="/admin/home"><span class="brand-name">mailgate</span><span class="brand-tag">admin</span></a>
+            <a class="brand" href="/admin/home"><img class="brand-mark" src="/admin/favicon.svg" alt="" width="24" height="24" /><span class="brand-name">mailgate</span><span class="brand-tag">admin</span></a>
             <nav class="nav" aria-label="Sections">
                 <a href="/admin/home" aria-current="@Current("/admin/home")">Overview</a>
                 <a href="/admin/messages" aria-current="@Current("/admin/messages")">Messages</a>
@@ -47,7 +48,7 @@ else
 {
     <main class="auth" id="main">
         <div class="auth-box">
-            <div class="brand"><span class="brand-name">mailgate</span><span class="brand-tag">admin</span></div>
+            <div class="brand"><img class="brand-mark" src="/admin/favicon.svg" alt="" width="24" height="24" /><span class="brand-name">mailgate</span><span class="brand-tag">admin</span></div>
             @RenderBody()
         </div>
     </main>

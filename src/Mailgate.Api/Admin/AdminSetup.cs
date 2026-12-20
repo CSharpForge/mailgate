@@ -125,6 +125,7 @@ public static class AdminSetup
         // The bare address opens the admin interface instead of an empty 404 (ADM-073). The network check still runs first.
         app.MapGet("/", () => Results.Redirect(PathBase)).AllowAnonymous().ExcludeFromDescription();
         app.MapGet("/admin/admin.css", () => Results.Text(AdminStyles.Css, "text/css")).AllowAnonymous();
+        app.MapGet("/admin/favicon.svg", () => Results.Text(AdminStyles.Mark, "image/svg+xml")).AllowAnonymous(); // ADM-079
         app.MapRazorPages();
     }
 
@@ -208,18 +209,25 @@ public sealed class AdminHttpsMiddleware(RequestDelegate next, IConfiguration co
 }
 
 /// <summary>
-/// The one style sheet of the admin pages (Admin/admin.css, embedded in the assembly), served by mailgate itself so the pages never load
-/// anything from another host.
+/// The one style sheet of the admin pages (Admin/admin.css) and their mark (Admin/favicon.svg), embedded in the assembly and served by
+/// mailgate itself so the pages never load anything from another host.
 /// </summary>
 public static class AdminStyles
 {
-    private static readonly Lazy<string> Sheet = new(() =>
-    {
-        using var stream = typeof(AdminStyles).Assembly.GetManifestResourceStream("Mailgate.Api.admin.css")
-            ?? throw new InvalidOperationException("The admin style sheet is missing from the build.");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    });
+    private static readonly Lazy<string> Sheet = new(() => Read("Mailgate.Api.admin.css", "The admin style sheet"));
+
+    private static readonly Lazy<string> MarkSvg = new(() => Read("Mailgate.Api.favicon.svg", "The admin mark"));
 
     public static string Css => Sheet.Value;
+
+    /// <summary>The mark (Admin/favicon.svg): the favicon and the brand's picture (ADM-079).</summary>
+    public static string Mark => MarkSvg.Value;
+
+    private static string Read(string resource, string what)
+    {
+        using var stream = typeof(AdminStyles).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException(what + " is missing from the build.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 }

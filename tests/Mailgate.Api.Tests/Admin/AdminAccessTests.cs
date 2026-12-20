@@ -5,7 +5,7 @@ using Mailgate.Api.Tests.Data;
 
 namespace Mailgate.Api.Tests.Admin;
 
-/// <summary>ADM-001, ADM-002, ADM-003, ADM-009, ADM-043, ADM-044, ADM-072 and ADM-073: who can reach the admin interface and what it sends back.</summary>
+/// <summary>ADM-001, ADM-002, ADM-003, ADM-009, ADM-043, ADM-044, ADM-072, ADM-073 and ADM-079: who can reach the admin interface and what it sends back.</summary>
 [Collection(SqlServerCollection.Name)]
 public partial class AdminAccessTests(SqlServerFixture sql)
 {
@@ -18,6 +18,7 @@ public partial class AdminAccessTests(SqlServerFixture sql)
     [InlineData("/admin/setup")]
     [InlineData("/admin/home")]
     [InlineData("/admin/admin.css")]
+    [InlineData("/admin/favicon.svg")]
     public async Task Switched_off_every_admin_path_answers_like_an_unknown_path(string path)
     {
         using var admin = await AdminHarness.StartAsync(sql, adminEnabled: false);
@@ -39,6 +40,7 @@ public partial class AdminAccessTests(SqlServerFixture sql)
     [InlineData("/admin/setup")]
     [InlineData("/admin/home")]
     [InlineData("/admin/admin.css")]
+    [InlineData("/admin/favicon.svg")]
     public async Task A_caller_outside_the_allowed_networks_is_refused_before_anything_else(string path)
     {
         using var admin = await AdminHarness.StartAsync(sql);
@@ -125,6 +127,41 @@ public partial class AdminAccessTests(SqlServerFixture sql)
 
         Assert.Equal("text/css", response.Content.Headers.ContentType?.MediaType);
         Assert.Contains("body", await response.Content.ReadAsStringAsync());
+    }
+
+    // ADM-079
+    [Fact]
+    public async Task The_mark_is_served_as_a_script_free_svg_without_signing_in()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var response = await admin.NewBrowser().GetAsync("/admin/favicon.svg");
+        var svg = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/svg+xml", response.Content.Headers.ContentType?.MediaType);
+        Assert.StartsWith("<svg", svg.TrimStart());
+        Assert.Contains("#0a6b59", svg);
+        Assert.DoesNotContain("<script", svg, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotMatch(@"(?i)\son\w+\s*=", svg);
+        Assert.DoesNotMatch(@"(?i)(href|src)\s*=\s*[""']?(https?:)?//", svg);
+        Assert.Equal(AdminCsp, response.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    // ADM-079
+    [Fact]
+    public async Task Every_page_links_the_mark_as_its_icon_and_shows_it_in_the_brand()
+    {
+        using var admin = await AdminHarness.StartAsync(sql);
+        var owner = await admin.CompleteSetupAsync();
+        var signedIn = await admin.SignInAsync(owner);
+
+        foreach (var (browser, path) in new[] { (admin.NewBrowser(), "/admin/signin"), (signedIn, "/admin/home"), (signedIn, "/admin/providers") })
+        {
+            var (_, page) = await admin.GetAsync(browser, path);
+
+            Assert.Contains("<link rel=\"icon\" href=\"/admin/favicon.svg\" type=\"image/svg+xml\" />", page);
+            Assert.Matches(@"class=""brand""[^>]*>\s*<img class=""brand-mark"" src=""/admin/favicon.svg"" alt="""" width=""24"" height=""24"" />", page);
+        }
     }
 
     [Fact]
