@@ -12,6 +12,7 @@ using Mailgate.Infrastructure.Providers.Maileroo;
 using Mailgate.Infrastructure.Providers.Mailjet;
 using Mailgate.Infrastructure.Providers.Resend;
 using Mailgate.Infrastructure.Providers.SendPulse;
+using Mailgate.Infrastructure.Providers.ZeptoMail;
 
 namespace Mailgate.Infrastructure.Providers;
 
@@ -371,6 +372,69 @@ public sealed class EmailitAdapter(Func<HttpClient> http) : HttpProviderAdapter(
     }
 }
 
+/// <summary>
+/// One-time free credit: 10,000 emails for 6 months, 100 a day until Zoho reviews the account, up to 100 domains; webhooks with a
+/// shared secret; no domain API (docs/specs/zeptomail.md).
+/// </summary>
+public sealed class ZeptoMailAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
+{
+    public const string DataCenterField = "DataCenter";
+
+    /// <summary>ZPM-011: Zoho's data centers and their API hosts; the first is the default.</summary>
+    private static readonly IReadOnlyList<(string Code, Uri Host)> DataCenters =
+    [
+        ("us", new Uri("https://cpaas.zoho.com/")),
+        ("eu", new Uri("https://cpaas.zoho.eu/")),
+        ("in", new Uri("https://cpaas.zoho.in/")),
+        ("au", new Uri("https://cpaas.zoho.com.au/")),
+        ("jp", new Uri("https://cpaas.zoho.jp/")),
+        ("ca", new Uri("https://cpaas.zohocloud.ca/")),
+        ("uk", new Uri("https://cpaas.zoho.uk/")),
+        ("ae", new Uri("https://cpaas.zoho.ae/")),
+        ("sg", new Uri("https://cpaas.zoho.sg/")),
+        ("sa", new Uri("https://cpaas.zoho.sa/")),
+    ];
+
+    public override string Name => ZeptoMailProvider.ProviderName;
+
+    public override string DisplayName => "ZeptoMail";
+
+    public override IReadOnlyList<ProviderField> Fields { get; } =
+    [
+        new(DataCenterField, "Data center", Secret: false, "Where your Zoho account lives: us (zoho.com), eu, in, au, jp, ca, uk, ae, sg or sa.", [.. DataCenters.Select(d => d.Code)]),
+        Secret("ApiKey", "Send Mail token", "ZeptoMail: Mail Agents, your agent, SMTP/API, Send Mail token."),
+    ];
+
+    /// <summary>ZPM-010: the 100 a day before review; the one-time 10,000 credit is found by ZeptoMail's answers (ZPM-004).</summary>
+    public override QuotaPolicy SuggestedQuota { get; } = new(100, QuotaWindow.Daily);
+
+    public override string? WebhookSecretHint => "Make one up (openssl rand -hex 32) and add it to the ZeptoMail webhook as an authorization header named X-Webhook-Token.";
+
+    public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
+        new ZeptoMailProvider(Client(Host(Value(values, DataCenterField))), new ZeptoMailOptions { Token = Value(values, "ApiKey") });
+
+    public override IWebhookReceiver CreateReceiver(string secret) => new ZeptoMailWebhookReceiver(secret);
+
+    private static Uri Host(string dataCenter)
+    {
+        var code = dataCenter.Trim();
+        if (code.Length == 0)
+        {
+            return DataCenters[0].Host;
+        }
+
+        foreach (var (known, host) in DataCenters)
+        {
+            if (string.Equals(known, code, StringComparison.OrdinalIgnoreCase))
+            {
+                return host;
+            }
+        }
+
+        throw new ArgumentException("The ZeptoMail data center is not one of: " + string.Join(", ", DataCenters.Select(d => d.Code)) + ".", nameof(dataCenter));
+    }
+}
+
 /// <summary>Every real adapter, for registration.</summary>
 public static class ProviderAdapters
 {
@@ -383,5 +447,6 @@ public static class ProviderAdapters
         new MailerooAdapter(http),
         new SendPulseAdapter(http),
         new EmailitAdapter(http),
+        new ZeptoMailAdapter(http),
     ];
 }

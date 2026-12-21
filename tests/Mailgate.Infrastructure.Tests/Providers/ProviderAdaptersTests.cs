@@ -35,6 +35,7 @@ public class ProviderAdaptersTests
             ["maileroo"] = (3000, "Monthly"),
             ["sendpulse"] = (50, "Hourly"),
             ["emailit"] = (100, "Daily"),
+            ["zeptomail"] = (100, "Daily"),
         }, quotas);
     }
 
@@ -134,6 +135,57 @@ public class ProviderAdaptersTests
             adapter.Fields.Select(f => (f.Key, f.Secret, f.Optional)));
         Assert.True(adapter.HasWebhooks);
         Assert.Contains("whsec_", adapter.WebhookSecretHint);
+    }
+
+    // ZPM-010
+    [Fact]
+    public async Task Zeptomail_asks_for_its_data_center_and_token_and_offers_no_domain_setup_or_key_check()
+    {
+        var adapter = Adapter("zeptomail");
+
+        Assert.Equal(
+            [("DataCenter", false, false), ("ApiKey", true, false)],
+            adapter.Fields.Select(f => (f.Key, f.Secret, f.Optional)));
+        Assert.Equal(["us", "eu", "in", "au", "jp", "ca", "uk", "ae", "sg", "sa"], adapter.Fields[0].Choices);
+        Assert.False(adapter.CanSetUpDomains);
+        Assert.Null(adapter.CreateDomainSetup(Valid(adapter)));
+        Assert.Equal(KeyCheckOutcome.Unsupported, (await adapter.CheckKeysAsync(Valid(adapter))).Outcome);
+        Assert.True(adapter.HasWebhooks);
+        Assert.Contains("X-Webhook-Token", adapter.WebhookSecretHint);
+    }
+
+    // ZPM-011
+    [Theory]
+    [InlineData("us", "https://cpaas.zoho.com/v1.1/email")]
+    [InlineData("", "https://cpaas.zoho.com/v1.1/email")]
+    [InlineData("eu", "https://cpaas.zoho.eu/v1.1/email")]
+    [InlineData("in", "https://cpaas.zoho.in/v1.1/email")]
+    [InlineData("au", "https://cpaas.zoho.com.au/v1.1/email")]
+    [InlineData("jp", "https://cpaas.zoho.jp/v1.1/email")]
+    [InlineData("ca", "https://cpaas.zohocloud.ca/v1.1/email")]
+    [InlineData("uk", "https://cpaas.zoho.uk/v1.1/email")]
+    [InlineData("ae", "https://cpaas.zoho.ae/v1.1/email")]
+    [InlineData("sg", "https://cpaas.zoho.sg/v1.1/email")]
+    [InlineData("sa", "https://cpaas.zoho.sa/v1.1/email")]
+    public async Task Zeptomails_data_center_picks_its_api_host(string dataCenter, string url)
+    {
+        var handler = new FakeHttpHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.Created) { Content = new StringContent("{}") });
+        var adapter = ProviderAdapters.All(() => new HttpClient(handler)).Single(a => a.Name == "zeptomail");
+
+        await adapter.CreateSender(new Dictionary<string, string> { ["DataCenter"] = dataCenter, ["ApiKey"] = "not-a-real-token" })
+            .SendAsync(new Mailgate.Core.Queue.OutgoingEmail("user@example.test", "Site", null, "Hi", null, "Hi", "no-reply@mail.example.test"));
+
+        Assert.Equal(url, Assert.Single(handler.Requests).RequestUri?.ToString());
+    }
+
+    // ZPM-011
+    [Fact]
+    public void An_unknown_zeptomail_data_center_is_refused_naming_the_setting()
+    {
+        var error = Assert.Throws<ArgumentException>(() => Adapter("zeptomail").CreateSender(new Dictionary<string, string> { ["DataCenter"] = "mars", ["ApiKey"] = "not-a-real-token" }));
+
+        Assert.Contains("data center", error.Message);
+        Assert.DoesNotContain("not-a-real-token", error.Message);
     }
 
     [Theory]

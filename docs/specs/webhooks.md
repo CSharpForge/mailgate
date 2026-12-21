@@ -15,8 +15,8 @@ update the message's delivery state (see delivery.md) and add addresses to the s
 Endpoint and processing:
 
 - **HOK-001** `POST /webhooks/{provider}` MUST answer 404 when no receiver is configured for that provider. — tests: WebhookApiTests
-- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, EmailitWebhookReceiverTests
-- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, EmailitWebhookReceiverTests
+- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, EmailitWebhookReceiverTests, ZeptoMailWebhookReceiverTests
+- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, EmailitWebhookReceiverTests, ZeptoMailWebhookReceiverTests
 - **HOK-004** A verified request MUST get 200 once its events are processed, including requests with only event types mailgate ignores (opens, clicks, sent). — tests: WebhookApiTests
 - **HOK-005** Each event MUST update the delivery state of the message with that provider and provider message id when there is one, and MUST add the recipient to the suppression list when the policy says so, even when no message matches. — tests: DeliveryEventProcessorTests, WebhookApiTests
 - **HOK-006** The delivery detail MUST NOT contain the recipient address. — tests: DeliveryEventProcessorTests
@@ -94,6 +94,13 @@ Emailit (signature):
 - **HOK-132** Emailit events (`type`) MUST be mapped: `email.delivered` to delivered, `email.attempted` to deferred, `email.bounced` to hard bounce, `email.complained` to complaint, `email.suppressed`, `email.rejected` and `email.held` to blocked, `email.unsubscribed` to unsubscribed; all other types MUST be ignored, `email.failed` included (it is about a bounce message Emailit could not read, not about a sent email). — tests: EmailitWebhookReceiverTests
 - **HOK-133** The email MUST be read from `data.object` (else the top-level `object`): the recipient from `to`, the message id from `id`, the detail from `smtp_response` and the time from `updated_at` (else `created_at`). A body that is an array of events or one event MUST be accepted; anything else MUST be treated as malformed. — tests: EmailitWebhookReceiverTests
 
+ZeptoMail (shared secret):
+
+- **HOK-140** ZeptoMail calls MUST be accepted only with the shared secret, in the same three forms as Brevo (the owner adds it to the ZeptoMail webhook as an authorization header named `X-Webhook-Token`). — tests: ZeptoMailWebhookReceiverTests
+- **HOK-141** ZeptoMail events MUST be mapped by `event_name` (one text, or the first text of a list), else by `event_message.event_data.object`: `hardbounce` to hard bounce, `softbounce` to soft bounce, `fbl_compliant` and `fbl_complaint` (ZeptoMail spells it both ways) to complaint, `email_delivered` and `delivered` to delivered; all other events (opens, clicks) MUST be ignored. — tests: ZeptoMailWebhookReceiverTests
+- **HOK-142** `event_message` and its `event_data` and `details` MAY each be one object or a list; every detail MUST give one event, with the recipient from the detail's `bounced_recipient` (else its `to`), and only when the detail names none, from `email_info.to` when that lists exactly one address. The detail MUST come from the detail's `diagnostic_message` (else `reason`) and the time from its `time` (else `email_info.processed_time`). — tests: ZeptoMailWebhookReceiverTests
+- **HOK-143** The message id MUST come from `event_message.request_id`, the id the send answered with (zeptomail.md ZPM-003). A body that is one JSON object or a list of them MUST be accepted; anything else MUST be treated as malformed. — tests: ZeptoMailWebhookReceiverTests
+
 Postmark (removed 2026-12-13, kept for its IDs):
 
 - **HOK-120** ~~Postmark calls MUST be accepted only with the shared secret, in the same three forms as Brevo (Postmark sends it as Basic authentication in the webhook URL; it does not sign webhooks).~~ (removed 2026-12-13) — tests: manual
@@ -108,12 +115,14 @@ Startup:
 
 ## Behaviour and edge cases
 
-- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/ahasend`, `/webhooks/maileroo`, `/webhooks/emailit`.
+- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/ahasend`, `/webhooks/maileroo`, `/webhooks/emailit`, `/webhooks/zeptomail`.
 - Providers retry on any non-200 answer, so authenticated requests with unknown event types still get 200.
 - A provider message id that matches nothing is not an error (the account may send other mail): suppression still applies.
 - Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (a custom header at Brevo, Basic
   authentication in the URL at Mailjet) and, where the proxy allows, also restrict the source IP addresses the providers publish.
 - Opens and clicks are ignored.
+- ZeptoMail can also sign calls (`producer-signature`), but its published description of what is signed and of the timestamp is
+  incomplete, so mailgate uses the authorization header ZeptoMail's webhook form lets the owner set, as for Brevo.
 - Maileroo's calls carry no timestamp, so a recorded call could be replayed; a repeat is harmless (HOK-007). AhaSend retries 6 times over about 16 minutes, Maileroo 8 times over about 14 hours.
   Its webhook window is therefore 6 hours (HOK-091): the documentation does not say whether a retry carries a new timestamp.
 
@@ -125,7 +134,7 @@ verification is logged with the provider name only.
 
 ## Configuration
 
-Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo and Mailjet use a shared secret the owner makes up; Resend its `whsec_…` secret; AhaSend its `aha-whsec-…` secret; Maileroo its shared secret; Emailit its `whsec_…` secret.
+Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo and Mailjet use a shared secret the owner makes up; Resend its `whsec_…` secret; AhaSend its `aha-whsec-…` secret; Maileroo its shared secret; Emailit its `whsec_…` secret; ZeptoMail a shared secret the owner makes up.
 
 A receiver exists only when its provider is set up, its stored values can be read, and it has a webhook secret (PRV-016). Changes apply to the next call.
 
@@ -140,12 +149,15 @@ vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing her
   tolerant, and suppression does not depend on matching ids.
 - Whether Resend's webhook ids equal the ids returned when sending is unconfirmed, so delivery states may not attach.
 - Brevo's custom webhook header is documented in its API but unproven here.
+- ZeptoMail documents its bounce and complaint fields but gives no complete sample and no literal event names; the names in HOK-141
+  come from ZeptoMail's field descriptions and from other projects' receivers, and parsing is tolerant (HOK-142).
 - No event history is kept, only the latest delivery state per message.
 - Rate limiting of the webhook endpoint is per caller address, which behind a proxy is the proxy's address until forwarded-header
   handling is added.
 
 ## Change log
 
+- 2026-12-21: Added ZeptoMail (HOK-140 to HOK-143); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-19: Added Emailit (HOK-130 to HOK-133); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-13: Postmark removed at the owner's request (provider-setup.md PRV-019): HOK-120 to HOK-123 struck through; its receiver tests are no longer cited.
 - 2026-12-13: Sweego removed at the owner's request (provider-setup.md PRV-019): HOK-090 to HOK-093 struck through; its receiver tests are no longer cited.

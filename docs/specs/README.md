@@ -43,6 +43,7 @@ or the code is out of date.
 | [maileroo.md](maileroo.md) | MLR | Maileroo provider adapter and its error mapping |
 | [sendpulse.md](sendpulse.md) | SPL | SendPulse provider adapter and its error mapping |
 | [emailit.md](emailit.md) | EIT | Emailit provider adapter and its error mapping |
+| [zeptomail.md](zeptomail.md) | ZPM | ZeptoMail (Zoho CPaaS) provider adapter and its error mapping |
 | [postmark.md](postmark.md) | PMK | Removed 2026-12-13 (owner's choice); kept for its IDs |
 | [sweego.md](sweego.md) | SWG | Removed 2026-12-13 (owner's choice); kept for its IDs |
 | [mailtrap.md](mailtrap.md) | MTR | Removed 2026-12-13 (free plan allows one sending domain); kept for its IDs |
