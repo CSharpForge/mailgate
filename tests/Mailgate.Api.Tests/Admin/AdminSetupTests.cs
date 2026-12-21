@@ -93,7 +93,9 @@ public partial class AdminSetupTests(SqlServerFixture sql)
             Assert.DoesNotContain("authenticator", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("recovery", html, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("<img", html, StringComparison.OrdinalIgnoreCase);
+            // The mark (ADM-079) is the only image: anything else could be an authenticator QR code.
+            var withoutMark = html.Replace("<img class=\"brand-mark\" src=\"/admin/favicon.svg\"", "", StringComparison.Ordinal);
+            Assert.DoesNotContain("<img", withoutMark, StringComparison.OrdinalIgnoreCase);
         }
     }
 

@@ -4,16 +4,37 @@ name: Build image
 on:
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", "docs/**", "tests/**", "graphify-out/**"]
+    paths-ignore: ["**/*.md", "docs/**", "graphify-out/**"]
   workflow_dispatch:
 concurrency: { group: image, cancel-in-progress: true }
 jobs:
+  # The whole test suite, split so the parts run side by side (SQL Server runs in Testcontainers).
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: { contents: read }
+    strategy:
+      matrix:
+        include:
+          - { project: Mailgate.Core.Tests, filter: "" }
+          - { project: Mailgate.Client.Tests, filter: "" }
+          - { project: Mailgate.Infrastructure.Tests, filter: "" }
+          - { project: Mailgate.Api.Tests, filter: "FullyQualifiedName~Mailgate.Api.Tests.Admin." }
+          - { project: Mailgate.Api.Tests, filter: "FullyQualifiedName!~Mailgate.Api.Tests.Admin." }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet test "tests/${{ matrix.project }}" -c Release --filter "${{ matrix.filter }}"
+  # No image is built, so nothing can be deployed, unless the checks pass.
   image:
+    needs: checks
     permissions: { contents: read, packages: write }
     uses: CSharpForge/app-deploy/.github/workflows/build-image.yml@main
   # Goes live on the Docker server through the private CSharpForge/deploys repository.
   deploy:
-    needs: [image]
+    needs: [checks, image]
     permissions: {}
     uses: CSharpForge/app-deploy/.github/workflows/request-deploy.yml@main
     secrets:
