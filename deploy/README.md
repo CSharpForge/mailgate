@@ -3,11 +3,6 @@
 mailgate runs as one container next to your other apps on the Docker host, with its database on your SQL Server. Your sites and you (the
 admin interface) reach it on the LAN; Nginx Proxy Manager (NPM) in front is optional, and needed only for HTTPS or for provider webhooks from the internet. This guide is the whole procedure. Nothing in this repository deploys anything by itself.
 
-> **The maintainer's own server** does not build from source: GitHub Actions (`.github/workflows/image.yml`) builds
-> `ghcr.io/csharpforge/mailgate:<commit>` on every push to `main`, and `./deploy.sh` (the shared
-> [app-deploy](https://github.com/CSharpForge/app-deploy) script) runs it with `deploy/compose.yml` and `deploy/app.conf`
-> (`./deploy.sh --status`, `--rollback`). Everyone else can follow the steps below.
-
 > **Who can reach it.** The site API (`/v1/*`) is for your own sites only: keep it on the private network (LAN or VPN), and bind each site's key to that site's address.
 > Only `/webhooks/*` has to be reachable from the internet, because the email providers call it, and each call must carry the provider's secret or signature.
 > Details and tests: [docs/specs/access.md](../docs/specs/access.md).
