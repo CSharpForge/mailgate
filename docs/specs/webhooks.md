@@ -146,6 +146,8 @@ vectors. API tests use the real HTTP pipeline with in-memory stores.
 
 Tried live on 2026-12-21: one email sent through each of Brevo, Mailjet, Resend, AhaSend and SendPulse came back as a verified delivery report
 that matched its message. Only delivered reports were seen; bounces and complaints, and any call from Maileroo or Emailit, were not.
+AhaSend's test event for `suppression.created` was accepted and suppressed nobody (its documented sample has origin `system`); a real
+complaint or unsubscribe (HOK-104) has not been seen.
 
 ## Known limitations
 
@@ -163,6 +165,7 @@ that matched its message. Only delivered reports were seen; bounces and complain
 
 ## Change log
 
+- 2026-12-21: Recorded AhaSend's `suppression.created` test event; no requirement changed.
 - 2026-12-21: New HOK-104: AhaSend's `suppression.created` is read, so transactional complaints and unsubscribes are suppressed; HOK-102 refers to it.
 - 2026-12-21: Recorded the live check of SendPulse; no requirement changed.
 - 2026-12-21: Added SendPulse (HOK-140 to HOK-142); its receiver is cited by HOK-002 and HOK-003.
