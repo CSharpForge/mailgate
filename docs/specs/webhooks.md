@@ -111,8 +111,8 @@ Startup:
 - Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/ahasend`, `/webhooks/maileroo`, `/webhooks/emailit`.
 - Providers retry on any non-200 answer, so authenticated requests with unknown event types still get 200.
 - A provider message id that matches nothing is not an error (the account may send other mail): suppression still applies.
-- Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (a custom header at Brevo, Basic
-  authentication in the URL at Mailjet) and, where the proxy allows, also restrict the source IP addresses the providers publish.
+- Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (authentication method "Token" at
+  Brevo, which sends it as a Bearer token; Basic authentication in the URL at Mailjet, one URL per event) and, where the proxy allows, also restrict the source IP addresses the providers publish.
 - Opens and clicks are ignored.
 - Maileroo's calls carry no timestamp, so a recorded call could be replayed; a repeat is harmless (HOK-007). AhaSend retries 6 times over about 16 minutes, Maileroo 8 times over about 14 hours.
   Its webhook window is therefore 6 hours (HOK-091): the documentation does not say whether a retry carries a new timestamp.
@@ -132,20 +132,25 @@ A receiver exists only when its provider is set up, its stored values can be rea
 ## Verification
 
 Receiver unit tests use fixed payloads built from the providers' documentation and, for Resend, Svix's published test
-vectors. API tests use the real HTTP pipeline with in-memory stores. Nothing here has been tried against a live provider.
+vectors. API tests use the real HTTP pipeline with in-memory stores.
+
+Tried live on 2026-12-21: one email sent through each of Brevo, Mailjet, Resend and AhaSend came back as a verified delivery report
+that matched its message. Only delivered reports were seen; bounces and complaints, and any call from Maileroo or Emailit, were not.
 
 ## Known limitations
 
-- Mailjet's payload field names and Brevo's message id formats are not confirmed by their documentation; parsing is
-  tolerant, and suppression does not depend on matching ids.
-- Whether Resend's webhook ids equal the ids returned when sending is unconfirmed, so delivery states may not attach.
-- Brevo's custom webhook header is documented in its API but unproven here.
+- Mailjet's bounce fields (`hard_bounce`, `error`, `error_related_to`) are not confirmed by its documentation or a live bounce;
+  parsing is tolerant, and suppression does not depend on matching ids.
+- AhaSend describes `message.complained` and `message.unsubscribed` as campaign events; for transactional emails it reports a spam
+  complaint or unsubscribe as `suppression.created`, which mailgate ignores. AhaSend stops sending to that address, but it does not
+  reach mailgate's own suppression list.
 - No event history is kept, only the latest delivery state per message.
 - Rate limiting of the webhook endpoint is per caller address, which behind a proxy is the proxy's address until forwarded-header
   handling is added.
 
 ## Change log
 
+- 2026-12-21: Recorded the first live check (Brevo, Mailjet, Resend, AhaSend) and the AhaSend `suppression.created` gap; no requirement changed.
 - 2026-12-19: Added Emailit (HOK-130 to HOK-133); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-13: Postmark removed at the owner's request (provider-setup.md PRV-019): HOK-120 to HOK-123 struck through; its receiver tests are no longer cited.
 - 2026-12-13: Sweego removed at the owner's request (provider-setup.md PRV-019): HOK-090 to HOK-093 struck through; its receiver tests are no longer cited.
