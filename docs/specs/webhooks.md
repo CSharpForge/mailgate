@@ -78,8 +78,9 @@ AhaSend (signature):
 
 - **HOK-100** AhaSend calls MUST be accepted only when one of the space-separated `v1,<base64>` values of `webhook-signature` equals the base64 HMAC-SHA256, keyed with the webhook secret's own UTF-8 bytes (it starts with `aha-whsec-` and is not base64-decoded), of `{webhook-id}.{webhook-timestamp}.{raw body}` (compared in constant time). — tests: AhaSendWebhookReceiverTests
 - **HOK-101** The `webhook-timestamp` MUST be within 5 minutes of the current time, in either direction. — tests: AhaSendWebhookReceiverTests
-- **HOK-102** AhaSend events (`type`) MUST be mapped: `message.delivered` to delivered, `message.transient_error` to deferred, `message.bounced` to hard bounce, `message.failed` to soft bounce, `message.suppressed` to blocked, `message.complained` to complaint, `message.unsubscribed` to unsubscribed; all other types MUST be ignored. — tests: AhaSendWebhookReceiverTests
+- **HOK-102** AhaSend events (`type`) MUST be mapped: `message.delivered` to delivered, `message.transient_error` to deferred, `message.bounced` to hard bounce, `message.failed` to soft bounce, `message.suppressed` to blocked, `message.complained` to complaint, `message.unsubscribed` to unsubscribed, `suppression.created` as HOK-104 says; all other types MUST be ignored. — tests: AhaSendWebhookReceiverTests
 - **HOK-103** The recipient MUST come from `data.recipient`, the message id from `data.id`, the detail from `data.delivery_attempt.response` (else its `description`, else `data.reason`) and the time from `timestamp`; a body that is not one JSON object MUST be treated as malformed. — tests: AhaSendWebhookReceiverTests
+- **HOK-104** `suppression.created`, the only report AhaSend sends of a complaint about or an unsubscribe from a transactional email, MUST be read only when `data.origin` is `recipient`: `data.reason` `FBL Complaint Report` (any letter case) as a complaint, any other reason as unsubscribed, with the address from `data.recipient` and no message id. With any other origin (`system`, `api`, `dashboard`) it MUST be ignored. — tests: AhaSendWebhookReceiverTests
 
 Maileroo (signature):
 
@@ -120,6 +121,9 @@ Startup:
 - Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (authentication method "Token" at
   Brevo, which sends it as a Bearer token; Basic authentication in the URL at Mailjet, one URL per event) and, where the proxy allows, also restrict the source IP addresses the providers publish.
 - Opens and clicks are ignored.
+- AhaSend's `suppression.created` with origin `system` is ignored because a hard bounce has its own event (`message.bounced`) and
+  AhaSend's blocks after repeated temporary errors expire, while mailgate's list does not. Its webhook must have the event
+  "Suppression Created" switched on; it is off by default.
 - Maileroo's and SendPulse's signatures carry no send time, so a recorded call could be replayed; a repeat is harmless (HOK-007). SendPulse retries after 1, 5 and 30 minutes, and by hand from its request log for 30 days. AhaSend retries 6 times over about 16 minutes, Maileroo 8 times over about 14 hours.
   Its webhook window is therefore 6 hours (HOK-091): the documentation does not say whether a retry carries a new timestamp.
 
@@ -151,15 +155,15 @@ that matched its message. Only delivered reports were seen; bounces and complain
 - SendPulse's `undelivered` ("the email isn't delivered") gives no lasting reason, so it does not suppress the address.
 - Mailjet's bounce fields (`hard_bounce`, `error`, `error_related_to`) are not confirmed by its documentation or a live bounce;
   parsing is tolerant, and suppression does not depend on matching ids.
-- AhaSend describes `message.complained` and `message.unsubscribed` as campaign events; for transactional emails it reports a spam
-  complaint or unsubscribe as `suppression.created`, which mailgate ignores. AhaSend stops sending to that address, but it does not
-  reach mailgate's own suppression list.
+- AhaSend's `suppression.created` names no message, so a complaint or unsubscribe reported that way reaches the suppression list but
+  not the message's delivery state.
 - No event history is kept, only the latest delivery state per message.
 - Rate limiting of the webhook endpoint is per caller address, which behind a proxy is the proxy's address until forwarded-header
   handling is added.
 
 ## Change log
 
+- 2026-12-21: New HOK-104: AhaSend's `suppression.created` is read, so transactional complaints and unsubscribes are suppressed; HOK-102 refers to it.
 - 2026-12-21: Recorded the live check of SendPulse; no requirement changed.
 - 2026-12-21: Added SendPulse (HOK-140 to HOK-142); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-21: Recorded the first live check (Brevo, Mailjet, Resend, AhaSend) and the AhaSend `suppression.created` gap; no requirement changed.

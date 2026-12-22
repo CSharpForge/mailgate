@@ -199,7 +199,7 @@ reachable from the internet, so a mailgate that is only on your LAN cannot recei
 | Brevo | `https://<host>/webhooks/brevo` | one you make up | Not signed. Add the header `X-Webhook-Token: <secret>` to the webhook (Brevo's API `headers` field). |
 | Mailjet | `https://<host>/webhooks/mailjet` | one you make up | Not signed. Use Basic authentication in the callback URL (`https://mailgate:<secret>@<host>/webhooks/mailjet`). |
 | Resend | `https://<host>/webhooks/resend` | Resend's `whsec_...` secret | Svix signature; paste the `whsec_...` secret. |
-| AhaSend | `https://<host>/webhooks/ahasend` | AhaSend's `aha-whsec-...` secret | Standard Webhooks signature; paste the webhook's secret. |
+| AhaSend | `https://<host>/webhooks/ahasend` | AhaSend's `aha-whsec-...` secret | Standard Webhooks signature; paste the webhook's secret. Switch on the event "Suppression Created" too: it reports complaints and unsubscribes. |
 | Maileroo | `https://<host>/webhooks/maileroo` | Maileroo's shared secret | HMAC signature of the body; paste the webhook's secret. |
 | Emailit | `https://<host>/webhooks/emailit` | Emailit's `whsec_...` secret | HMAC signature of the timestamp and body; paste the webhook's secret. |
 | SendPulse | `https://<host>/webhooks/sendpulse` | the webhook's secret key | HMAC signature of the body; paste the secret key shown when you edit the webhook. |

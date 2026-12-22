@@ -10,7 +10,7 @@ namespace Mailgate.Infrastructure.Providers.AhaSend;
 /// <summary>
 /// Reads AhaSend's webhooks, signed with the Standard Webhooks scheme: HMAC-SHA256 over "{webhook-id}.{webhook-timestamp}.{raw body}",
 /// keyed with the secret's own UTF-8 bytes (prefix included, not base64-decoded, as AhaSend documents), sent as space-separated
-/// "v1,{base64}" values. See docs/specs/webhooks.md (HOK-100 to HOK-103).
+/// "v1,{base64}" values. See docs/specs/webhooks.md (HOK-100 to HOK-104).
 /// </summary>
 public sealed class AhaSendWebhookReceiver : IWebhookReceiver
 {
@@ -93,6 +93,23 @@ public sealed class AhaSendWebhookReceiver : IWebhookReceiver
         return matched;
     }
 
+    /// <summary>
+    /// HOK-104: a complaint about, or an unsubscribe from, a transactional email. Suppressions with another origin are bounces (which
+    /// have their own event), AhaSend's own expiring blocks, or entries added by hand.
+    /// </summary>
+    private static DeliveryEventKind? RecipientsChoice(JsonElement root)
+    {
+        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object ||
+            WebhookSupport.Text(data, "origin") != "recipient")
+        {
+            return null;
+        }
+
+        return string.Equals(WebhookSupport.Text(data, "reason"), "FBL Complaint Report", StringComparison.OrdinalIgnoreCase)
+            ? DeliveryEventKind.Complaint
+            : DeliveryEventKind.Unsubscribed;
+    }
+
     private DeliveryEvent? ToEvent(JsonElement root)
     {
         var kind = WebhookSupport.Text(root, "type") switch
@@ -104,6 +121,7 @@ public sealed class AhaSendWebhookReceiver : IWebhookReceiver
             "message.suppressed" => DeliveryEventKind.Blocked,
             "message.complained" => DeliveryEventKind.Complaint,
             "message.unsubscribed" => DeliveryEventKind.Unsubscribed,
+            "suppression.created" => RecipientsChoice(root),
             _ => (DeliveryEventKind?)null,
         };
         if (kind is null || !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)

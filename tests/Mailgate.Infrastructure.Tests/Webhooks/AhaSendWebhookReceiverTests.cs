@@ -6,7 +6,7 @@ using Mailgate.Infrastructure.Providers.AhaSend;
 
 namespace Mailgate.Infrastructure.Tests.Webhooks;
 
-/// <summary>HOK-100 to HOK-103 (docs/specs/webhooks.md).</summary>
+/// <summary>HOK-100 to HOK-104 (docs/specs/webhooks.md).</summary>
 public class AhaSendWebhookReceiverTests
 {
     // Computed with Python's hmac module from AhaSend's documented scheme: the key is the secret's own UTF-8 bytes
@@ -121,13 +121,40 @@ public class AhaSendWebhookReceiverTests
     [InlineData("message.reception")]
     [InlineData("message.opened")]
     [InlineData("message.clicked")]
-    [InlineData("suppression.created")]
+    [InlineData("suppression.deleted")]
     [InlineData("domain.dns_error")]
     [InlineData("contact.updated")]
     public void Other_types_are_ignored_but_still_accepted(string type)
     {
         Assert.Empty(Hook.EventsOf(Receiver.Receive(Signed(Event(type)))));
     }
+
+    private static string Suppression(string origin, string reason, string type = "suppression.created") =>
+        $$$"""{"type":"{{{type}}}","webhook_id":"0f0e0d0c-0000-4000-8000-000000000000","timestamp":"2026-12-08T15:52:32.123456789Z","data":{"account_id":"a1","origin":"{{{origin}}}","recipient":"user@example.test","created_at":"2026-12-08T15:52:32.123456789Z","expires_at":"2036-12-08T15:52:32.123456789Z","reason":"{{{reason}}}","sending_domain":"mail.example.test"}}""";
+
+    // HOK-104: how AhaSend reports a complaint about, or an unsubscribe from, a transactional email. It names no message.
+    [Theory]
+    [InlineData("FBL Complaint Report", DeliveryEventKind.Complaint)]
+    [InlineData("fbl complaint report", DeliveryEventKind.Complaint)]
+    [InlineData("Unsubscribed", DeliveryEventKind.Unsubscribed)]
+    [InlineData("a reason AhaSend adds later", DeliveryEventKind.Unsubscribed)]
+    public void A_suppression_the_recipient_caused_is_a_complaint_or_an_unsubscribe(string reason, DeliveryEventKind expected)
+    {
+        var item = Hook.Single(Receiver.Receive(Signed(Suppression("recipient", reason))));
+
+        Assert.Equal((expected, "user@example.test"), (item.Kind, item.Email));
+        Assert.Null(item.ProviderMessageId);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-08T15:52:32.123456789Z", System.Globalization.CultureInfo.InvariantCulture), item.OccurredAt);
+    }
+
+    // HOK-104: a bounce has its own event, AhaSend's own blocks expire, and the reason of an entry added by hand is free text.
+    [Theory]
+    [InlineData("system", "Invalid Recipient")]
+    [InlineData("api", "Unsubscribed")]
+    [InlineData("dashboard", "FBL Complaint Report")]
+    [InlineData("", "Unsubscribed")]
+    public void A_suppression_with_another_origin_is_ignored(string origin, string reason) =>
+        Assert.Empty(Hook.EventsOf(Receiver.Receive(Signed(Suppression(origin, reason)))));
 
     [Fact]
     public void Recipient_id_detail_and_time_are_read_from_the_fields()

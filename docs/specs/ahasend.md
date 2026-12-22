@@ -6,7 +6,7 @@ Owner area: src/Mailgate.Infrastructure/Providers/AhaSend; src/Mailgate.Infrastr
 
 ## Purpose
 
-Sends one queued message through AhaSend's API v2 and translates its answer into the outcomes the dispatcher understands (see queue.md). AhaSend's free plan sends 1,000 emails a month for up to 3 domains and includes signed webhooks, so bounces are tracked (webhooks.md HOK-100 to HOK-103).
+Sends one queued message through AhaSend's API v2 and translates its answer into the outcomes the dispatcher understands (see queue.md). AhaSend's free plan sends 1,000 emails a month for up to 3 domains and includes signed webhooks, so bounces are tracked (webhooks.md HOK-100 to HOK-104).
 
 ## Requirements
 
