@@ -85,30 +85,25 @@ public class ProviderAdaptersTests
     public void Providers_the_owner_removed_are_not_offered(string name) =>
         Assert.DoesNotContain(All, a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    public static TheoryData<string> NamesWithWebhooks() => new(ProviderAdapters.All(() => new HttpClient()).Where(a => a.HasWebhooks).Select(a => a.Name));
-
     [Fact]
-    public void Only_sendpulse_has_no_webhooks_and_asks_for_no_webhook_secret()
-    {
-        Assert.Equal(["sendpulse"], All.Where(a => !a.HasWebhooks).Select(a => a.Name));
-        Assert.Null(Adapter("sendpulse").WebhookSecretHint);
-    }
+    public void Every_adapter_has_webhooks() => Assert.All(All, a => Assert.True(a.HasWebhooks));
 
     // SPL-012
     [Fact]
-    public void Sendpulse_asks_for_its_api_key_only_and_offers_no_domain_setup()
+    public void Sendpulse_asks_for_its_api_key_and_a_webhook_secret_and_offers_no_domain_setup()
     {
         var adapter = Adapter("sendpulse");
 
         var field = Assert.Single(adapter.Fields);
         Assert.Equal(("ApiKey", true, false), (field.Key, field.Secret, field.Optional));
+        Assert.Contains("webhook", adapter.WebhookSecretHint);
         Assert.False(adapter.CanSetUpDomains);
         Assert.Null(adapter.CreateDomainSetup(Valid(adapter)));
     }
 
     [Theory]
-    [MemberData(nameof(NamesWithWebhooks))]
-    public void Each_adapter_with_webhooks_builds_its_receiver(string name)
+    [MemberData(nameof(Names))]
+    public void Each_adapter_builds_its_receiver(string name)
     {
         var adapter = Adapter(name);
 

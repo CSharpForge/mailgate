@@ -290,7 +290,7 @@ public sealed class MailerooAdapter(Func<HttpClient> http) : HttpProviderAdapter
     }
 }
 
-/// <summary>Free SMTP plan: 12,000 a month, 50 an hour, 2 domains, no webhooks (docs/specs/sendpulse.md).</summary>
+/// <summary>Free SMTP plan: 12,000 a month, 50 an hour, 2 domains (docs/specs/sendpulse.md).</summary>
 public sealed class SendPulseAdapter(Func<HttpClient> http) : HttpProviderAdapter(http)
 {
     private static readonly Uri BaseAddress = new("https://api.sendpulse.com/");
@@ -304,16 +304,14 @@ public sealed class SendPulseAdapter(Func<HttpClient> http) : HttpProviderAdapte
     /// <summary>SPL-012: counted by the hour (ROT-020); the 12,000 a month is found by SendPulse's quota answer (SPL-005).</summary>
     public override QuotaPolicy SuggestedQuota { get; } = new(50, QuotaWindow.Hourly);
 
-    /// <summary>SendPulse documents no webhooks for its SMTP service.</summary>
-    public override bool HasWebhooks => false;
-
-    public override string? WebhookSecretHint => null;
+    public override string? WebhookSecretHint =>
+        "The secret key SendPulse shows when you edit the webhook (Account settings, Webhooks).";
 
     public override IEmailProvider CreateSender(IReadOnlyDictionary<string, string> values) =>
         new SendPulseProvider(Client(BaseAddress), new SendPulseOptions { ApiKey = Value(values, "ApiKey") });
 
     public override IWebhookReceiver CreateReceiver(string secret) =>
-        throw new NotSupportedException("SendPulse has no webhooks.");
+        new SendPulseWebhookReceiver(secret);
 
     /// <summary>SPL-013: GET /smtp/senders with the API key; 401 and 403 refuse it.</summary>
     public override Task<KeyCheck> CheckKeysAsync(IReadOnlyDictionary<string, string> values, CancellationToken ct = default) =>

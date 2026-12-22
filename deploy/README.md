@@ -103,7 +103,7 @@ Only needed for HTTPS, or so providers can deliver webhooks (bounce tracking) fr
    ```
    Put that address (or its network, for example `172.18.0.0/16`) in `TRUSTED_PROXIES` in `.env` and run `docker compose up -d`.
 
-DNS and certificates for the hostnames are created the usual way (tell me the exact record before it is added, per your rules). Webhook URLs to give each provider: `https://hooks.<your domain>/webhooks/brevo`, `/mailjet`, `/resend`, `/ahasend`, `/maileroo`, `/emailit`
+DNS and certificates for the hostnames are created the usual way (tell me the exact record before it is added, per your rules). Webhook URLs to give each provider: `https://hooks.<your domain>/webhooks/brevo`, `/mailjet`, `/resend`, `/ahasend`, `/maileroo`, `/emailit`, `/sendpulse`
 (setup details per provider: the README's "Webhooks and suppression").
 
 ## 5. Point a site at it

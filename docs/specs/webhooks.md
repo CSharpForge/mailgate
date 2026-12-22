@@ -15,8 +15,8 @@ update the message's delivery state (see delivery.md) and add addresses to the s
 Endpoint and processing:
 
 - **HOK-001** `POST /webhooks/{provider}` MUST answer 404 when no receiver is configured for that provider. — tests: WebhookApiTests
-- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, EmailitWebhookReceiverTests
-- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, EmailitWebhookReceiverTests
+- **HOK-002** A request that fails verification MUST get 401 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, EmailitWebhookReceiverTests, SendPulseWebhookReceiverTests
+- **HOK-003** A verified request whose body cannot be read MUST get 400 and change nothing. — tests: WebhookApiTests, BrevoWebhookReceiverTests, MailjetWebhookReceiverTests, ResendWebhookReceiverTests, AhaSendWebhookReceiverTests, MailerooWebhookReceiverTests, EmailitWebhookReceiverTests, SendPulseWebhookReceiverTests
 - **HOK-004** A verified request MUST get 200 once its events are processed, including requests with only event types mailgate ignores (opens, clicks, sent). — tests: WebhookApiTests
 - **HOK-005** Each event MUST update the delivery state of the message with that provider and provider message id when there is one, and MUST add the recipient to the suppression list when the policy says so, even when no message matches. — tests: DeliveryEventProcessorTests, WebhookApiTests
 - **HOK-006** The delivery detail MUST NOT contain the recipient address. — tests: DeliveryEventProcessorTests
@@ -94,6 +94,12 @@ Emailit (signature):
 - **HOK-132** Emailit events (`type`) MUST be mapped: `email.delivered` to delivered, `email.attempted` to deferred, `email.bounced` to hard bounce, `email.complained` to complaint, `email.suppressed`, `email.rejected` and `email.held` to blocked, `email.unsubscribed` to unsubscribed; all other types MUST be ignored, `email.failed` included (it is about a bounce message Emailit could not read, not about a sent email). — tests: EmailitWebhookReceiverTests
 - **HOK-133** The email MUST be read from `data.object` (else the top-level `object`): the recipient from `to`, the message id from `id`, the detail from `smtp_response` and the time from `updated_at` (else `created_at`). A body that is an array of events or one event MUST be accepted; anything else MUST be treated as malformed. — tests: EmailitWebhookReceiverTests
 
+SendPulse (signature):
+
+- **HOK-140** SendPulse calls MUST be accepted only when `X-Signature` is `sha256=` followed by the hex HMAC-SHA256 of the raw body (any letter case, compared in constant time), keyed with the webhook's secret key as UTF-8 text. — tests: SendPulseWebhookReceiverTests
+- **HOK-141** SendPulse events MUST be read only when `scope` is `smtp`, because its other services use the same event names, and MUST be mapped by `event_type`: `delivered` to delivered, `soft_bounces` and `undelivered` to soft bounce, `hard_bounces` to hard bounce, `spam` and `spam_by_user` to complaint, `unsubscribed` to unsubscribed; all other events, its `test` request included, MUST be ignored. — tests: SendPulseWebhookReceiverTests
+- **HOK-142** The message id MUST come from `data.email_id`, the recipient from `data.data.recipient`, the detail from `data.data.smtp_server_response` and the time from `occurred_at` (ISO 8601); the older copy SendPulse sends under `"0"` MUST NOT be used. A missing or unreadable field MUST be left empty, not refuse the event. — tests: SendPulseWebhookReceiverTests
+
 Postmark (removed 2026-12-13, kept for its IDs):
 
 - **HOK-120** ~~Postmark calls MUST be accepted only with the shared secret, in the same three forms as Brevo (Postmark sends it as Basic authentication in the webhook URL; it does not sign webhooks).~~ (removed 2026-12-13) — tests: manual
@@ -108,13 +114,13 @@ Startup:
 
 ## Behaviour and edge cases
 
-- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/ahasend`, `/webhooks/maileroo`, `/webhooks/emailit`.
+- Webhook URL for each provider: `https://<your mailgate host>/webhooks/brevo`, `/webhooks/mailjet`, `/webhooks/resend`, `/webhooks/ahasend`, `/webhooks/maileroo`, `/webhooks/emailit`, `/webhooks/sendpulse`.
 - Providers retry on any non-200 answer, so authenticated requests with unknown event types still get 200.
 - A provider message id that matches nothing is not an error (the account may send other mail): suppression still applies.
 - Brevo and Mailjet do not sign requests. Put the shared secret in the webhook configuration (authentication method "Token" at
   Brevo, which sends it as a Bearer token; Basic authentication in the URL at Mailjet, one URL per event) and, where the proxy allows, also restrict the source IP addresses the providers publish.
 - Opens and clicks are ignored.
-- Maileroo's calls carry no timestamp, so a recorded call could be replayed; a repeat is harmless (HOK-007). AhaSend retries 6 times over about 16 minutes, Maileroo 8 times over about 14 hours.
+- Maileroo's and SendPulse's signatures carry no send time, so a recorded call could be replayed; a repeat is harmless (HOK-007). SendPulse retries after 1, 5 and 30 minutes, and by hand from its request log for 30 days. AhaSend retries 6 times over about 16 minutes, Maileroo 8 times over about 14 hours.
   Its webhook window is therefore 6 hours (HOK-091): the documentation does not say whether a retry carries a new timestamp.
 
 ## Security and privacy notes
@@ -125,7 +131,7 @@ verification is logged with the provider name only.
 
 ## Configuration
 
-Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo and Mailjet use a shared secret the owner makes up; Resend its `whsec_…` secret; AhaSend its `aha-whsec-…` secret; Maileroo its shared secret; Emailit its `whsec_…` secret.
+Each provider's webhook secret is entered on the admin interface's Providers page and stored encrypted (provider-setup.md): Brevo and Mailjet use a shared secret the owner makes up; Resend its `whsec_…` secret; AhaSend its `aha-whsec-…` secret; Maileroo its shared secret; Emailit its `whsec_…` secret; SendPulse the secret key shown when the webhook is edited.
 
 A receiver exists only when its provider is set up, its stored values can be read, and it has a webhook secret (PRV-016). Changes apply to the next call.
 
@@ -139,6 +145,10 @@ that matched its message. Only delivered reports were seen; bounces and complain
 
 ## Known limitations
 
+- SendPulse documents neither the event names nor the fields of its SMTP reports. The fields and `delivered` come from a real report
+  (2026-12-21); the other names come from its dashboard and have not been seen in a report. `spam_by_user` is accepted as well as
+  `spam`, so that a complaint is not missed.
+- SendPulse's `undelivered` ("the email isn't delivered") gives no lasting reason, so it does not suppress the address.
 - Mailjet's bounce fields (`hard_bounce`, `error`, `error_related_to`) are not confirmed by its documentation or a live bounce;
   parsing is tolerant, and suppression does not depend on matching ids.
 - AhaSend describes `message.complained` and `message.unsubscribed` as campaign events; for transactional emails it reports a spam
@@ -150,6 +160,7 @@ that matched its message. Only delivered reports were seen; bounces and complain
 
 ## Change log
 
+- 2026-12-21: Added SendPulse (HOK-140 to HOK-142); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-21: Recorded the first live check (Brevo, Mailjet, Resend, AhaSend) and the AhaSend `suppression.created` gap; no requirement changed.
 - 2026-12-19: Added Emailit (HOK-130 to HOK-133); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-13: Postmark removed at the owner's request (provider-setup.md PRV-019): HOK-120 to HOK-123 struck through; its receiver tests are no longer cited.

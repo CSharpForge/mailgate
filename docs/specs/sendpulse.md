@@ -8,7 +8,7 @@ Owner area: src/Mailgate.Infrastructure/Providers/SendPulse; src/Mailgate.Infras
 
 Sends one queued message through SendPulse's transactional email (SMTP service) API and translates its answer into the outcomes the
 dispatcher understands (see queue.md). SendPulse's free SMTP plan sends 12,000 emails a month, at most 50 an hour, for 2 sending
-domains, with no card on file. It has no documented webhooks for the SMTP service, so bounces are not tracked for it.
+domains, with no card on file. Its delivery reports are read as described in webhooks.md (HOK-140 to HOK-142).
 
 ## Requirements
 
@@ -23,7 +23,7 @@ domains, with no card on file. It has no documented webhooks for the SMTP servic
 - **SPL-009** HTTP 408, any 5xx, a network error and a timeout MUST be reported as temporary failures. Cancellation requested by the caller MUST propagate. — tests: SendPulseProviderTests
 - **SPL-010** Failure details MUST NOT contain a recipient, the Reply-To address, the subject, a body, a file name or the API key. — tests: SendPulseProviderTests
 - **SPL-011** The adapter MUST refuse to be built without an API key, naming the setting. — tests: SendPulseProviderTests
-- **SPL-012** Adding `sendpulse` on the Providers page MUST ask for the API key only, MUST be refused while it is missing, its suggested limit MUST be 50 an hour (provider-rotation.md ROT-020), and it MUST offer neither a webhook secret nor domain setup. — tests: ProviderAdaptersTests, ProviderAdminTests
+- **SPL-012** Adding `sendpulse` on the Providers page MUST ask for the API key, MUST be refused while it is missing, MUST offer a webhook secret, its suggested limit MUST be 50 an hour (provider-rotation.md ROT-020), and it MUST NOT offer domain setup. — tests: ProviderAdaptersTests, ProviderAdminTests
 - **SPL-013** The key check (PRV-021) MUST be `GET /smtp/senders` with the API key: 2xx means it works; 401 and 403 mean the key is refused (field `ApiKey`). — tests: ProviderKeyCheckTests
 - **SPL-014** Every To address MUST go in `to`, CC addresses in `cc` and BCC addresses in `bcc` (each `[{"email": …}]`, each only when not empty), and every file in `attachments_binary` as file name to base64 content. A file name already used in the message MUST get ` (2)`, ` (3)` … before its extension, so no file is lost. — tests: SendPulseProviderTests
 
@@ -39,7 +39,9 @@ domains, with no card on file. It has no documented webhooks for the SMTP servic
   so the Domains page cannot set it up.
 - Account settings to keep off (SendPulse SMTP, Settings, General): "Enable Tracking" (it rewrites every link through SendPulse's own
   domain) and "Mass emails" (it adds `Precedence: bulk`). Both were switched off on 2026-12-19.
-- SendPulse answers one id for the whole message, so every recipient gets that id.
+- SendPulse answers one id for the whole message, so every recipient gets that id; its reports name the recipient (delivery.md DLV-009).
+- The webhook is set up by hand in SendPulse (Account settings, Webhooks) with the SMTP events Delivered, Not delivered, Soft bounces,
+  Hard bounces, Marked as spam and Unsubscribed.
 - A 401, 403 or invalid sender is temporary on purpose: the owner can fix it, and the message waits.
 
 ## Security and privacy notes
@@ -51,7 +53,7 @@ shortened.
 ## Configuration
 
 Nothing in configuration. On the admin interface's Providers page the owner enters the API key (SendPulse: SMTP, Generate API key),
-the limit and window (suggested: 50 an hour) and the sending domains (PRV-017).
+the limit and window (suggested: 50 an hour), the webhook secret and the sending domains (PRV-017).
 
 ## Verification
 
@@ -60,12 +62,12 @@ page's Send test (PRV-022) once the key is stored.
 
 ## Known limitations
 
-- No delivery reports: SendPulse documents no webhooks for its SMTP service. Bounces could be read from `GET /smtp/bounces/day`;
-  that is not built.
+- SendPulse documents no field list for its SMTP reports; what is confirmed is listed in webhooks.md (Known limitations).
 - Which answer SendPulse gives when the hourly and when the monthly limit is reached is not documented separately; both are treated
   as quota exhausted (SPL-005), so after the monthly cap mailgate tries SendPulse once an hour until it sends again.
 - A message without HTML gets a minimal HTML body made from its text (SPL-003).
 
 ## Change log
 
+- 2026-12-21: Delivery reports by webhook (webhooks.md HOK-140 to HOK-142); SPL-012 reworded: a webhook secret is offered.
 - 2026-12-19: Initial spec and implementation (SPL-001 to SPL-014), at the owner's request: a free plan with more than one sending domain, no card and no branding added to messages (provider-setup.md PRV-019).

@@ -202,6 +202,7 @@ reachable from the internet, so a mailgate that is only on your LAN cannot recei
 | AhaSend | `https://<host>/webhooks/ahasend` | AhaSend's `aha-whsec-...` secret | Standard Webhooks signature; paste the webhook's secret. |
 | Maileroo | `https://<host>/webhooks/maileroo` | Maileroo's shared secret | HMAC signature of the body; paste the webhook's secret. |
 | Emailit | `https://<host>/webhooks/emailit` | Emailit's `whsec_...` secret | HMAC signature of the timestamp and body; paste the webhook's secret. |
+| SendPulse | `https://<host>/webhooks/sendpulse` | the webhook's secret key | HMAC signature of the body; paste the secret key shown when you edit the webhook. |
 
 Generate a shared secret for Brevo or Mailjet with `openssl rand -hex 32`. Details and limits: [docs/specs/webhooks.md](docs/specs/webhooks.md),
 [docs/specs/suppression.md](docs/specs/suppression.md), [docs/specs/delivery.md](docs/specs/delivery.md).
