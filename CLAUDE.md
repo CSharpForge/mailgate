@@ -15,10 +15,12 @@ SQL Server + EF Core, Docker. See README.md and `docs/design.md`; each feature's
 3. **SOLID.** Core depends only on abstractions and has no framework or vendor dependencies. Time (`TimeProvider`),
    storage, HTTP and each email provider are injected behind small interfaces (`IUsageStore`, `IEmailProvider`, ...).
    Add a provider by adding an adapter, never by editing the selector.
-4. **Commit and push after every change** to the public repo `CSharpForge/mailgate` (branch `main`), once the build
-   has 0 warnings and tests pass. The repo is public: before each commit check the diff for secrets (API keys,
-   tokens, connection strings, `.env`, real domains, personal email). Never force-push or rewrite history. Commits use
-   the no-reply identity set in this repo's git config. End commit messages with the `Co-Authored-By` trailer.
+4. **Commit after every change and open a pull request** in the public repo `CSharpForge/mailgate`, once the build has
+   0 warnings and tests pass. Pull the latest `main` before starting and work on a branch created from it. Never push
+   straight to `main`, and merge only when the owner says so. The repo is public: before each commit check the diff
+   for secrets (API keys, tokens, connection strings, `.env`, real domains, personal email). Never force-push or
+   rewrite history. Commits use the no-reply identity set in this repo's git config. End commit messages with the
+   `Co-Authored-By` trailer.
 5. **Ask before adding any technology or library**, and prefer the official, vendor-supported way. Check licence
    and maintenance first.
 6. **Security is a feature.** Validate every input, store API keys hashed, rate-limit per site, never log message
