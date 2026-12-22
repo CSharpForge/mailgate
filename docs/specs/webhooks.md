@@ -140,7 +140,7 @@ A receiver exists only when its provider is set up, its stored values can be rea
 Receiver unit tests use fixed payloads built from the providers' documentation and, for Resend, Svix's published test
 vectors. API tests use the real HTTP pipeline with in-memory stores.
 
-Tried live on 2026-12-21: one email sent through each of Brevo, Mailjet, Resend and AhaSend came back as a verified delivery report
+Tried live on 2026-12-21: one email sent through each of Brevo, Mailjet, Resend, AhaSend and SendPulse came back as a verified delivery report
 that matched its message. Only delivered reports were seen; bounces and complaints, and any call from Maileroo or Emailit, were not.
 
 ## Known limitations
@@ -160,6 +160,7 @@ that matched its message. Only delivered reports were seen; bounces and complain
 
 ## Change log
 
+- 2026-12-21: Recorded the live check of SendPulse; no requirement changed.
 - 2026-12-21: Added SendPulse (HOK-140 to HOK-142); its receiver is cited by HOK-002 and HOK-003.
 - 2026-12-21: Recorded the first live check (Brevo, Mailjet, Resend, AhaSend) and the AhaSend `suppression.created` gap; no requirement changed.
 - 2026-12-19: Added Emailit (HOK-130 to HOK-133); its receiver is cited by HOK-002 and HOK-003.
